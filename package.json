@@ -1,7 +1,7 @@
 {
   "name": "dead-tide-squad-server",
   "private": true,
-  "version": "25.1.0",
+  "version": "25.2.0",
   "type": "module",
   "scripts": {
     "build": "python3 build.py",

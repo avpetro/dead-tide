@@ -1,4 +1,4 @@
-# Dead Tide v25.1
+# Dead Tide v25.2
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -16,20 +16,20 @@ Enemies approach from 24 directions. Some head for the generator, others climb a
 
 | Location | Interaction |
 | --- | --- |
-| Signal room | Press **B** to locate the 1F military radio northeast of the generator. Press **E** beside it to order gear or call the free squad crate once per wave. Press **E**, **B** or **Esc** to sign off. During solo preparation, time resumes when you close the menu. |
+| Radio desk | Press **B** to follow the green marker to the radio on the south side of the main stairs on 1F. From the roof the marker guides you via the hatch and stairs. Press **E** beside it to order gear or call the free squad crate once per wave. Press **E**, **B** or **Esc** to sign off. During solo preparation, time resumes when you close the menu. |
 | Four drawbridges | Clear the deck, stand beside a handwheel and hold **E** for 2.5 seconds. The $150 charge applies when the bridge closes. Release early to cancel. Each bridge blocks its entire doorway until infected pull it down. |
 | Bridge repairs | Hold **E** for 1.5 seconds at a damaged bridge. Pay $15 per damaged quarter. During sustained attacks, one $15 patch restores up to 25%. Normal repairs resume after four seconds without a hit. Press **K** to reinforce a raised bridge, even when damaged. |
 | East roof, **D** | Listen for the helicopter. It takes 12 seconds to fly in and lower its cargo. Place multiple orders before touchdown to share the flight. A new request during the five-second departure waits for the helicopter to clear the roof. Press **E** to collect your order and any team crate together. Teammates collect their own purchases at the same spot. |
 | Emergency ammo | Either the ground-floor stores or the upstairs case gives one free reserve magazine per slot. Both cases share a limit of one use per survivor per wave. Order a full refill at the radio. |
 | Upstairs gallery | Face the stairwell and press **Space** at a railing to vault down to 1F. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
 | Twelve windows | Press **K** to cover an opening with four boards for $100 or one kit. Replace damaged planks for $15 each or brace an intact window for $250. Braces double durability until the last board falls. |
-| Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. Choose **1** for the high-damage Arc drone or **2** for the Frost drone. Frost deals half damage and slows up to six infected per hit. Mix or match two patrols for the whole squad. They circle the tree line in opposite directions every wave for the rest of the run. |
-| Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
+| Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. Choose **1** for the high-damage Strike drone or **2** for the Patrol drone. Patrol deals half damage and slows up to six infected per hit. Mix or match two patrols for the whole squad. They circle the tree line in opposite directions every wave for the rest of the run. |
+| Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. The mounted display shows condition and warns when the post takes damage. Reserves refresh between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
 
 ### Radio orders
 
-The line opens with a static burst and closes with a short chirp. The manifest lists your queued items and the helicopter ETA. Armor, speed, new gear, attachments, paid kits, support and weapon upgrades arrive at the roof. The new level or part applies to the weapon you selected when you ordered, even if you switch slots before pickup. You can still equip owned equipment, switch field kits and recall a teammate immediately.
+The supply radio plays a police dispatch squawk when you open the menu and a short sign-off when you close it. The manifest lists your queued items and the helicopter ETA. Armor, speed, new gear, attachments, paid kits, support and weapon upgrades arrive at the roof. The new level or part applies to the weapon you selected when you ordered, even if you switch slots before pickup. You can still equip owned equipment, switch field kits and recall a teammate immediately.
 
 A free squad crate supplies all standing teammates with ammo, a medkit and a board kit. The collector also receives the rotating weapon or a Comet charge if they own it. When a free crate or pickup has already filled your inventory, the game refunds redundant purchases at collection.
 
@@ -47,7 +47,7 @@ Use **E** at a field circle or **K** at a handwheel. Each purchase restores full
 
 Each wave clear restores a quarter of maximum durability to surviving perimeter defenses for free. Listen for heavier cracks when a drawbridge falls to 45% or below. If it falls, raise it for $150 at its previous tier. Rebuilding the same destroyed fence or wire at the same site also keeps its tier for the base price. Switching types or deliberately dismantling a defense forfeits its upgrades. At the end of a wave the final two stragglers can vault a fence after three seconds.
 
-Rooftop posts still have three tiers. Press **E** at a post to upgrade its durability, damage and capacity. Use the workshop to upgrade your own gear.
+Rooftop posts still have three tiers. Press **E** at a post to upgrade its durability, damage and capacity. The menu highlights the first affordable build or repair. Use **Enter** to choose it. Only the builder can dismantle an active defense until they leave the match. Order personal upgrades at the radio.
 
 ### The moat and late waves
 
@@ -91,7 +91,7 @@ The squad shares each post's charge. Only one survivor can occupy it at a time. 
 
 ## Inspect and edit the 3D models
 
-Open **Infected** for all 11 enemies. In **Skins → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
+Open **Infected** for all 11 enemies. In **Locker → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
 
 [Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game places 68 reusable architectural modules across 23 buildings in all five districts.
 
@@ -151,9 +151,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v25.1 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v25.2 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **25.1** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **25.2** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -199,9 +199,9 @@ When down, watch a teammate and call for help. Get back into play with a revive,
 
 ## Locker and trader
 
-Click **Skins** before entering a match. Drag the model, select a different preview, audition a sound, then equip a finish. The seven looks are free, saved on this browser and shown to your squad. Deep Tide is the default. They coordinate the outfit, gloves, gear, accents and action sounds. They leave damage, timing and stats unchanged. The map and roster use your squad slot for ID colors. Reduce camera movement to zero to cut the animated flourishes.
+Open **Locker** to inspect your survivor or equipment. The default **Field Issue** uses the original materials. Saved finishes carry over to a palette of subdued field colors. Choose **Gear** to rotate the model and preview its in-game sound. A finish changes the appearance only. The map and roster still use your squad slot for identification.
 
-The trader has Core and Specialist racks with 12 primary choices, six sight configurations and six magazine configurations including standard. Look for Pulse, Echo, Nova and Halo on the Specialist rack. The Comet is a separate third slot in Supplies. Each purchase adds one charge and you can carry two.
+The trader has Core and Specialist racks with 12 primary choices, six sight configurations and six magazine configurations including standard. Look for Scout, Bison, Kestrel and Watchman on the Specialist rack. The Comet is a separate third slot in Supplies. Each purchase adds one charge and you can carry two.
 
 ## Field controls
 
