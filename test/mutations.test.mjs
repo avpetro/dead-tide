@@ -18,7 +18,7 @@ hook.deregister();
 globalThis.window={art:{head:html.match(/"head":"(data:application\/octet-stream;base64,[^"]+)"/)[1]}};
 await prepareActors();
 delete globalThis.window;
-const sets={wretch:['sleep','rage'],reel:['cast','pull'],blister:['prime'],skitter:['crouch','leap','pin']};
+const sets={wretch:['sleep','roam','rage'],reel:['cast','pull'],blister:['prime'],skitter:['crouch','leap','pin']};
 const dt=.025;
 for(const name of [...Object.keys(sets),'breaker','maw','brood']){
   test(name+' uses one skinned draw with a critical zone on the animated face',t=>{
@@ -40,7 +40,7 @@ for(const name of [...Object.keys(sets),'breaker','maw','brood']){
       for(const act of sets[name]||['stride','windup','duck','low']){
         e.duck=act==='duck'?11:act==='low'?15:0;
         e.act=act;e.air=act==='leap'?1.16:0;e.charge=act==='windup'?.76:0;
-        e.speed=act==='rage'?5.5:act==='stride'?2.8:0;
+        e.speed=act==='roam'?.89:act==='rage'?5.5:act==='stride'?2.8:0;
         actor.root.position.set(e.x,e.floor+e.air,e.z);actor.root.rotation.y=e.yaw;
         for(let i=0;i<20;i++){
           advanceEnemy(e,dt);
@@ -58,3 +58,26 @@ for(const name of [...Object.keys(sets),'breaker','maw','brood']){
     }
   });
 }
+test('Wretch recoils, throws back her head and lifts both claws before the rush',t=>{
+  const actor=createActor('wretch',17);
+  t.after(()=>actor.dispose());
+  const bone=name=>actor.root.children[0].skeleton.getBoneByName(name);
+  const y=name=>bone(name).getWorldPosition(new Vector3()).y;
+  function pose(act,wind,speed){
+    actor.update(dt,2+wind*.78,speed,0,0,0,0,0,undefined,0,{act,wind});
+    actor.root.updateMatrixWorld();
+  }
+  for(let i=0;i<60;i++)pose('roam',0,.9);
+  const quiet=y('head'),tilt=bone('chest').rotation.x+bone('head').rotation.x;
+  for(const side of [-1,1])assert.ok(y('palm'+side)<y('hip'));
+  for(let i=0;i<=4;i++)pose('rage',i/31,0);
+  assert.ok(y('head')<quiet);
+  for(let i=5;i<=16;i++)pose('rage',i/31,0);
+  assert.ok(bone('chest').rotation.x+bone('head').rotation.x<tilt-.5);
+  assert.ok(bone('jaw').rotation.x>.65);
+  for(const side of [-1,1])assert.ok(y('palm'+side)>y('head'));
+  for(let i=17;i<=31;i++)pose('rage',i/31,0);
+  pose('rage',1,6.5);
+  for(const side of [-1,1])assert.ok(y('palm'+side)<y('head'));
+  assert.ok(bone('jaw').rotation.x<.65);
+});

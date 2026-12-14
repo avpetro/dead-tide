@@ -20,7 +20,7 @@ const travel=m=>JSON.parse(JSON.stringify(m));
 const foe=(id,kind,extra={})=>({id,kind,x:1,z:2,floor:0,yaw:0,speed:3,hurt:0,attack:0,gait:.41,...extra});
 const boss=strain=>foe(5,'warden',{hp:3333,max:6000,charge:.52,strain,duck:strain?11:undefined});
 const roster=[
-  foe(1,'wretch',{act:'sleep',wind:0}),
+  foe(1,'wretch',{act:'roam',wind:0}),
   foe(2,'blister',{act:'prime',wind:.74}),
   foe(3,'reel',{act:'cast',wind:.81,prey:'A1B2C3',aimRange:13.2}),
   foe(4,'skitter',{act:'crouch',wind:.27,prey:0,aimRange:7}),

@@ -15,14 +15,17 @@ function setup(hunt=false){
   return {g,p,add,step};
 }
 
-test('Wretch waits, reacts to a hit and rushes only after the scream',()=>{
+test('Wretch roams until provoked, then rushes only after the scream',()=>{
   const {g,p,add,step}=setup();
-  const e=add('wretch',10),z=e.z;
-  step(50);assert.equal(e.act,'sleep');assert.equal(e.z,z);
+  const e=add('wretch',10),start={...e};
+  step(50);assert.equal(e.act,'roam');
+  const travel=Math.hypot(e.x-start.x,e.z-start.z);
+  assert.ok(travel>.48&&travel<1.32);
+  const {x,z}=e;
   g.damage(p,e,25);step(10);
-  assert.equal(e.act,'rage');assert.equal(e.z,z);
+  assert.equal(e.act,'rage');assert.equal(e.x,x);assert.equal(e.z,z);
   step(26);
-  assert.ok(e.z>z&&e.speed>6);
+  assert.ok(e.speed>6);
   assert.equal(g.events.filter(q=>q.act==='rage').length,1);
 });
 test('a shot into a pair of Blisters triggers both once and awards chain kills',()=>{
