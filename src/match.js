@@ -1,3 +1,4 @@
+import {swimDepth} from 'tide/moat.js';
 import {initBridges,crankBridge,bridgeState,damageBridge,tickBridges} from 'tide/drawbridges.js';
 import {slash} from 'tide/melee.js';
 import {useTape} from 'tide/blackpine-tapes.js';
@@ -492,7 +493,7 @@ export class Match{
       const jitter=pellets>1&&k===0?0:spread;
       const yaw=p.yaw+(Math.random()*2-1)*jitter,pitch=p.pitch+(Math.random()*2-1)*jitter;
       const dx=-Math.sin(yaw),dz=-Math.cos(yaw),slope=Math.tan(pitch);
-      let best=slope<0?Math.min(100,(-4-y0)/slope):100,target,contactBox,head=false;
+      let best=slope<0?Math.min(100,((this.keep?0:-4)-y0)/slope):100,target,contactBox,head=false;
       // Clip against full 3D volumes, including lintels, sills and the slabs around a stairwell.
       for(const blocks of [this.solid,this.arena.floors])for(const b of blocks){
         const t=intersect(p.x,p.z,dx,dz,b);
@@ -619,6 +620,13 @@ export class Match{
   }
   special(e,alive,t,d){return bossStep(this,e,alive,t,d)}
   chase(e,alive){
+    // Keep the current depth on the same tick as the pose and hit volumes.
+    // Re-sample after movement, including leaps, stunned enemies and exits.
+    const drag=this.keep?1-.24*(e.swim??swimDepth(e)):1;
+    this.pursue(e,alive,drag);
+    if(this.keep)e.swim=swimDepth(e);
+  }
+  pursue(e,alive,drag){
     if(e.hp<=0)return;
     if(e.rise>0){
       e.rise=Math.max(0,e.rise-DT/1.1);e.hurt=Math.max(0,e.hurt-DT);
@@ -640,7 +648,7 @@ export class Match{
     }
     let t,d;
     if(wretch){
-      if(stalk(this,e,DT*pace))return;
+      if(stalk(this,e,DT*pace*drag))return;
       // Keep the same target through a down and revive. If the owner leaves,
       // haunt the last known position instead of choosing another survivor.
       t=e.abandoned||this.players.get(e.lock);
@@ -760,7 +768,7 @@ export class Match{
       const speed=e.pace+clamp((d-11)/(closing?9:22),0,1)*Math.max(0,travel-e.pace);
       if(e.kind==='walker'&&e.hurt>0&&twistAt(this)==='Second wind')e.sprintTo=this.age+1.6;
       const boost=e.stage===3?1.41:e.stage===2?1.16:e.sprintTo>this.age?1.62:1;
-      e.speed=speed*strideFactor(e,this.age)*boost*pace*(e.hurt>0?e.awake?.93:mutations[e.kind]?.82:.52:1);
+      e.speed=speed*drag*strideFactor(e,this.age)*boost*pace*(e.hurt>0?e.awake?.93:mutations[e.kind]?.82:.52:1);
     }
     if(e.attack>0&&e.attack<.21&&e.victim){
       const p=this.players.get(e.victim);e.victim=null;
