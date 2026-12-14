@@ -28,7 +28,7 @@ export function workbench(p,slot,busy,badge){
     const effect=({ion:' · +20% damage',surge:' · faster cycle',dense:' · slower cycle'})[value]||'';
     const desc=key==='sight'?(value==='scope'&&spec.zoom===2?'Amber brackets · 2×':sights[value]||(spec.zoom?'Original '+spec.zoom+'× lens':'Original sight')):
       variant.mag+' rounds · '+seconds(variant.reload)+' reload'+effect;
-    const price=cost?cost.toLocaleString('en-US')+' CR':equipped?'Fitted':'Equip';
+    const price=cost?'$'+cost.toLocaleString('en-US'):equipped?'Fitted':'Equip';
     const status=poor?'Short '+(cost-p.points):cost?'Unlock':equipped?'':'Owned';
     return `<button type="button" class="dt-option dt-extra ${equipped?'is-on':''} ${poor?'dt-poor':''}" data-fit="${code}"
       aria-pressed="${equipped}" ${busy||poor||equipped?'disabled':''}>

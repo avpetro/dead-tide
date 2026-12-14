@@ -6,6 +6,7 @@ import {draw,lanes,waveCard,twistAt,bossDue,difficultyFor} from 'tide/campaign.j
 const maps=new WeakMap();
 const compass=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const styles={
+  fortress:{gate:'treeline',depth:1.8},
   ashfield:{gate:'roadblock',grate:'drain',depth:5.75},
   vesper:{gate:'lift',grate:'service hatch',depth:4.64},
   pier:{gate:'quay',grate:'drain',depth:6.3},
@@ -20,6 +21,10 @@ export function entrances(arena){
     const side=Math.abs(x)>Math.abs(z);
     const face=side?x<0?'West':'East':z<0?'North':'South';
     const dx=side?-Math.sign(x):0,dz=side?0:-Math.sign(z);
+    if(arena.id==='fortress'){
+      const radius=Math.hypot(x,z);
+      return {x,z,floor:0,face,kind:'gate',dx:-x/radius,dz:-z/radius,depth:style.depth};
+    }
     return {x,z,floor:0,face,kind:'gate',dx,dz,depth:style.depth};
   });
   for(const group of ['West','East','North','South']){
@@ -76,6 +81,18 @@ export function planPack(match,alive,wave,left){
   if(!options.length)options.push(...gates.filter(safe));
   if(!options.length)return null;
 
+  if(arena.id==='fortress'){
+    // Seven and 24 are coprime. Successive files land a quarter turn apart
+    // and use every part of the treeline before any approach repeats.
+    const base=Math.floor(draw(match,5,0,wave)*gates.length)+index*7;
+    for(let j=0;j<gates.length;j++){
+      const site=gates[(base+j)%gates.length];
+      if(!safe(site))continue;
+      const count=Math.min(left,boss?1:Math.min(5,2+Math.floor(wave/3)+Math.floor(alive.length/3)));
+      return {wave,index,site,announced:match.age,last:prev?.site,focus:focus.id,count,size:count};
+    }
+    return null;
+  }
   // Rotate an approach fan around a real survivor rather than a fixed
   // centre point. A solo starts on one front. Additional players open
   // distinct sectors and the focus rotates fairly through the squad.

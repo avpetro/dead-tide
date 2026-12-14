@@ -8,15 +8,17 @@ const $=id=>document.getElementById(id);
 const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
+  fortress:['Northern woods','Forest siege','Protect the generator. Build defenses, fortify windows and call in rooftop supplies.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
   town:['Fountain square','Sundown','Carry medicine through market alleys. Protect the courier.'],
   blackwater:['Flooded marsh','Low visibility','Light the beacons and find your way across the flooded marsh.'],
   pier:['Cargo terminal','High tide','Open cargo gates to cut a path through the container yards.']
 };
-const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
-const terrain={ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
-const districtPatch={ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
+const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly',fortress:'Fortress'};
+let district='ashfield';
+const terrain={fortress:'Fortress',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
+const districtPatch={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 const difficultyInfo={
   survival:['Survival','24s','Standard damage'],
   siege:['Siege','18s','+15% damage taken'],
@@ -49,6 +51,15 @@ function miniPlan(a){
   for(const b of a.fixed)if(!b.bottom&&!['alarm','machine','sill'].includes(b.kind))shapes+=rect(b,'dt-mass');
   for(const h of a.houses)shapes+=rect(h,'dt-house');
   for(const b of a.bridges)shapes+=rect(b,'dt-bridge');
+  if(a.id==='fortress'){
+    shapes+='<rect x="30" y="30" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2"/>';
+    for(const x of [35,65])for(const y of [35,65])
+      shapes+='<rect x="'+(x-3)+'" y="'+(y-3)+'" width="6" height="6" fill="currentColor"/>';
+    for(let i=0;i<42;i++){
+      const angle=i*2.4,distance=34+i%5*3;
+      shapes+='<path transform="translate('+(50+distance*Math.sin(angle))+' '+(50+distance*Math.cos(angle))+')" d="M-3 3 0-4 3 3Z" fill="currentColor" opacity=".65"/>';
+    }
+  }
   const [x,z]=(a.starts||starts)[0],site=a.mission?.exit;
   return '<svg aria-hidden="true" viewBox="0 0 100 100" class="dt-plan"><g>'+shapes+'</g>'+
     (site?'<path class="dt-pin" transform="translate('+px(site.x)+' '+px(site.z)+')" d="M0-4 4 0 0 4-4 0z"/>':'')+
@@ -70,10 +81,11 @@ function describe(){
   $('dt-weeks').disabled=!weekly;
   $('dt-caption-tier').textContent=weekly?'Challenge week':'Difficulty';
   $('dt-tier-desc').textContent=weekly?(challenge.description||'Same encounters on every attempt.'):
-    (hunt?'':entry[1]+' to resupply · ')+entry[2];
+    (hunt?'':(mode==='fortress'?parseInt(entry[1])+6+'s':entry[1])+' to resupply · ')+entry[2];
   $('dt-run-desc').textContent=weekly?arena.name+' · '+entry[0]+' · 8 waves':
     hunt?'Fight a boss now. Rematches rotate all three.':
-    mode==='endless'?'Push past wave eight for a new personal best.':'Face bosses on waves 3, 5 and 8. Get to extraction.';
+    mode==='fortress'?'Endless defense · 1–4 players · $1,100 each.':
+    mode==='endless'?'Hold a new building each wave. No extraction.':'Hold a building each wave. Extract after eight.';
   const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt)||{};
   p.querySelector('span').textContent=s.badges?.length?'Records · '+s.badges.length:'Records';
 }
@@ -96,7 +108,7 @@ function setup(options){
   const home=$('home'),menu=home.querySelector('.menu'),choices=home.querySelector('.choices');
   const mast=document.createElement('div');mast.className='dt-mast';
   const eyebrow=home.querySelector('.eyebrow');
-  eyebrow.innerHTML='<b class="slashes"></b>Co-op zombie survival &nbsp; / &nbsp; v19.0';
+  eyebrow.innerHTML='<b class="slashes"></b>Co-op zombie survival &nbsp; / &nbsp; v20.0';
   mast.append(eyebrow,home.querySelector('h1'),menu);
   const maps=choices.querySelector('[aria-label="Map"]');
   maps.className='dt-maps';
@@ -160,7 +172,7 @@ function setup(options){
       if(challenge)resetWeek();
       mode=expedition;
       save('mode',mode==='hunt'?'hunt':'survival');save('endless',mode==='endless'?'1':'0');
-      handlers.onSelect(arena.id,mode==='hunt');
+      handlers.onSelect(mode==='fortress'?'fortress':district,mode==='hunt');
     }else if(tier&&!challenge){
       difficulty=tier;save('difficulty',tier);describe();
     }else if(dtkit)pickKit(dtkit);
@@ -169,20 +181,23 @@ function setup(options){
 }
 function select(next,isHunt=false){
   if(!booted)return;
-  arena=next;hunt=!!isHunt;
+  arena=next;hunt=next.id!=='fortress'&&!!isHunt;
+  if(next.id!=='fortress')district=next.id;
   if(challenge&&(arena.id!==challenge.map||hunt))resetWeek();
-  if(hunt)mode='hunt';
-  else if(mode==='hunt')mode='survival';
+  if(arena.id==='fortress')mode='fortress';
+  else if(hunt)mode='hunt';
+  else if(mode==='hunt'||mode==='fortress')mode='survival';
   const [place,sun,description]=labels[arena.id];
   $('zone').textContent=place+'  /  '+sun;
-  $('dt-map-intel').textContent=hunt?'Track the boss through '+arena.name+'. Watch for phase changes.':description;
+  $('dt-map-intel').textContent=hunt?'Track the boss through '+arena.name+'. Watch for phase changes.':
+    challenge||arena.id==='fortress'?description:place+' · '+sun+' · Keep a defender in the marked building. Restock on 1F.';
   describe();
 }
 function selection(){
-  return {kit,difficulty,weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'};
+  return {kit,difficulty,weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress'};
 }
 function settingsLine(a,opts,isHunt){
-  const run=opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
+  const run=a.id==='fortress'?'Fortress':opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
   return [a.name,run,(difficultyInfo[opts?.difficulty]||difficultyInfo.survival)[0]].join(' · ');
 }
 function caption(element,text){
@@ -238,6 +253,7 @@ function openStats(){
     for(const b of modal.querySelectorAll('[data-levels]'))b.setAttribute('aria-pressed',String(b.dataset.levels===tier));
     tbody.replaceChildren();badges.replaceChildren();
     for(const id of ids){
+      if(hunt&&id==='fortress')continue;
       const row=document.createElement('tr'),record=handlers.records?.(id,tier,hunt)||{};
       if(id===arena.id)row.classList.add('dt-chosen');
       const wave=hunt?'—':record.wave||'—';
@@ -251,7 +267,7 @@ function openStats(){
       const item=document.createElement('span');item.innerHTML='<svg><use href="#mark"/></svg>';item.append(String(badge));badges.append(item);
     }
     const objectives=[
-      hunt?['Boss hunter','Defeat a boss.']:[districtPatch[arena.id],'Complete all three contracts at '+arena.name+' in one run.'],
+      hunt?['Boss hunter','Defeat a boss.']:[districtPatch[arena.id],arena.id==='fortress'?'Reach wave 9 at Blackpine Keep.':'Defend three buildings or complete three weekly contracts in one run.'],
       ['Carpenter','Make three repairs in one run.'],
       ['Lifeline','Rescue two squadmates in one run.'],
       ['Wingmate','Earn 15 assists in one run.'],

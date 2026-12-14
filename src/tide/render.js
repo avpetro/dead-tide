@@ -1,3 +1,4 @@
+import {drawDefense} from 'tide/defense-ui.js';
 import {makePosts} from 'tide/post-fx.js';
 import {ChestRig,cameraFov} from 'tide/chest-rig.js';
 import {activeEmote} from 'tide/emote-cards.js';
@@ -115,10 +116,11 @@ export async function graphics(){
       const area=new T.Scene();
       const env=buildCrossroads(area,arena);
       const landmark=env.hall;
-      const damage=buildDemolition(area,arena);
-      const hideSurface=buildBelow(area,arena);
-      const showGates=buildEntrances(area,arena);
-      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm),placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena),buildEffects(area),makePosts(area,arena)])
+      const keep=arena.id==='fortress',noop=()=>{};
+      const damage=keep?noop:buildDemolition(area,arena);
+      const hideSurface=keep?noop:buildBelow(area,arena);
+      const showGates=keep?noop:buildEntrances(area,arena);
+      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm),keep?noop:placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena),buildEffects(area),makePosts(area,arena)])
     }
     [scene,yard,updateStations,updateCases,visibility,hall,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt]=levels.get(arena.id);
     scene.add(flash,ring,pulse,zone,status.pool,impacts.root,trails.root,infected.root);ring.visible=false;
@@ -183,7 +185,11 @@ export async function graphics(){
   const from=[0,0,0],to=[0,0,0];
   function event(ev,p,players){
     listener=p;
-    if(ev.type==='postPulse'||ev.type==='storm')postArt?.cue(ev,trails,!fxMotion);
+    if(ev.type==='melee'&&ev.id===p.id&&!ev.alreadyPlayed){
+      gear.slash(ev.hit);gesture=0;
+      if(ev.hit)shake=Math.max(shake,.017);
+    }
+    if(ev.type==='postPulse'||ev.type==='storm'||ev.type==='assist'&&ev.post!=null)postArt?.cue(ev,trails,!fxMotion);
     infected.event(ev,p);
     if(ev.type==='horror'){
       const d=dist(ev,p);
@@ -198,7 +204,7 @@ export async function graphics(){
     }
     if(ev.id===p.id&&(ev.type==='kill'||ev.type==='helped')){
       const style=activeFinish(p);
-      $('bonus').style.color=style.id==='field'?'':'#'+style.accent.toString(16).padStart(6,'0');
+      if(ev.type==='kill'&&!ev.assisted)shake=Math.max(shake,.007);
       if(ev.type==='kill'&&style.id!=='field'&&fxMotion>0){
         const pos=actors.get(ev.e)?.root.position;
         if(pos)trails.eliminate(ev.x,pos.y+(ev.head?1.53:1.13),ev.z,style,ev.head);
@@ -262,7 +268,7 @@ export async function graphics(){
   }
   function removeItem(g){scene.remove(g);g.children[0].material.map.dispose();for(const s of g.children)s.material.dispose()}
   function reset(){
-    impacts.reset();effects?.reset();infected.reset();gesture=0;updateField?.(0,{});
+    gear.cancelSlash();impacts.reset();effects?.reset();infected.reset();gesture=0;updateField?.(0,{});
     status.pool.visible=false;
     squad.reset();
     activeReload=null;
@@ -328,7 +334,7 @@ export async function graphics(){
     const flip=activeEmote(p,state.age)==='flip';
     const captor=p.pinned&&state.enemies.find(e=>e.id===p.held&&e.act==='pin');
     if(captor)ads=0;
-    const aiming=!captor&&p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
+    const aiming=!gear.slashing()&&!captor&&p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
     // A finite transition aligns hands, field of view and input on the same frame.
     const zoom=effectiveZoom(gun.zoom,load.sight);
     const raise=zoom===4?.22:zoom===2?.19:p.gun==='tempest'?.21:.155;
@@ -428,6 +434,10 @@ export async function graphics(){
     }
     for(const [id,g] of items)if(!state.items.some(q=>q.id===id)){removeItem(g);items.delete(id)}
     updateCases(state,p,label);
+    drawDefense(scene,state,p,label,T);
+    if(state.core&&!state.core.underAttack&&state.core.hp>300&&p.floor<1&&Math.hypot(p.x,p.z)<15){
+      label('core',0,2.52,0,'GENERATOR   /   '+Math.ceil(state.core.hp/10)+'%',state.core.underAttack?'#ff7758':'#a8f3cc');
+    }
     const operation=state.operation,goals=availableObjectives(arena.mission,state.map,operation);
     const evacuation=operation?.status==='evac';
     const radius=evacuation?4.3:state.map==='town'&&!operation?.carrier&&operation?.status==='active'?2.1:2.7;
@@ -449,7 +459,7 @@ export async function graphics(){
     if(state.alarm>0){
       label('source',alarm.target.x,2.7,alarm.target.z,alarm.name.toUpperCase()+'  •  '+Math.ceil(state.alarm)+'s','#ffba8d');
     }else if(!state.alarmUsed&&dist(p,alarm)<13&&dist(p,alarm)>2.2&&Math.abs(p.floor)<1){
-      label('alarm',alarm.x,2.1,alarm.z,alarm.name.toUpperCase()+'  •  '+alarm.cost+' CR','#ffb089');
+      label('alarm',alarm.x,2.1,alarm.z,alarm.name.toUpperCase()+'  •  $'+alarm.cost,'#ffb089');
     }
     const locating=ctrl.locate>performance.now();
     const post=storeFor(arena),range=dist(p,post);
@@ -463,12 +473,12 @@ export async function graphics(){
       const d=dist(p,q);
       if(sameLevel(p,q)&&d>2.45&&d<(q.id==='forge'?16:12)&&clear(p,q,0,q.id==='forge'?arena.blocks.filter(b=>!b.bottom):arena.fixed)){
         if(q.id==='forge'){
-          const tip=gun.special?'SWITCH TO UPGRADE':'UPGRADE  •  '+(forgeCosts[load.level||0]||'MAX');
+          const tip=gun.special?'SWITCH TO UPGRADE':'UPGRADE  •  '+(forgeCosts[load.level||0]?'$'+forgeCosts[load.level||0]:'MAX');
           label('st'+i,q.x,(q.floor||0)+2.58,q.z,tip,'#e4afff');continue
         }
         const ammo=q.id==='ammo'||p.loadout.some(g=>g.id===q.id);
         const stored=p.inventory?.[q.id]||p.owned?.includes(q.id);
-        const tip=ammo?'AMMO  •  '+prices.ammo:guns[q.id].name.toUpperCase()+'  •  '+(stored?'FREE':q.cost);
+        const tip=ammo?'AMMO  •  $'+prices.ammo:guns[q.id].name.toUpperCase()+'  •  '+(stored?'FREE':'$'+q.cost);
         label('st'+i,q.x,(q.floor||0)+.97,q.z,tip,ammo?'#ffdd90':'#a1f5fe');
       }
     }

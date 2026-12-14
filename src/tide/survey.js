@@ -3,8 +3,13 @@
 import {drawPlan,zone,planBus,planSpot} from 'tide/atlas.js';
 import {storeFor} from 'tide/stores.js';
 import {starts} from 'tide/shared.js';
+import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
+  fortress:{
+    '1F':['Generator hall','Protect the generator at the center. Use the radio for one roof delivery per wave. The green circles beyond the moat mark field defenses.'],
+    '2F':['Roof access','Board the windows with K. Climb the central hatch or an outside ladder to reach the eight roof pads. Press E on a pad to build.']
+  },
   ashfield:{
     '1F':['Porch patrol','Climb the sunroom roof to reach an upstairs window. The garage and car roofs offer another way across the cul-de-sac.'],
     '2F':['Upper windows','Watch both forks from upstairs. Use a ladder to reach the roof or vault through an open window.'],
@@ -35,6 +40,15 @@ export function landmarks(a,floor){
   const trader=storeFor(a),[x,z]=(a.starts||starts)[0];
   const objectives=(a.mission?.nodes||[]).filter(q=>(q.floor<0?'B1':q.floor>0?'2F':'1F')===floor);
   let sites;
+  if(a.id==='fortress'){
+    if(floor==='1F')return [{x,z,name:'Squad start'}, {x:0,z:0,name:'Generator'},
+      keepSites().find(q=>q.type==='radio'),{...trader,name:trader.name+' · Trader'},a.alarm,
+      {...a.stations.find(q=>q.id==='ammo'&&!q.floor),name:'Ammo'}].map(planSpot);
+    if(floor==='2F')return [{...a.houses[0].hatch,name:'Roof hatch'},
+      {...a.stations.find(q=>q.id==='ammo'&&q.floor),name:'Ammo'},
+      ...keepSites().filter(q=>q.type==='roof'&&q.index%2===0)].map(planSpot);
+    return [];
+  }
   if(floor==='1F')sites=[
     {x,z,name:'Squad start'},
     {...trader,name:trader.name+' · Trader'},
@@ -93,6 +107,10 @@ export function mountSurvey(dialog,a){
       ['↓|Stairs down','III|Ammo'],
       ['1F|Exit stairs','III|Ammo','×|Vent']
     ];
+    if(a.id==='fortress'){
+      entries[0]=['G|Generator','R|Radio','+|Field build','III|Ammo'];
+      entries[1]=['↑|Roof hatch','+|Roof pad','III|Ammo'];
+    }
     pane.querySelector('.planKey').innerHTML=entries[n].filter(row=>a.ramps.length||!row.startsWith('B1|')).map(row=>{
       const [icon,label]=row.split('|');
       return `<span><i data-symbol="${icon}">${icon}</i>${label}</span>`;

@@ -196,7 +196,7 @@ export function mutationStep(g,e,t,d,dt){
 // Spawn at the Broodmother, never at the victim. A finite clutch and a
 // hard population cap keep a protracted fight winnable and bounded.
 function hatch(g,e,alive){
-  if(e.clutches>=3||g.foes.length>=38||e.floor!==0&&e.floor!==-4)return;
+  if(e.clutches>=3||g.foes.length>=(g.keep?31:38)||e.floor!==0&&e.floor!==-4)return;
   let count=0;
   for(let j=0;j<10&&count<(e.stage>1?2:1);j++){
     const a=e.yaw+Math.PI+j*2.4;

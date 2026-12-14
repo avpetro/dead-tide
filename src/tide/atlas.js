@@ -1,3 +1,4 @@
+import {keepSites} from 'tide/keep-sites.js';
 import {posts,postPresent,boarded} from 'tide/holdouts.js';
 import {availableObjectives} from 'tide/operations.js';
 import {storeFor} from 'tide/stores.js';
@@ -90,7 +91,8 @@ function stationName(st){return st.id==='ammo'?'Ammo':st.id==='forge'?'Upgrade':
 // Move only colliding symbols, with a leader pointing to the exact station.
 function supplies(a,basement,relay,level){
   const marks=[];
-  const defenses=basement||level?[]:posts(a.id).filter(q=>postPresent(a,q));
+  const defenses=a.id==='fortress'?[storeFor(a),...keepSites().filter(q=>q.type!=='field')]:
+    basement||level?[]:posts(a.id).filter(q=>q&&postPresent(a,q));
   for(const q of [a.alarm,...a.stations]){
     if(below(q)!==basement||level&&floorName(q)!==level)continue;
     // The lobby shows routes. Equipment numbers and upgrades live on M.
@@ -252,6 +254,7 @@ function drawSurface(a,up,s,marks,allUpper=false){
     if(!b.disabled&&!selectedRoom(b))gate(xy(b.x0),xy(b.z0),unit*b.w,unit*b.d,s.bars[i]<100);
   });
   for(const h of a.houses){
+    if(a.id==='fortress')continue;
     if(!h.outer){mapLabel(houseName(a,h),h,marks);continue}
     // Keep indoor routes visible by labelling the outer lots on the adjacent street.
     const span=a.bridges.find(b=>b.ends.includes(h.index));
@@ -271,13 +274,88 @@ function drawSurface(a,up,s,marks,allUpper=false){
   }
   for(const [x,z] of a.pads){
     const lateral=Math.abs(x)>Math.abs(z),axis=lateral?x:z;
-    entry(xy(x),xy(z),lateral?Math.sign(axis)*Math.PI/2:axis>0?Math.PI:0);
+    entry(xy(x),xy(z),a.id==='fortress'?Math.atan2(x,-z):lateral?Math.sign(axis)*Math.PI/2:axis>0?Math.PI:0);
   }
-  if(hall)mapLabel(hall.name,hall,marks);
+  if(hall&&a.id!=='fortress')mapLabel(hall.name,hall,marks);
+}
+// Roof and field positions share one coordinate system. Draw the full span
+// of a deployed barrier so gaps in a team's perimeter are visible at a glance.
+function keepMark(x,y,code,color,open=false){
+  dot(x,y,11,ink);dot(x,y,9,color);
+  if(open)dot(x,y,7,ink);
+  text(code,x,y+.5,'bold 14px Mono',open?color:ink,'center');
+}
+const codes={sentry:'S',minigun:'M',comet:'C',wire:'W',fence:'F'};
+function keepLayout(s,level){
+  const state=s?.keep,core=s?.core;
+  for(const q of keepSites()){
+    const x=xy(q.x),y=xy(q.z);
+    if(q.type==='radio'){
+      if(level!=='2F')keepMark(x,y,'R',state?.ordered?muted:amber);
+      continue;
+    }
+    if(q.type==='drop'||level==='1F'&&q.type==='roof'||level==='2F'&&q.type==='field')continue;
+    const u=state?.units[q.index],roof=q.type==='roof';
+    const color=u&&u.hp<u.max*.4?orange:roof?aqua:mint;
+    if(!roof&&u){
+      const span=q.width*unit*.48;
+      const line=[x-span*q.dz,y-span*q.dx,x+span*q.dz,y+span*q.dx];
+      path(line,ink,7);path(line,color,3);
+    }
+    keepMark(x,y,codes[u?.kind]||'+',color,!u);
+    if(u&&u.hp<u.max){rect(x-10,y+10,20,3,ink);rect(x-10,y+10,20*u.hp/u.max,3,color)}
+  }
+  if(level!=='2F')keepMark(C,C,'G',core?.underAttack||core?.hp<350?orange:gold);
+  if(level==='2F')keepMark(xy(5),xy(-5),'↑',amber);
+  if(state?.drop||state?.eta>0){
+    path([C,C-10,C,C-21],mint,1.5);
+    rect(C-40,C-36,80,16,ink);
+    text(state.drop?'ROOF DROP':'ETA '+Math.ceil(state.eta)+'s',C,C-28,'13px Cond',mint,'center');
+  }
+}
+function keepLegend(a){
+  text('SUPPLIES',693,191,'13px Mono',muted);
+  const radio=keepSites().find(q=>q.type==='radio');
+  keepMark(704,215,'R',amber);text('Supply radio',724,215,'17px Cond');
+  text('1F '+zone(radio),924,215,'12px Mono',amber,'right');
+  for(const [i,q] of [...a.stations,a.alarm].entries()){
+    const y=239+23*i;
+    symbol(q.id,704,y,false,false,.86);
+    text(q===a.alarm?q.name:stationName(q),724,y,'17px Cond');
+    text(floorName(q)+' '+zone(q),924,y,'12px Mono',muted,'right');
+  }
+  rect(693,329,232,1,'#3d5353');
+  keepMark(704,349,'+',aqua,true);text('Roof pads',724,349,'17px Cond',aqua);
+  text('S  Sentry   M  Minigun   C  Comet',694,371,'16px Cond');
+  keepMark(704,397,'+',mint,true);text('Field positions',724,397,'17px Cond',mint);
+  text('F  Fence    W  Barbed wire',694,420,'16px Cond');
+  text('Orange = urgent repair',694,441,'15px Cond',orange);
+}
+function keepStatus(s){
+  const hp=s.core?.hp??1000,color=s.core?.underAttack||hp<350?orange:mint;
+  keepMark(704,152,'G',color);
+  text('Generator · 1F',723,150,'18px Cond',paper);
+  text(hp+'/1000',925,151,'13px Mono',color,'right');
+  rect(724,165,200,3,'#314441');rect(724,165,hp/5,3,color);
+}
+function holdStatus(a,s,basement){
+  const q=s.operation.defense,h=a.houses.find(h=>h.index===q.index);
+  const color=q.hp>30?amber:orange;
+  symbol('ammo',705,152,false,false,.91);
+  text(q.hp?(s.phase==='break'?'NEXT HOLD · AMMO':'DEFEND · '+q.hp+'% INTACT'):'HOLD LOST',724,143,'11px Mono',color);
+  text(q.name,724,159,'17px Cond',paper,'left',135);
+  text('1F '+zone(q),925,152,'13px Mono',color,'right');
+  if(!q.hp||basement||!h)return;
+  for(const b of [h,...h.wings]){
+    c.lineWidth=2.3;c.strokeStyle=gold;c.strokeRect(xy(b.x0)-2,xy(b.z0)-2,b.w*unit+4,b.d*unit+4);
+  }
+  const x=xy(q.x),y=xy(q.z);
+  dot(x,y,15,ink);dot(x,y,13,gold);symbol('ammo',x,y);
+  rect(x-30,y-30,60,15,ink);text('1F AMMO',x,y-22,'13px Cond',gold,'center');
 }
 function chart(a,up,s,basement){
   drawGrid(basement);
-  const relay=s.relay&&!s.relay.done&&below(s.relay)===basement?s.relay:null;
+  const relay=s.relay&&!s.relay.done&&below(s.relay)===basement?s.relay:!basement?s.operation?.defense:null;
   const marks=supplies(a,basement,relay);
   const reserved=relay?[...marks,{x:xy(relay.x),y:xy(relay.z)}]:marks;
   if(basement)drawBasement(a,reserved);
@@ -297,7 +375,8 @@ function chart(a,up,s,basement){
   text(basement?'B1':up?'2F':'SURFACE',925,32,'14px Mono',basement?blue:mint,'right');
   rect(693,132,232,1,'#3d5353');
   rect(693,172,232,1,'#3d5353');
-  if(basement){
+  if(a.id==='fortress')keepLegend(a);
+  else if(basement){
     text('UNDERGROUND',693,191,'13px Mono',blue);
     for(const [i,room] of a.under.rooms.entries()){
       text(room.name,693,218+i*24,'18px Cond');
@@ -417,15 +496,16 @@ function trader(a){
   rect(x-24,y+10,48,14,ink);text('TRADER',x,y+17,'13px Cond','#62ffb0','center');
 }
 function live(a,s,p,yaw){
-  const basement=below(p);
+  const keep=a.id==='fortress',basement=!keep&&below(p);
   if(!basement){
     for(const q of a.rubble||[]){
       rect(xy(q.x0),xy(q.z0),q.w*unit,q.d*unit,'#3e3732da');
       text('RUBBLE',xy(q.x),xy(q.z),'13px Cond',amber,'center');
     }
     ladders(a);
-    for(const q of posts(s.map)){
-      if(!postPresent(a,q))continue;
+    if(keep)keepLayout(s);
+    else for(const q of posts(s.map)){
+      if(!q||!postPresent(a,q))continue;
       const active=s.banks?.[q.index]?.[0]&&!boarded(q,s.wires);
       const x=xy(q.x),y=xy(q.z),bell=q.kind==='bell';
       const color=!active?muted:bell?amber:mint;
@@ -438,16 +518,24 @@ function live(a,s,p,yaw){
     for(const q of s.wires||[])if(q.hp)dot(xy(q.x),xy(q.z),3.7,q.hp===100?mint:q.hp<=25?orange:amber);
     trader(a);
     rect(35,637,596,27,'#07171cdf');
-    text('MINIGUN  /  M2 WINDOWS · MR ROOF',48,651,'bold 13px Mono',mint);
-    text('S  STORM BELL',342,651,'bold 13px Mono',amber);
-    text('P  MOUNT / LEAVE',612,651,'13px Mono',paper,'right');
+    if(keep){
+      text('E  BUILD / REPAIR',48,651,'bold 13px Mono',mint);
+      text('$100  +180 GENERATOR HP',335,651,'13px Mono',gold,'center');
+      text('P  MOUNT / LEAVE',612,651,'13px Mono',paper,'right');
+    }else{
+      text('MINIGUN  /  M2 WINDOWS · MR ROOF',48,651,'bold 13px Mono',mint);
+      text('S  STORM BELL',342,651,'bold 13px Mono',amber);
+      text('P  MOUNT / LEAVE',612,651,'13px Mono',paper,'right');
+    }
   }
   fieldStatus(s,basement);
-  relayStatus(s.relay,basement);
+  if(keep)keepStatus(s);
+  else if(s.operation?.defense)holdStatus(a,s,basement);
+  else relayStatus(s.relay,basement);
   const wave=s.hunt?'BOSS HUNT':'WAVE '+String(s.wave+(s.phase==='break'?1:0)).padStart(2,'0');
   text(wave,693,113,'14px Mono',muted);
   text(s.phase==='break'?Math.ceil(s.timer)+'s':'IN PLAY',925,113,'14px Mono',s.phase==='break'?amber:mint,'right');
-  if(!basement)text(s.alarm>0?Math.ceil(s.alarm)+'s':s.alarmUsed?'USED':zone(a.alarm),924,367,'12px Mono',muted,'right');
+  if(!keep&&!basement)text(s.alarm>0?Math.ceil(s.alarm)+'s':s.alarmUsed?'USED':zone(a.alarm),924,367,'12px Mono',muted,'right');
   text('SQUAD',693,474,'13px Mono',muted);
   if(!s.breach||below(s.breach)!==basement){
     text('HP',849,474,'11px Mono',muted,'right');
@@ -466,7 +554,7 @@ function live(a,s,p,yaw){
     text(pl.floor>=8.04?'ROOF':below(pl)?'B1':story?'2F':'1F',890,y,'12px Mono',mint,'right');
     text(zone(pl),924,y,'12px Mono',paper,'right');
   }
-  if(!s.hunt){
+  if(!s.hunt&&!keep){
     const q=entries(a)[s.lead];
     rect(689,618,245,44,'#0e191b');
     text('FIELD JOURNAL   '+countFound(s.found)+'/4',693,629,'13px Mono',mint);
@@ -482,7 +570,7 @@ function live(a,s,p,yaw){
     }
   }
   for(const q of [...availableObjectives(a.mission,s.map,s.operation),...(s.signals||[])]){
-    if(!q)continue;
+    if(!q||q===s.operation?.defense)continue;
     const x=xy(q.x),y=xy(q.z),color=q.slot==null?amber:colors[q.slot];
     const level=q.floor<-.8?'B1':q.floor>6?'RF':q.floor>2.8?'2F':'1F';
     dot(x,y,12,ink);dot(x,y,9,color);
@@ -509,8 +597,9 @@ export function drawAtlas(show,state,p,yaw){
   const now=performance.now();
 
   const a=district(state.map,state.ruins),up=p.floor>storey/2&&p.floor<8&&houseAt(p,a);
-  const relay=state.relay&&!state.relay.done?state.relay:null;
-  const key=[a.id,JSON.stringify(state.ruins),below(p),a.houses.indexOf(up),relay?.x,relay?.z,relay?.floor,state.alarmUsed,...state.bars.map(n=>n<100)].join('/');
+  const relay=state.relay&&!state.relay.done?state.relay:state.operation?.defense;
+  const basement=a.id!=='fortress'&&below(p);
+  const key=[a.id,JSON.stringify(state.ruins),basement,a.houses.indexOf(up),relay?.x,relay?.z,relay?.floor,state.alarmUsed,...state.bars.map(n=>n<100)].join('/');
   if(!view.hidden&&key===cached&&now-lastDraw<40)return;
   view.hidden=false;lastDraw=now;
   const scale=Math.min(2,Math.max(1,Math.ceil(view.clientWidth*1.1*devicePixelRatio/W)));
@@ -518,7 +607,7 @@ export function drawAtlas(show,state,p,yaw){
     view.width=plan.width=W*scale;view.height=plan.height=H*scale;cached=null;
   }
   if(key!==cached){
-    c=plan.getContext('2d');c.setTransform(scale,0,0,scale,0,0);chart(a,up,state,below(p));cached=key;
+    c=plan.getContext('2d');c.setTransform(scale,0,0,scale,0,0);chart(a,up,state,basement);cached=key;
   }
   c=view.getContext('2d');c.setTransform(scale,0,0,scale,0,0);c.drawImage(plan,0,0,W,H);
   live(a,state,p,yaw);
@@ -542,6 +631,7 @@ export function drawPlan(canvas,a,level,focus){
     if(canvas.width!==H*2)canvas.width=canvas.height=H*2;
     c=canvas.getContext('2d');
     c.setTransform(2,0,0,2,0,0);
+    if(a.id==='fortress'&&level==='B1')level='1F';
     const basement=level==='B1',upper=level==='2F';
     const marks=supplies(a,basement,null,level);
     drawGrid(basement);
@@ -552,6 +642,7 @@ export function drawPlan(canvas,a,level,focus){
       path([ox,oy,x,y],paper,1.1);dot(ox,oy,1.9,paper)
     }
     for(const {q,x,y} of marks)symbol(q.id,x,y,false,false,.9);
+    if(a.id==='fortress')keepLayout(null,level);
     if(level==='1F'){
       ladders(a);trader(a);
       const [u,v]=(a.starts||starts)[0],x=xy(u),y=xy(v);

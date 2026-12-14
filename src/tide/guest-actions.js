@@ -1,6 +1,6 @@
 import {DT} from 'tide/shared.js';
 import {selectSlot} from 'tide/controls.js';
-import {advanceActions,useActions} from 'tide/action-clock.js';
+import {advanceActions,beginMelee,useActions} from 'tide/action-clock.js';
 
 // Detached view of a host snapshot. Inventory and cooldowns must never leak
 // into the acknowledged state used by the shop, collisions, and other players.
@@ -24,6 +24,8 @@ export function advanceView(p,i,emit){
   if(p.actionAge===undefined||!p.hp){selectSlot(p,i.slot);return}
   p.actionAge+=DT;
   advanceActions(p,emit);
+  if(p.meleeUntil>p.actionAge+.0001)return;
+  if(i.item==='melee'){beginMelee(p,p.actionAge);return}
   if(i.item==='post'||(p.post!=null&&!i.f&&!i.r&&!i.jump&&!i.slot&&!i.use&&!i.item))return;
   const previous=p.gun;
   selectSlot(p,i.slot);

@@ -79,7 +79,7 @@ export function boardWindow(game,p){
   }
   if(game.foes.some(e=>e.hp>0&&e.crossing?.key===w.key&&e.crossing.t>.7))return 'Clear the window first';
   const {cost,kit}=windowQuote(p,w);
-  if(p.points<cost)return 'Need '+(cost-p.points)+' more credits';
+  if(p.points<cost)return 'Need $'+(cost-p.points)+' more';
   if(kit)p.bag.wire--;
   else{p.points-=cost;p.buys++;}
   const old=game.wires.find(q=>q.key===w.key);

@@ -53,7 +53,8 @@ export function campaign(game){
   const seed=game.options?.seed>>>0;
   const run={seed,twists:{},bossSpawned:false};
   if(!game.hunt){
-    const available=twists.filter(q=>q.name!=='Whiteout'||game.arena.id!=='vesper');
+    const available=twists.filter(q=>(q.name!=='Whiteout'||game.arena.id!=='vesper')&&
+      (game.arena.id!=='fortress'||q.name!=='Undercurrent'));
     for(const wave of [3,6]){
       const n=wave+Math.floor(roll(seed,1,wave)*2);
       // The ordinary sixth wave already prioritizes hatch approaches.
@@ -70,6 +71,10 @@ export function draw(game,salt,index=game.spawned,wave=game.wave){
 }
 export function waveCard(game,n){
   if(game.hunt)return hunt;
+  if(game.arena?.id==='fortress'){
+    if(n===1)return {...cards[0],name:'Out of the pines',hint:'Protect the generator on 1F. Watch all four approaches'};
+    if(n===6)return {...cards[5],name:'Under siege',hint:'Watch the roof and repair damaged defenses'};
+  }
   if(n<=8)return cards[Math.max(0,n-1)];
   const extra=after[(n-9)%4];
   const boss=(n-8)%3===0;
@@ -115,6 +120,7 @@ export function scaleQueue(game,size){
 }
 
 export function lanes(game,n){
+  if(game.arena?.id==='fortress')return 4;
   const rank=difficultyFor(game).rank,size=game.players.size;
   return Math.min(4,1+(size>1?1:0)+(size>3?1:0)+(n>=2?1:0)+(n>=7||rank===2?1:0));
 }
@@ -143,7 +149,7 @@ export function hordeLimit(game){
   const a=budget(game,game.wave);
   // Reserve space for the entire boss before announcing its approach.
   if(bossDue(game,game.wave,game.spawned)&&(a.free<6||a.special>=a.emergencies))return game.foes.length;
-  return Math.min(40,game.foes.length+Math.max(0,a.free));
+  return Math.min(game.arena?.id==='fortress'?32:40,game.foes.length+Math.max(0,a.free));
 }
 
 export function mutationSlot(game,n,spawned){
@@ -192,10 +198,12 @@ export function pressureState(game){
 
 export function spawnBeat(game,pack,boss){
   const card=waveCard(game,game.wave),size=game.players.size;
-  const total=card.beat*difficultyFor(game).tempo/(1+.55*(size-1));
+  const keep=game.arena?.id==='fortress';
+  const total=card.beat*difficultyFor(game).tempo*(keep?.72:1)/(1+.55*(size-1));
   const within=Math.max(.205,Math.min(.58,total*.42));
   const occupied=game.foes.length,pressed=game.rush>0;
   if(pack.count)return pressed?within*.75:within;
+  if(keep)return boss?2.1:Math.max(.88,Math.min(3,pack.size*total-(pack.size-1)*within));
   const beat=pack.size*total-(pack.size-1)*within;
   // Avoid a dead street if players clear a file immediately. Give a short
   // reprieve after every sixth file to relocate or recover a teammate.

@@ -6,7 +6,7 @@ import {guns,prices,inside,storey,dist,layer,clear,sameLevel,toBox,LIMIT} from '
 
 export const perks={
   medic:{name:'First responder',cost:250,desc:'Recover health after 2s and revive teammates twice as fast.'},
-  salvage:{name:'Scavenger',cost:350,desc:'Earn 5 extra credits per personal kill and 3 per assist.'},
+  salvage:{name:'Scavenger',cost:350,desc:'Earn an extra $5 per personal kill and $3 per assist.'},
   engineer:{name:'Engineer',cost:400,desc:'Support lasts 50% longer. Rebuild boards twice as fast.'},
   chance:{name:'Second wind',cost:1050,desc:'Survive one fatal hit per wave with 35 health and brief protection.'}
 };

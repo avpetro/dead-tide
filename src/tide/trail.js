@@ -36,6 +36,7 @@ const records={
 };
 const entriesByArena=new WeakMap();
 export function entries(a){
+  if(a.id==='fortress')return [];
   if(entriesByArena.has(a))return entriesByArena.get(a);
   const list=[...a.under.finds,...a.streetFinds,a.surfaceFind].map((q,i)=>({...q,index:i,place:q.building||records[a.id].notes[i][0],note:records[a.id].notes[i][1]}));
   entriesByArena.set(a,list);return list;
@@ -64,7 +65,8 @@ export function archive(id,mask){
 }
 export function journalCount(){return Object.keys(records).reduce((total,id)=>total+countFound(read(id)),0)}
 export function journalHTML(active){
-  let result='<h3>Field journal</h3><p>In Survival, search for the green cases. Hold M for a lead, then use E to recover a clue for the whole squad. Each find pays 100 CR per player. The fourth pays 500 CR.</p>';
+  if(!Object.hasOwn(records,active))active='ashfield';
+  let result='<h3>Field journal</h3><p>In Survival, search for the green cases. Hold M for a lead, then use E to recover a clue for the whole squad. Each find pays $100 per player. The fourth pays $500.</p>';
   for(const id of [active,...Object.keys(records).filter(k=>k!==active)]){
     const a=arenaFor(id),mask=read(id);
     result+='<details '+(id===active?'open':'')+'><summary>'+a.name+' &nbsp; · &nbsp; '+countFound(mask)+'/4</summary><h4>'+records[id].title+'</h4>';

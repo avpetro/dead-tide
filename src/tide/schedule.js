@@ -25,5 +25,5 @@ export function roomOptions(m,map,hunt){
     }
   }
   const difficulty=['siege','nightmare'].includes(m.difficulty)?m.difficulty:'survival';
-  return {difficulty,weekly:'',seed:Math.floor(Math.random()*4294967295),endless:!hunt&&m.endless===true};
+  return {difficulty,weekly:'',seed:Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
 }

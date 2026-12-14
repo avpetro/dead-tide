@@ -446,6 +446,21 @@ function harbor() {
     }else if(ambienceMap==='blackwater'){
       air(0,3.2,.11,322,1400,3,.76);
       tone(.35,2.3,.026,119,81,'triangle',.41);
+    }else if(ambienceMap==='fortress'){
+      // Let gusts through the trees announce the open ground. Inside, leave
+      // enough space between generator cycles to hear the next climber.
+      if(ambienceZone==='indoors'){
+        const rate=random(.93,1.04);
+        for(const f of [54,108,162])tone(0,4.3,.039*54/f,f*rate,f*rate*.989,'triangle',.53,.96);
+        air(.08,3.98,.13,225,105,.72,.21,'bandpass',1.38);
+        for(const t of [1.2,1.38,2.4])air(t,.156,.18,690,214,.71);
+      }else{
+        air(0,5.66,.19,1690,473,.59,.79,'bandpass',1.88);
+        air(.77,3.8,.085,4180,1512,1.12,.58,'bandpass',1.4);
+        for(const t of [1.16,1.38,1.55,2.7]){
+          air(t,.16,.146,706,188,.98);tone(t,.21,.052,182,63,'triangle');
+        }
+      }
     }else if(Math.random()<.48) {
       foghorn(0,.21,random(.94,1.01),random(3.8,5.1));
     } else {
@@ -621,7 +636,7 @@ export function playSurface(material,point,listener){
 export function setFeedbackVolume(value) {
   feedbackVolume=Number.isFinite(value)?clamp(value,0,1.5):1;
 }
-const spacing={plank:.065,collapse:.1,kill:.065};
+const spacing={plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
 const urgent=new Set(['down','hurt','windup','shock','boss']);
 const handling={load:.49,release:.68,seat:.81,lock:.65};
 export function sound(type,level=1,stereo=0,character=1,device=0) {
@@ -644,7 +659,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     if(now-(lastCue.get(type)??-1)<spacing[type])return;
     lastCue.set(type,now);
   }
-  if(type==='hit'||type==='head'||type==='kill'){
+  if(type==='hit'||type==='head'||type==='kill'||type==='slashHit'){
     if(feedbackVolume<=0)return;
     level*=feedbackVolume;
   }
@@ -657,7 +672,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     lastStep=now;
   }
   const rate=random(.961,1.046);
-  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,land:.17,vault:.1,hit:0,kill:.035,head:0,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,mend:.18})[type]??.78;
+  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,mend:.18})[type]??.78;
   const trim=({growl:.61,down:.72,wave:.86,clear:.74})[type]??1;
   const {bus,tone,air,latch,bell,boom,foghorn}=play(mix,send,clamp(level,0,1.65)*trim,stereo);
   // The caller computes attenuation and pan from world positions. Dull the
@@ -782,19 +797,41 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     case 'lock':
       if(!sample(type,bus,handling[type],character*random(.98,1.02),distance))latch(0,.77,character);
       break;
+    case 'melee':
+      // The cloth whisper precedes the sweep. Only a confirmed contact
+      // triggers the second, heavier sound on the hit feedback channel.
+      air(0,.16,.37,1280,346,.69,.017);
+      air(.024,.29,1.46,231,1460,.86,.084);
+      air(.088,.18,.89,2680,310,.83,.029);
+      tone(.058,.23,.12,269,72,'sine',.054);
+      break;
+    case 'slashHit':
+      if(!sample('hit',bus,.84,.78,0,.124))air(.124,.085,1.21,3020,730,.71);
+      tone(.12,.246,.44,179,44,'triangle');
+      air(.126,.18,1.2,791,210,.72);
+      air(.148,.097,.38,2180,445,1.1);
+      break;
     case 'hit':
       // Keep the short dry crack clear of the initial report, even in bursts.
-      if(!sample(type,bus,.60,1,0,.05))air(.05,.033,.92,4200,1750,.78,.001);
+      if(!sample(type,bus,.65,rate,0,.039))air(.039,.041,.92,4200,1750,.78,.001);
+      tone(.038,.084,.14,279,91,'triangle');
       break;
     case 'head':
-      if(!sample(type,bus,.58,random(.99,1.01),0,.035))bell(.035,1.15,2349,.18);
+      if(!sample(type,bus,.63,random(.99,1.01),0,.033))bell(.033,1.15,2349,.18);
+      tone(.034,.132,.21,222,69,'triangle');
       break;
-    case 'kill':
-      // Clear of the hit transient even when both events arrive in one tick.
-      if(!sample('kill',bus,.68,1,0,.108)){
-        bell(.108,.98,880,.26);bell(.171,1.04,1320,.26);
+    case 'kill': {
+      // Six short ascending intervals. The note is capped, so sustained
+      // streaks stay in the same register and never turn into a high whine.
+      const pitch=[1,1.0595,1.1225,1.1892,1.2599,1.3348][clamp((character|0)-1,0,5)];
+      const at=device==='melee'?.172:.076;
+      tone(at,.19,.27,166,56,'triangle');
+      air(at,.098,.34,1251,388,.72);
+      if(!sample('kill',bus,.74,pitch,0,at+.014)){
+        bell(at+.014,.93,659*pitch,.22);bell(at+.077,.97,988*pitch,.24);
       }
       break;
+    }
     case 'hurt':
       sample('gasp',bus,.4,random(.96,1.09));
       air(0,.4,.76,1324,126,.58);

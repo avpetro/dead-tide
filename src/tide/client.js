@@ -1,5 +1,6 @@
 import {posts} from 'tide/holdouts.js';
 import {prepareBosses} from 'tide/warden.js';
+import {keepKey,closeKeep} from 'tide/keep-ui.js';
 import {inputClock} from 'tide/input-clock.js';
 import {front} from 'tide/front.js';
 import {finishStudio} from 'tide/studio.js';
@@ -46,7 +47,7 @@ function wantsSprint(){
   if(wantsCrouch())return false;
   return keys.has('ShiftLeft')||keys.has('ShiftRight')||((autoSprint||runLatch)&&keys.has('KeyW')&&!keys.has('KeyS'));
 }
-let arena=arenaFor(saved('map5','ashfield')),hunt=saved('mode','survival')==='hunt',collisions=solids(arena);
+let arena=arenaFor(saved('map5','ashfield')),hunt=arena.id!=='fortress'&&saved('mode','survival')==='hunt',collisions=solids(arena);
 let screen='home',socket=null,id,code,invite,solo=false,state,p,engine,loadError,live=false;
 let firstLook=true,locked=false,manual=false,last=performance.now(),acc=0,seq=0,pending=[],prevLobby='',opening=false;
 const cameraCorrection=new GuestCamera(),spectator=new Spectator();
@@ -92,11 +93,11 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v19.0 • '+arena.name;
+  document.title='Dead Tide v20.0 • '+arena.name;
   $('zone').textContent=arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
-  $('modehint').textContent=startingCredits(hunt).toLocaleString('en-US')+' CR   ·   '+(hunt?'Defeat a rotating boss.':
+  $('modehint').textContent='$'+(arena.id==='fortress'?1100:startingCredits(hunt)).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
     'B to find '+storeFor(arena).name+'   ·   E to trade');
   const record=Number(saved('hunt-'+arena.id,0));
   best=Number(saved('best-'+arena.id,arena.id==='pier'?saved('best',0):0));
@@ -104,7 +105,7 @@ function showSelection(){
   $('best').textContent=hunt?(record?record.toFixed(1)+'s':'—'):(best?String(best).padStart(2,'0'):'—');
   front.select(arena,hunt)
 }
-function modeName(){return hunt?'Boss Hunt':'Survival'}
+function modeName(){return arena.id==='fortress'?'Fortress':hunt?'Boss Hunt':'Survival'}
 function titleWear(){
   const c=document.createElement('canvas');c.width=1000;c.height=480;const x=c.getContext('2d');x.fillRect(0,0,c.width,c.height);
   x.globalCompositeOperation='destination-out';
@@ -148,15 +149,16 @@ function showDialog(type){
         ['Move / look','W A S D / mouse'],['Sprint','Shift or double-tap W'],['Crouch / stand','C · '+(toggleCrouch?'toggle':'hold')],['Jump, climb or vault','Space'],
         ['Tactical map','Hold M'],['Mount / leave minigun or bell','P'],['Flashlight','L']]],
       ['Combat',[
-        ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Equip Comet','3 or X · trader supplies'],['Grenade / lure','G / Z']]],
+        ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Quick melee','X or mouse 4'],['Equip Comet','3 · trader supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
         ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape Reel or last survivor pin','Tap Space repeatedly'],['Medkit / board or repair window','H / K'],['Emotes','Hold U · move or 1–8'],
         ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
       ['Supplies',[
-        ['Locate '+storeFor(arena).name,'B'],['Trade at the counter','E'],['Sights & magazines','Attachments tab'],
+        ['Locate '+storeFor(arena).name,'B'],['Trade, build or order supplies','E'],['Sights & magazines','Attachments tab'],
         ['Upgrade current slot','U'],['Armor, speed, ammo in shop','I / G / T'],['Close shop','B or Esc']]]
     ];
-    const tip={
+    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'Keep the 1F generator alive. Use E at circles to build, at the generator to repair, and at the radio to call a free roof drop each wave. Take the stairs, then use Space at the hatch.':
+      !front.selection().weekly?'Hold the marked building on any floor or roof for at least two thirds of the wave and the final kill. E at the supply case gives a free refill each wave.':{
       ashfield:'Stay on a marked porch to save the house. The other streets lose board strength.',
       vesper:'At the lit panel choose 4 for lift access, 5 for light and a damage boost or 6 for stronger shutters. J rides the lift between panels.',
       blackwater:'Stand at the marked sluices to light beacons and thin the marsh fog.',
@@ -247,6 +249,7 @@ $('plans').onclick=()=>showDialog('plans');
 $('opts').onclick=()=>showDialog('opts');$('controls').onclick=()=>showDialog('keys');
 dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}};
 function release(){
+  closeKeep();
   emotes.cancel();drawAtlas(false);
   manual=false;locked=false;
   if(document.pointerLockElement)document.exitPointerLock();
@@ -314,7 +317,7 @@ function form(mode){
     (!join&&hostedPage?'<button type="button" class="back" data-do="join">Have a private invite? Join room →</button>':'')+
     '<p>'+intro+'</p><form id="entry">'+
     '<label for="name">Your name</label><input id="name" autocomplete="nickname" maxlength="16" placeholder="Optional display name">'+
-    (!join?'<label for="capacity">Squad size</label><select id="capacity"><option value="4">4 players</option><option value="5">5 players</option></select>':'')+
+    (!join?'<label for="capacity">Squad size</label><select id="capacity"><option value="4">4 players</option>'+(arena.id==='fortress'?'':'<option value="5">5 players</option>')+'</select>':'')+
     (join?'<label for="roomcode">Invite link or room code</label><input id="roomcode" placeholder="Paste a link or enter 6 characters" autocomplete="off" autocapitalize="characters" spellcheck="false" required>':'')+
     '<button type="submit" class="action primary">'+(join?'Join room':'Create private room')+'</button></form>'+back);
   $('name').value=nickname.value;
@@ -367,7 +370,7 @@ function over(){
     }
     sound('clear');
   }
-  const title=won?(hunt?'Boss defeated':op?.early?'Early pickup':'Extracted'):op?.stranded?'Left behind':'Overrun';
+  const title=won?(hunt?'Boss defeated':op?.early?'Early pickup':'Extracted'):state.core?.hp===0?'Generator lost':op?.stranded?'Left behind':'Overrun';
   const duration=Math.floor(state.age/60)+'m '+Math.floor(state.age%60)+'s';
   shop.close();live=false;networkClock.stop();
   show('over',heading(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+String(state.wave).padStart(2,'0'))+'  /  '+duration,title)+
@@ -529,7 +532,7 @@ function update(s){
   const listener=spectator.select(s,p);
   for(const event of s.events){
     if(event.type==='seatPost'&&event.id===id&&mine.post===event.post){
-      const q=posts(s.map)[event.post];
+      const q=posts(s.map,s.keep)[event.post];
       if(q){
         ctrl.yaw=Math.atan2(-q.dx,-q.dz);
         ctrl.pitch=q.pitch;
@@ -544,7 +547,7 @@ function update(s){
 $('shell').addEventListener('click',async e=>{
   const choice=e.target.closest('[data-map],[data-mode]');
   if(choice&&screen==='home'&&!opening){
-    if(choice.dataset.map){arena=arenaFor(choice.dataset.map);save('map5',arena.id)}
+    if(choice.dataset.map){arena=arenaFor(choice.dataset.map);if(arena.id==='fortress'){hunt=false;save('mode','survival')}save('map5',arena.id)}
     if(choice.dataset.mode){hunt=choice.dataset.mode==='hunt';save('mode',choice.dataset.mode)}
     showSelection();toggleAudio();sound('click');return;
   }
@@ -586,6 +589,7 @@ world.addEventListener('mousedown',e=>{
   if(!locked&&!manual){lock();notice('',0);if(e.button===2)ctrl.aim=true;return}
   if(manual&&document.pointerLockElement!==world&&e.button===1){e.preventDefault();lock();return}
   if(e.button===1){e.preventDefault();send({type:'mark'});return}
+  if(e.button===3){e.preventDefault();ctrl.item='melee';networkClock.press();return}
   if(e.button===0){ctrl.fire=true;ctrl.tap=true;networkClock.press()}
   if(e.button===2)ctrl.aim=true;
 });
@@ -612,6 +616,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyN'&&solo&&live&&screen==='play'&&state.phase==='break'&&!e.repeat){
     send({type:'ready'});return
   }
+  if(live&&screen==='play'&&!shop.active&&!e.repeat&&keepKey(e.code,state,p,collisions,send)){e.preventDefault();return}
   const wantsTrade=e.code==='KeyB'||e.code==='KeyE';
   if(wantsTrade&&!p?.held&&live&&screen==='play'&&!e.repeat&&p?.hp&&(e.code==='KeyB'||(shop.available()&&!nearRescue(p,state.players,collisions)&&
      !state.players.some(q=>!q.hp&&sameLevel(p,q)&&dist(p,q)<2.65&&clear(p,q,0,collisions))))){
@@ -663,12 +668,12 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyF')ctrl.tap=true;
   if(e.code==='KeyE')ctrl.buy=true;
   if(e.code==='KeyV'&&p?.hp)ctrl.deploy=true;
-  const item=({KeyP:'post',KeyT:'kit',KeyG:'grenade',KeyH:'med',KeyK:'wire',KeyZ:'lure'})[e.code];
+  const item=({KeyX:'melee',KeyP:'post',KeyT:'kit',KeyG:'grenade',KeyH:'med',KeyK:'wire',KeyZ:'lure'})[e.code];
   if(item)ctrl.item=item;
   if(e.code==='KeyQ')swap();
   if(e.code==='Digit1'||e.code==='Numpad1')ctrl.slot=1;
   if(e.code==='Digit2'||e.code==='Numpad2')ctrl.slot=2;
-  if(['Digit3','Numpad3','KeyX'].includes(e.code)&&p?.hp){
+  if(['Digit3','Numpad3'].includes(e.code)&&p?.hp){
     if(p.loadout[2])ctrl.slot=3;
     else notice('Comet locked  ·  Visit the trader and open Supplies',2400);
   }
@@ -678,7 +683,7 @@ addEventListener('keydown',e=>{
     ctrl.load=true;
   }
   if(e.code==='Space')ctrl.jump=true;
-  if(['KeyF','KeyR','KeyP','Space'].includes(e.code))networkClock.press();
+  if(['KeyF','KeyR','KeyP','KeyX','Space'].includes(e.code))networkClock.press();
 });
 addEventListener('keyup',e=>{
   keys.delete(e.code);
@@ -741,7 +746,7 @@ function frame(now){
     // The host runs at 40 Hz. Draw the fractional part using the latest keys,
     // without accumulating any extra movement in authoritative match state.
     const view=guest()&&!p.held&&p.post==null&&p.hp&&!shop.active&&(ctrl.tap||ctrl.load)?
-      actions.preview(p,{seq:seq+1,slot:ctrl.slot,tap:!!ctrl.tap,fire:!emotes.active&&(ctrl.fire||ctrl.tap||keys.has('KeyF')),
+      actions.preview(p,{seq:seq+1,item:ctrl.item,slot:ctrl.slot,tap:!!ctrl.tap,fire:!emotes.active&&(ctrl.fire||ctrl.tap||keys.has('KeyF')),
         load:!!ctrl.load&&!ctrl.loadAfterTap}):{...p};
     if(acc<0&&p.hp&&earlyMotion&&view.floor===earlyMotion.floor){
       const fraction=acc/DT;

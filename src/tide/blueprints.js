@@ -1,6 +1,7 @@
 // Authored in metres. Each floor plan has a single physical source for rendering,
 // compass, collision, navigation, objectives and the director's actual entrances.
 import {groundPlan,annex} from 'tide/places.js';
+import {keepPlan} from 'tide/keep-plan.js';
 import {placeHall} from 'tide/sites.js';
 const F=3.8;
 // [width seen from the room, depth from the wall, height]. The support
@@ -511,6 +512,7 @@ const extensions={
   ]
 };
 export function blueprint(id){
+  if(id==='fortress')return keepPlan();
   const plan=draftingTable(id);
   ({ashfield,vesper,town,pier,blackwater})[id](plan);
   for(const spec of extensions[id])annex(plan.a,...spec);

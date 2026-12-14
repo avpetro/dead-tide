@@ -177,7 +177,7 @@ const badge={
  ammo:'<path d="M3 10h26v17H3zM2 6h28v5H2zM10 16v6m6-6v6m6-6v6"/>'
 };
 const number=n=>n.toLocaleString('en-US');
-const amount=n=>number(n)+' CR';
+const amount=n=>'$'+number(n);
 const percent=n=>Math.round(n*100)+'%';
 const damage=g=>g.pellets?g.power+'×'+g.pellets:String(g.power);
 const measures=[
@@ -209,7 +209,7 @@ export function startShop(sendBuy,onClose){
   backdrop.innerHTML=`<section class="dt-window" role="dialog" aria-modal="true" aria-labelledby="dt-armory-title">
     <div class="dt-top">
       <h2 id="dt-armory-title">Loadout center</h2>
-      <div class="dt-metric dt-credits"><span>Credits</span><div class="dt-wallet"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12zM12 8l4 4-4 4-4-4z"/></svg><div class="dt-money"></div></div></div>
+      <div class="dt-metric dt-credits"><span>Cash</span><div class="dt-wallet"><div class="dt-money"></div></div></div>
       <div class="dt-metric dt-clock"><span></span><div role="timer"></div></div>
     </div>
     ${tabs}
@@ -251,7 +251,7 @@ export function startShop(sendBuy,onClose){
   const kits=locker(badge), extra=find('.dt-locker'), pages=[...backdrop.querySelectorAll('[data-tab]')];
   const hints=['','Deploy with V on open ground. Support expires at wave end. Return an unused charge for full credit.',
     'Saved on this browser. Pay only for missing items. Unused support is credited toward the new kit.',
-    'Comet uses a dedicated third slot. Buy up to 2 charges, then select with 3, X or the wheel.',
+    'Comet uses a dedicated third slot. Buy up to 2 charges, then select with 3 or the wheel.',
     'Select a slot with 1 or 2. Unlock once per weapon this match. Swap owned parts free. Ammo stays with the weapon.',
     'Kits recharge each wave. Offers rotate every break. Your choice locks the other bundle for this wave.'];
   const normal='Buy for slot 1 or 2. Slot 3 holds Comet. Hover for bonuses and stats.';
@@ -274,7 +274,7 @@ export function startShop(sendBuy,onClose){
     b.classList.toggle('dt-done',done&&item!==player.gun);
     b.classList.toggle('dt-owned',cost===0);
     const state=b.querySelector('.dt-state'),tag=b.querySelector('.dt-cost');
-    state.textContent=poor?'Short '+number(cost-player.points):action;
+    state.textContent=poor?'Short '+amount(cost-player.points):action;
     state.hidden=!state.textContent;tag.hidden=done;
     tag.textContent=done?'':cost===0?'Free':amount(cost);
     b.title=poor?'You need '+amount(cost-player.points)+' more.':blocked;
@@ -392,7 +392,7 @@ export function startShop(sendBuy,onClose){
           pending==='ammo'?'Ammo refilled.':guns[p.gun].name+' equipped.'+(current.level<forgeCosts.length?' Press U to upgrade it.':'');
         message(result,'dt-confirmed');pending='';orderSnapshot=null;
       }else if(reply||time-lastAction>1500){
-        message(reply?.text||'Purchase unconfirmed. Check your credits and try again.','dt-warning');pending='';orderSnapshot=null;
+        message(reply?.text||'Purchase unconfirmed. Check your cash and try again.','dt-warning');pending='';orderSnapshot=null;
       }
     }else if(noticeUntil&&time>noticeUntil)message(normal);
     if(key===lastKey&&!!pending===panel.hasAttribute('aria-busy'))return;
@@ -404,7 +404,7 @@ export function startShop(sendBuy,onClose){
       find('#dt-armory-title').dataset.set=f.name;
     }
     if(pending)panel.setAttribute('aria-busy','true');else panel.removeAttribute('aria-busy');
-    find('.dt-money').textContent=number(p.points);
+    find('.dt-money').textContent=amount(p.points);
     find('#dt-armory-title').textContent=storeFor(snapshot.map).name+'’s supply post';
     const wave=snapshot.wave+(live?0:1);
     const label=snapshot.hunt?'Boss Hunt':(snapshot.pressure?.boss?'Boss wave ':'Wave ')+wave;
@@ -531,7 +531,7 @@ export function startShop(sendBuy,onClose){
   });
   window.addEventListener('keydown',e=>{
     if(backdrop.hidden||e.altKey||e.ctrlKey||e.metaKey)return;
-    if(e.code==='Digit3'||e.code==='Numpad3'||e.code==='KeyX'){
+    if(e.code==='Digit3'||e.code==='Numpad3'){
       e.preventDefault();e.stopPropagation();
       if(!e.repeat)selectComet();
       return

@@ -1,3 +1,4 @@
+import {buildKeep} from 'tide/keep-art.js';
 import {installDistrict} from 'tide/district-kit.js';
 import {halo} from 'tide/yard.js';
 import {keepsakes} from 'tide/keepsakes.js';
@@ -72,6 +73,7 @@ function signalLights(scene,a){
 }
 
 export function buildCrossroads(scene,a){
+  if(a.id==='fortress')return buildKeep(scene,a);
   const hotel=a.id==='vesper',materials=finishes(hotel);
   prints(materials,hotel);keepsakes(materials,hotel);
   if(hotel)nightGlass(materials);

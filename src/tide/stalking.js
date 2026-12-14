@@ -7,7 +7,8 @@ import {draw} from 'tide/campaign.js';
 const circuits=new WeakMap();
 function landmarks(arena){
   if(!circuits.has(arena)){
-    const points=[...arena.breaches,...arena.pads,...arena.starts].map(([x,z])=>({x,z,floor:0}));
+    const points=(arena.id==='fortress'?[[0,-17],[17,0],[0,17],[-17,0],...arena.starts]:
+      [...arena.breaches,...arena.pads,...arena.starts]).map(([x,z])=>({x,z,floor:0}));
     circuits.set(arena,points);
   }
   return circuits.get(arena);

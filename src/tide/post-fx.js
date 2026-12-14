@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {dist,clear} from 'tide/shared.js';
+import {makeKeepFX,cometHalo} from 'tide/keep-fx.js';
 import {districtMesh} from 'tide/sculpt.js';
 import {posts,postPresent,boarded,postAim} from 'tide/holdouts.js';
 
@@ -89,6 +90,7 @@ function cockpit(){
   return {rig,spark,scene,cam};
 }
 export function makePosts(scene,a){
+  const keep=a.id==='fortress'?makeKeepFX(scene):null;
   const designs=posts(a.id),models=designs.map(q=>{
     const bell=q.kind==='bell',root=new T.Group();
     root.position.set(q.x+.4*q.dx,q.floor,q.z+.4*q.dz);
@@ -104,7 +106,13 @@ export function makePosts(scene,a){
       rig.position.y=1.265;root.add(rig);
       light.position.set(0,.86,-.152);
     }
-    return {root,light,bell,q,rig,spin:0,phase:0};
+    const comet=keep?new T.Group():null;
+    if(comet){
+      comet.halo=cometHalo();
+      comet.add(new T.Mesh(districtMesh('post-storm'),shells),comet.halo);
+      root.add(comet);
+    }
+    return {root,light,bell,q,rig,body,comet,spin:0,phase:0};
   });
   const preview=zone(scene),impacts=Array.from({length:5},()=>zone(scene));
   const cockpitView=cockpit(),projected=new T.Vector3();
@@ -114,19 +122,30 @@ export function makePosts(scene,a){
       for(const m of models)m.present=postPresent(arena,m.q);
       previous=arena;
     }
+    keep?.(t,state,p,view,label,solid,cam);
     const dt=Math.min(.08,t-clock);clock=t;
     const cabin=cockpitView;
     cabin.rig.visible=false;
     let closest,nearest=38;
     for(const m of models){
+      if(keep){
+        const kind=state.keep?.units[m.q.index]?.kind;
+        m.bell=m.comet.visible=kind==='comet';
+        m.body.visible=m.rig.visible=kind==='minigun';
+        if(!m.bell&&!m.rig.visible){m.root.visible=false;continue}
+      }
       const {root,q,bell,light,present,rig}=m;
       root.visible=present&&p.post!==q.index;
       if(!present)continue;
       const ready=state.banks?.[q.index]?.[0]&&!boarded(q,state.wires);
       const occupant=state.players.find(o=>o.post===q.index);
-      light.visible=!!ready;
+      light.visible=!!ready&&(!keep||!bell);
+      if(m.comet&&bell){
+        m.comet.halo.lights.visible=!!ready;
+        m.comet.halo.rotation.y=view.steady?0:t*.54;
+      }
       light.material.opacity=view.steady?.9:.81+.16*Math.sin(t*4.1);
-      if(rig){
+      if(rig&&!bell){
         m.spin*=Math.exp(-dt*3.4);m.phase+=dt*m.spin*(view.steady?3:17);
         rig.children[1].rotation.z=m.phase;
         rig.children[2].visible=!!ready;
@@ -141,7 +160,7 @@ export function makePosts(scene,a){
           cabin.spark.material.opacity=view.steady?.4:.87;
         }
       }
-      if(!root.visible||p.post!=null||p.held||p.floor<0)continue;
+      if(keep||!root.visible||p.post!=null||p.held||p.floor<0)continue;
       const range=dist(q,p);
       if(range>1.46&&range<15&&Math.abs(q.floor-p.floor)<.38&&clear(p,q,0,solid)){
         const tag=occupant?'IN USE':!ready?'OFFLINE':q.name.toUpperCase();
@@ -181,6 +200,7 @@ export function makePosts(scene,a){
     renderer.clearDepth();renderer.render(cockpitView.scene,cockpitView.cam);
   };
   draw.cue=(e,trails,reduced)=>{
+    if(e.type==='assist'){keep?.fire(e);return}
     const end=[e.x,e.y,e.z];
     if(e.type==='postPulse'){
       const m=models[e.post];

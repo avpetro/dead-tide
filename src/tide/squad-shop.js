@@ -29,7 +29,7 @@ export function squadShop(s,p,busy){
     const short=p.points<cost,full=stock.some(([id,count])=>id==='plate'?p.bag.plate===50:p.bag[id]+count>supplies[id].max);
     const detail=stock.map(([id,count])=>id==='plate'?'Full plate':supplies[id].name+(count>1?' ×'+count:'')).join(' + ');
     const tag=claimed?'Closed':full?'Bag full':short?'Need '+(cost-p.points):'Buy';
-    return card('deal:'+wave+':'+i,'box',name,detail,tag,claimed?'Sold':cost+' CR',false,busy||full||short||claimed);
+    return card('deal:'+wave+':'+i,'box',name,detail,tag,claimed?'Sold':'$'+cost,false,busy||full||short||claimed);
   });
   if(choice){
     for(const [i,id] of pair.entries()){
@@ -39,7 +39,7 @@ export function squadShop(s,p,busy){
   }else if(!s.solo){
     const q=recallTarget(s.players,p),spent=p.recallWave===wave;
     const hint=prep?'Return an ally to the trader during a wave.':q?'Bring '+esc(q.name)+' here with 50 HP and 3s of protection.':'Available when a teammate is down.';
-    offers.push(card('recall:'+wave+':'+q?.slot,'recall','Emergency recall',hint,spent?'Used':q?'Return':'Standby',recallCost+' CR',false,
+    offers.push(card('recall:'+wave+':'+q?.slot,'recall','Emergency recall',hint,spent?'Used':q?'Return':'Standby','$'+recallCost,false,
       busy||!q||prep||spent||p.points<recallCost));
   }
   const col=(title,subtitle,cards)=>'<section class="dt-category" style="--rows:'+cards.length+'"><header><h3>'+title+'</h3>'+

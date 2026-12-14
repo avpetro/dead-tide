@@ -2,6 +2,7 @@
 // a house falls. Only occupancy, spent charges and scheduled pulses are dynamic.
 import {arenaFor,dist,toBox,inside,clear,storey,windowKey} from 'tide/shared.js';
 import {roofHeight} from 'tide/roofs.js';
+import {keepSites,keepCatalog} from 'tide/keep-sites.js';
 
 const sites={
   ashfield:[[0,3],[1,4]],vesper:[[1,2],[3,4]],town:[[1,3],[0,2]],
@@ -57,7 +58,22 @@ function roofPost(a,h,window,bell){
   }
   return choice;
 }
-export function posts(map){
+// Geometry is fixed. Resolve the variant from the authoritative unit at the
+// station, including an inert variant for empty or destroyed pads.
+const pads=keepSites().filter(q=>q.type==='roof').map(q=>{
+  const variants={empty:{...q,kind:'',limit:0}};
+  for(const [id,kind] of [['minigun','arc'],['comet','bell'],['sentry','sentry']]){
+    const {name,limit}=keepCatalog[id];
+    variants[id]={...q,name,limit,kind};
+  }
+  return variants;
+});
+function postAt(map,index,keep){
+  if(map!=='fortress')return posts(map)[index];
+  return pads[index]?.[keep?.units[index]?.kind||'empty'];
+}
+export function posts(map,keep){
+  if(map==='fortress')return pads.map((_,i)=>postAt(map,i,keep));
   if(cache.has(map))return cache.get(map);
   const a=arenaFor(map),out=[];
   const [windows,bells]=sites[a.id],solid=a.fixed.concat(a.bars);
@@ -94,16 +110,16 @@ export function boarded(q,wires){
   return q.key&&wires?.some(w=>w.key===q.key&&w.hp>0);
 }
 function inReach(p,q,a,solid){
-  return p.hp>0&&!p.held&&!p.vault&&!p.shove&&(p.y||0)<.1&&
+  return (q?.kind==='arc'||q?.kind==='bell')&&p.hp>0&&!p.held&&!p.vault&&!p.shove&&(p.y||0)<.1&&
     Math.abs(p.floor-q.floor)<.05&&dist(p,q)<1.46&&
     postPresent(a,q)&&clear(p,q,.31,solid);
 }
-export function nearPost(p,a,solid){
-  return posts(a.id).find(q=>inReach(p,q,a,solid));
+export function nearPost(p,a,solid,keep){
+  return posts(a.id,keep).find(q=>inReach(p,q,a,solid));
 }
 export function resetPosts(g){
   for(const p of g.players.values())p.post=null;
-  g.banks=posts(g.arena.id).map(q=>({left:q.limit,ready:0}));
+  g.banks=posts(g.arena.id,g.keep).map(q=>({left:q.limit,ready:0}));
   g.storms=[];
 }
 export function bankState(g){
@@ -111,7 +127,8 @@ export function bankState(g){
 }
 const tell=(g,p,text)=>g.emit('notice',{id:p.id,text});
 function enter(g,p){
-  const q=nearPost(p,g.arena,g.solid);
+  const q=nearPost(p,g.arena,g.solid,g.keep);
+  if(!q&&g.keep)return tell(g,p,'Use E to build a mount  ·  P beside a Minigun or Comet');
   if(!q)return tell(g,p,'Hold M  ·  M2 upstairs  /  MR or S on the roof');
   if(boarded(q,g.wires))return tell(g,p,'Boards block this window  ·  Try the roof');
   if(!g.banks[q.index].left)return tell(g,p,'Recharges between waves');
@@ -139,6 +156,10 @@ function segment(p,dx,dy,dz,blocks,end){
     if(lo<=Math.min(hi,Math.max(y1,y2)))end=lo;
   }
   return end;
+}
+export function postVisible(p,e,solid,a){
+  const dx=e.x-p.x,dz=e.z-p.z,dy=(e.floor||0)+(e.air||0)+1.08-p.floor-1.6;
+  return segment(p,dx,dy,dz,solid,1)>=.997&&segment(p,dx,dy,dz,a.floors,1)>=.997;
 }
 export function postAim(p,view,foes,solid,a,bell){
   const y=p.floor+1.6-.58*(p.crouch||0),h=Math.cos(view.pitch);
@@ -172,7 +193,7 @@ export function workPost(g,p,i){
     return true;
   }
   if(p.post==null)return false;
-  const q=posts(g.arena.id)[p.post],bank=g.banks[p.post];
+  const q=postAt(g.arena.id,p.post,g.keep),bank=g.banks[p.post];
   if(i.f||i.r||i.jump||i.slot||i.use||i.item||!inReach(p,q,g.arena,g.solid)||boarded(q,g.wires)){
     p.post=null;return false;
   }
@@ -196,7 +217,7 @@ export function workPost(g,p,i){
 }
 export function tickPosts(g){
   for(const p of g.players.values())if(p.post!=null){
-    const q=posts(g.arena.id)[p.post];
+    const q=postAt(g.arena.id,p.post,g.keep);
     if(!inReach(p,q,g.arena,g.solid)||boarded(q,g.wires))p.post=null;
   }
   for(let j=g.storms.length-1;j>=0;j--){
@@ -204,7 +225,7 @@ export function tickPosts(g){
     if(q.at>g.age)continue;
     g.storms.splice(j,1);
     const p=g.players.get(q.id);
-    if(!p||!postPresent(g.arena,posts(g.arena.id)[q.post]))continue;
+    if(!p||!postPresent(g.arena,postAt(g.arena.id,q.post,g.keep)))continue;
     let count=0;
     for(const e of g.foes){
       const d=dist(e,q);

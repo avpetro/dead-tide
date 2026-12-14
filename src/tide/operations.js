@@ -1,3 +1,4 @@
+import {initDefense,stageDefense,tickDefense,defenseState} from 'tide/defense.js';
 import {DT,dist,clear,sameLevel,toBox} from 'tide/shared.js';
 import {storeFor} from 'tide/stores.js';
 
@@ -16,6 +17,7 @@ export function initOperation(g){
   g.extracting=false;
   g.signals=[];
   g.op={wave:-1,index:0,done:0,saved:0,beacons:0,gates:0,power:'',choice:1,status:'idle',progress:0,deadline:0,events:[],votes:new Set(),team:Array.from(g.players.values(),q=>q.name)};
+  initDefense(g);
 }
 function note(g,text){
   const e={at:Math.floor(g.age),wave:g.wave,text};
@@ -69,7 +71,7 @@ function complete(g,q,idx){
     for(const p of g.players.values())if(p.hp>0)p.hp=100;
     result+=' supplied';
   }
-  note(g,result+' · +'+prize+' CR each');
+  note(g,result+' · +$'+prize+' each');
 }
 export function protectedBar(g,j){
   const o=g.op,b=g.arena.bars[j];
@@ -78,7 +80,8 @@ export function protectedBar(g,j){
   return !!o.saved&&g.arena.mission.nodes.some((q,i)=>o.saved&(1<<i)&&toBox(q,b)<17);
 }
 export function availableObjectives(mission,id,o,players=[]){
-  if(!mission||!o)return [];
+  if(!mission||!o||id==='fortress')return [];
+  if(o.status==='defend'&&o.defense?.hp)return [o.defense];
   if(o.status==='evac'||o.status==='offer')return [mission.exit];
   if(!['active','brief'].includes(o.status))return [];
   if(id==='ashfield')return mission.nodes.filter((_,i)=>!(o.saved&(1<<i)));
@@ -90,15 +93,17 @@ function setStage(g){
   if(o.status==='active')fail(g);
   o.wave=w;o.phase=g.phase;o.progress=0;o.deadline=0;o.votes.clear();
   o.status='idle';o.carrier='';o.parcel=null;o.picked=-1;
+  const n=g.phase==='break'?w+1:w;
+  if(g.holdRoute){stageDefense(g,n);if(g.defense)o.status='defend'}
   if(w===6&&g.phase==='break'&&!g.options.endless){
     o.status='offer';o.deadline=g.age+Math.min(12,g.timer-1);return;
   }
-  const n=g.phase==='break'?w+1:w;
+  if(g.holdRoute)return;
   if(![2,4,6].includes(n))return;
   o.index=n/2-1;o.status=g.phase==='break'?'brief':'active';
   if(o.status==='active'){
     o.deadline=g.age+(id==='town'||id==='vesper'?95:id==='ashfield'?65:75);
-    g.emit('dispatch',{text:missions[id][1]+' · +'+[180,240,320][o.index]+' CR each'});
+    g.emit('dispatch',{text:missions[id][1]+' · +$'+[180,240,320][o.index]+' each'});
   }
 }
 export function beginEvac(g,all,early=false){
@@ -141,14 +146,15 @@ export function tickOperation(g,alive){
   if(g.signals.length){
     for(let i=g.signals.length-1;i>=0;i--)if(g.signals[i].until<g.age)g.signals.splice(i,1);
   }
-  if(g.hunt||!g.arena.mission)return;
+  if(g.hunt||g.arena.id==='fortress'||!g.arena.mission)return;
   if(g.extracting){evac(g,alive);return}
   if(o.wave!==g.wave||o.phase!==g.phase)setStage(g);
   if(o.status==='offer'){
-    if(g.age>=o.deadline)o.status='idle';
+    if(g.age>=o.deadline)o.status=g.defense?'defend':'idle';
     else if(alive.length>0&&alive.every(p=>o.votes.has(p.id)))beginEvac(g,[...g.players.values()],true);
     return;
   }
+  if(g.holdRoute){tickDefense(g,alive);return}
   if(o.status!=='active')return;
   if(g.age>=o.deadline){fail(g);return}
   const id=g.arena.id,m=g.arena.mission;
@@ -179,7 +185,7 @@ export function tickOperation(g,alive){
 }
 export function operationAction(g,p,m){
   const o=g.op;
-  if(!o||!p.hp||g.hunt||!g.arena.mission||!['break','wave'].includes(g.phase))return;
+  if(!o||!p.hp||g.hunt||g.arena.id==='fortress'||!g.arena.mission||!['break','wave'].includes(g.phase))return;
   if(o.status==='offer'&&!m.choice&&g.age<o.deadline){
     if(o.votes.has(p.id))o.votes.delete(p.id);else o.votes.add(p.id);
     return;
@@ -199,9 +205,11 @@ export function operationAction(g,p,m){
 }
 export function operationState(g){
   const o=g.op;
-  if(!o||g.hunt||!g.arena.mission)return null;
-  return {status:o.status,index:o.index,done:o.done,saved:o.saved,power:o.power,choice:o.choice,beacons:o.beacons,
-    gates:o.gates,fog:g.arena.id==='blackwater'&&o.status==='active',picked:o.picked,progress:Math.round(o.progress*100)/100,
+  if(!o||g.hunt||g.arena.id==='fortress'||!g.arena.mission)return null;
+  const defense=defenseState(g);
+  const lastHold=o.lastHold?.until>g.age&&g.phase==='break'?o.lastHold.text:undefined;
+  return {defense,lastHold,status:o.status,index:o.index,done:o.done,saved:o.saved,power:o.power,choice:o.choice,beacons:o.beacons,
+    gates:o.gates,fog:g.arena.id==='blackwater'&&o.status==='active',picked:o.picked,progress:o.status==='defend'&&defense?defense.hp/100:Math.round(o.progress*100)/100,
     seconds:int(o.deadline-g.age),votes:[...o.votes],carrier:o.carrier||'',parcel:o.carrier?null:o.parcel,
     early:!!o.early,aboard:o.aboard||0,stranded:!!o.stranded};
 }

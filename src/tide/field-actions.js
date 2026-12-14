@@ -110,7 +110,7 @@ export function buyField(g,p,item){
   }else if(item==='deal:'+wave+':0'||item==='deal:'+wave+':1'){
     if(p.dealWave===wave)return;
     const offers=manifest(wave),{goods,name}=offers[Number(item.slice(-1))],cost=offers[2];
-    if(p.points<cost)return notify(g,p,'Need '+(cost-p.points)+' more credits');
+    if(p.points<cost)return notify(g,p,'Need $'+(cost-p.points)+' more');
     for(const [id,count] of Object.entries(goods)){
       if(id!=='plate'&&p.bag[id]+count>supplies[id].max)return notify(g,p,'Make space for '+supplies[id].name);
       if(id==='plate'&&p.bag.plate===50)return notify(g,p,'Plate already full');
@@ -120,7 +120,7 @@ export function buyField(g,p,item){
     p.dealWave=wave;p.points-=cost;notify(g,p,name+' collected');
   }else if(item.startsWith('recall:')){
     if(g.phase!=='wave'||p.recallWave===wave)return;
-    if(p.points<recallCost)return notify(g,p,'Need '+(recallCost-p.points)+' more credits');
+    if(p.points<recallCost)return notify(g,p,'Need $'+(recallCost-p.points)+' more');
     const q=recallTarget(g.players.values(),p);
     if(!q||item!=='recall:'+wave+':'+q.slot)return notify(g,p,'Recovery target changed');
     p.points-=recallCost;p.recallWave=wave;

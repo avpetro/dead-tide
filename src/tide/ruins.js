@@ -104,7 +104,7 @@ function ownerOf(a,b){
 }
 const capacity=72;
 export function chipStructure(game,p,b,point,power,pellets){
-  if(!Number.isFinite(power)||!point||point[1]<0)return;
+  if(game.arena.id==='fortress'||!Number.isFinite(power)||!point||point[1]<0)return;
   const h=ownerOf(game.arena,b);
   if(!h||game.ruins[h.index]?.fall||b.kind==='barricade')return;
   const [x,,z]=point,areas=game.wear??=[];
@@ -127,7 +127,7 @@ export function chipStructure(game,p,b,point,power,pellets){
 // A direct hit always uses the struck face, even inside an annex or a
 // stairwell. A blast in open space cannot excavate a distant facade.
 export function damageStructure(game,x,y,z,amount=1,owner){
-  if(y<-.1||y>8.1||!Number.isFinite(x+y+z+amount)||amount<=0)return false;
+  if(game.arena.id==='fortress'||y<-.1||y>8.1||!Number.isFinite(x+y+z+amount)||amount<=0)return false;
   let chosen,best=amount>1?.93:1.36;
   for(const b of game.solid){
     if(!affectedKinds.has(b.kind))continue;

@@ -13,7 +13,7 @@ export const records=(map,difficulty,hunt)=>journal[key(map,difficulty,hunt)]||b
 const stamp=s=>key(s.map,s.options?.difficulty||'survival',s.hunt);
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const patches={ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
+const patches={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 let recap='',samples=[],firstDown=0,peak=0,marked=false;
 export function startLog(s,again){
   recap='';samples=[];firstDown=0;peak=0;marked=false;
@@ -42,7 +42,7 @@ export function summary(s,id){
     const gained=[];
     for(const [test,title] of [
       [p.repairs>=3,'Carpenter'],[p.rescues>=2,'Lifeline'],[p.assists>=15,'Wingmate'],
-      [s.operation?.done===3,patches[s.map]],[safe,'No one left'],[win&&s.hunt,'Boss hunter'],
+      [s.map==='fortress'?s.wave>=9:s.operation?.done>=3,patches[s.map]],[safe,'No one left'],[win&&s.hunt,'Boss hunter'],
       [s.wave>=5,'Second watch'],[win&&s.options?.weekly,'Weekender'],[win&&s.options?.difficulty==='nightmare','Night watch']
     ])if(test&&!r.badges.includes(title)){r.badges.push(title);gained.push(title)}
     let weekly='';

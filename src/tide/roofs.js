@@ -85,6 +85,15 @@ export function survey(id,houses,blocks,stations){
     h.index=index;
     const w=h.x1-h.x0,d=h.z1-h.z0,x=h.x0+w/2,z=h.z0+d/2;
     const roof={...rect(x,z,w,d),kind:'roof',house:index,h:roofHeight,name:h.name,access:[]};
+    if(h.roofAccess){
+      // The keep has four authored approaches and fixed corner towers.
+      // Do not place procedural equipment or parapets over a build pad.
+      roof.access=h.roofAccess;
+      roof.cover=h.towers;
+      ladders.push(roof.access[0]);
+      rooftop.push(...roof.cover);roofs.push(roof);
+      continue;
+    }
     const cover=roof.cover=equipment(id,h,roof);
     // Pick a substantial stretch of exterior wall with a walkable apron,
     // keeping the ladder away from doorway vaults and upper window routes.
@@ -143,11 +152,25 @@ export function survey(id,houses,blocks,stations){
     rooftop.push(...cover);roofs.push(roof);
   }
   // Landmark signs look up the primary ladder by house index.
-  for(const roof of roofs)if(roof.access[1])ladders.push(roof.access[1]);
+  for(const roof of roofs)ladders.push(...roof.access.slice(1));
   return {roofs,ladders,rooftop,rubble:[]};
 }
 export function ladderPlan(p,dx,dz,solid){
-  if(!solid.ladders||p.floor||p.vault||p.vy< -2.8||p.y>1)return;
+  if(!solid.ladders||p.vault||p.vy< -2.8||p.y>1)return;
+  if(p.floor){
+    // A two-way ladder through the keep ceiling. Keep this out of the
+    // exterior horde routes, which always originate on the ground.
+    for(const house of solid.houses||[]){
+      const hatch=house.hatch;
+      if(!hatch||p.floor!==hatch.floor&&p.floor!==roofHeight)continue;
+      const x=hatch.x-p.x,z=hatch.z-p.z,d=Math.hypot(x,z);
+      if(d>1.75||d>.72&&x*dx+z*dz<.45*d)continue;
+      const up=p.floor===hatch.floor;
+      return {climb:'ladder',house:house.index,x:p.x,z:p.z,y:p.y,midX:hatch.x,midZ:hatch.z,
+        tx:hatch.x,tz:hatch.z+(up?-1.24:1.24),top:up?roofHeight:hatch.floor,t:0,len:1.25};
+    }
+    return;
+  }
   for(const l of solid.ladders){
     const a=p.x-l.x,b=p.z-l.z,out=a*l.dx+b*l.dz;
     if(out<0||out>1.45||abs(a*l.dz-b*l.dx)>.63||dx*l.dx+dz*l.dz>-.58)continue;
@@ -162,7 +185,8 @@ export function ladderStep(p,v,u,height='y'){
   p.x=v.x+(v.midX-v.x)*start+(v.tx-v.midX)*end;
   p.z=v.z+(v.midZ-v.z)*start+(v.tz-v.midZ)*end;
   const k=clamp((u-.04)/.82,0,1);
-  p[height]=v.y+(roofHeight-v.y)*(k-.022*Math.sin(k*2*Math.PI))+.17*Math.sin(Math.PI*end);
+  const rise=height==='y'?(v.top??roofHeight)-(p.floor||0):roofHeight;
+  p[height]=v.y+(rise-v.y)*(k-.022*Math.sin(k*2*Math.PI))+.17*Math.sin(Math.PI*end);
 }
 export function roofMount(roof,p){
   if(!(p.floor>roofHeight))return;

@@ -21,6 +21,16 @@ export function advanceActions(p,emit){
   }
 }
 
+// Both sides predict only the recovery and interruption. Contact and
+// damage are decided once, by the host, and never inferred from a keypress.
+export function beginMelee(p,age){
+  if(!p.hp||p.held||p.vault||p.post!=null||p.swap>.001||p.meleeUntil>age+.0001)return false;
+  p.swap=.55;
+  p.meleeUntil=precise(age+p.swap);
+  p.reload=p.reloadSeq=0;
+  return true;
+}
+
 export function useActions(p,i,age,emit){
   const clip=p.loadout.find(q=>q.id===p.gun);
   const spec=stats(clip);
@@ -44,6 +54,7 @@ export function useActions(p,i,age,emit){
 export function actionState(p,age){
   return {
     primarySlot:p.primarySlot||1,swap:precise(Math.max(0,p.swap)),
+    ...(p.meleeUntil>age+.0001?{meleeUntil:p.meleeUntil}:{}),
     cooldown:p.loadout.map(q=>precise(Math.max(0,(p.readyAt[q.id]||0)-age))),
     reload:precise(p.reload),reloadSeq:p.reload>0?p.reloadSeq:0
   };

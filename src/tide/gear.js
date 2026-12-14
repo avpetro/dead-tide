@@ -849,6 +849,49 @@ function glass(long,fitted=false,prism=false){
   return new T.Mesh(new T.CircleGeometry(1,32),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false}))
 }
 
+// The Marlin. A sea-glass spine, salt-worn facets and three rescue stripes.
+// Keep the glove in its fitted pose and move the forearm as a single piece.
+function createMarlin(){
+  const b=new Batch();
+  const outline=points=>new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)));
+  const face=(points,color,z,mat='metal')=>b.add(new T.ShapeGeometry(outline(points)),color,mat,[0,0,z]);
+  const blade=[[-1.7,-2.9],[-1.7,-1.7],[-2.42,-1.1],[-2.42,7.4],[-2.12,9.87],
+    [-1.49,12.41],[-.43,14.56],[1.06,16.69],[.97,14.12],[1.23,12.11],[2.13,9.7],
+    [2.13,5.5],[1.57,5.04],[1.57,.03],[2,-.38],[2,-2.9]];
+  b.add(new T.ExtrudeGeometry(outline(blade),{depth:.44,bevelSize:.055,bevelThickness:.08,bevelSegments:1}),
+    0xb7c8cd,'metal',[0,0,-.22]);
+  face([[-1.28,-2.85],[-1.28,-.72],[-1.71,.13],[-1.71,7.27],[-1.47,9.8],[-.91,12.23],
+    [-.13,14.2],[1.04,16.61],[.52,13.56],[.74,11.71],[1.83,9.63],[1.83,5.61],
+    [1.38,5.17],[1.38,-.05],[1.75,-.46],[1.75,-2.85]],0x4b626e,.32);
+  face([[-1.71,.13],[-1.71,7.27],[-1.47,9.8],[-.91,12.23],[.52,13.56],[.74,11.71],[-.91,9.17]],0x7f979f,.33);
+  face([[-.75,1.56],[-.75,8.58],[.23,10.01],[.52,9.7],[.52,2.72]],0x1a2e35,.34);
+  face([[-.56,2.32],[-.56,8.53],[-.32,8.88],[-.32,2.52]],0x81b4bb,.35);
+  for(let i=0;i<3;i++){
+    const y=i*.77-1.45;
+    face([[-1.19,y],[-1.19,y+.39],[1.27,y+1.6],[1.27,y+1.21]],0xff943e,.36,'light')
+  }
+  b.box(0,-2.76,0,8.16,.91,2.41,dark,.21);
+  b.box(-3.7,-2.28,0,1.73,1.1,2.46,steel,.17,'metal',[0,0,-.73]);
+  b.box(3.68,-3.21,0,1.92,.97,2.41,steel,.2,'metal',[0,0,-.76]);
+  b.box(0,-2.65,.13,4.7,1.29,2.63,0x314248,.16);
+  b.box(0,-2.65,1.49,2.54,.25,.11,0xff8034,0,'light');
+  b.rod([0,-12.73,0],[0,-2.93,0],2.15,2.08,ink,'rubber');
+  for(let i=0;i<10;i++){
+    const y=-12.2+.88*i;
+    b.add(new T.TorusGeometry(2.07,.18,5,20),0x543b2c,'weave',[0,y,0],[H,.22,.18]);
+  }
+  b.rod([0,-12.96,0],[0,-12.23,0],2.31,2.34,steel);
+  for(const x of [-1.9,1.9])b.tube(x,-2.65,1.39,.3,.27,0x977253,'metal',8);
+  const model=b.build();
+  model.name='Marlin';
+  model.position.set(0,0,-3.38);
+  const root=new T.Group(),hand=glove(Batch,'spark',false);
+  hand.position.set(0,7.55,3.38);
+  hand.add(model);
+  root.add(hand);
+  return root;
+}
+
 export function createGear(){
   const camera=new T.PerspectiveCamera(55,16/9,.35,165);
   const scene=new T.Scene(),mount=new T.Group(),body=new T.Group(),gloves=new T.Group();
@@ -918,6 +961,21 @@ export function createGear(){
   const stripes=new T.InstancedMesh(new T.BoxGeometry(.08,.86,.29),new T.MeshStandardMaterial({color:0xd7b773,roughness:.71}),5);
   stripes.frustumCulled=false;
   body.add(stripes);
+  let bladeArm,slashTime=Infinity,contact=false;
+  const slashing=()=>slashTime<.47;
+  function slash(hit){
+    if(!bladeArm){
+      bladeArm=createMarlin();
+      applyFinish(bladeArm,shared,finish.id);
+      scene.add(bladeArm);
+    }
+    slashTime=0;contact=!!hit;
+    flashing=impulse=0;
+  }
+  function cancelSlash(){
+    slashTime=Infinity;
+    if(bladeArm)bladeArm.visible=false;
+  }
   function setWeapon(id,level=0,style='standard',mag='standard',finishId='field'){
     if(id==='rocket')style=mag='standard';
     if(style!=='dot'&&style!=='holo'&&style!=='scope'&&style!=='arc'&&style!=='prism')style='standard';
@@ -965,6 +1023,7 @@ export function createGear(){
     applyFinish(gloves,shared,finish.id);
     if(throwArm)applyFinish(throwArm,shared,finish.id);
     if(flipArm)applyFinish(flipArm,shared,finish.id);
+    if(bladeArm)applyFinish(bladeArm,shared,finish.id);
     stripes.material.color.setHex(custom?finish.accent:0xd7b773);
     flare.material.color.setHex(custom?finish.accent:0xffffff);
     burst.color.setHex(custom?finish.accent:0xffab62);
@@ -1053,7 +1112,8 @@ export function createGear(){
   function update(dt,state){
     const {time:t=0,speed=0,aim=0,sprint=false,reload=0,aspect=16/9,visible=true,
       grounded=true,motion=1,vertical=0}=state;
-    scene.visible=visible;if(!visible)return;
+    scene.visible=visible;
+    if(!visible){cancelSlash();return}
     const hp=state.player?.hp??100;
     const accent=finish.id==='field'?0x68dfcc:finish.accent;
     updateFinish(prop,t*motion,Math.min(1,impulse+swapping*.45+reload*.18));
@@ -1076,7 +1136,7 @@ export function createGear(){
         throwArm.rotation.set(-1.21+k*.22,-.27+drop*.38,-.49+.19*arc)
       }
     }
-    const flip=!!state.flip&&!state.gesture&&!reload&&!state.climb;
+    const flip=!!state.flip&&!state.gesture&&!reload&&!state.climb&&!slashing();
     if(flip&&!flipArm){flipArm=openHand(Batch,true);applyFinish(flipArm,shared,finish.id);scene.add(flipArm)}
     const age=flip?state.stateAge-state.player.emoteAt:0;
     const gesture=ease(age,.08,.34)*(1-ease(age,2.43,2.71));
@@ -1131,6 +1191,23 @@ export function createGear(){
       mount.position.x+=fade*2.35;mount.position.y-=fade*1.88;
       mount.rotation.z-=fade*.16;
     }
+    if(slashing()){
+      slashTime+=dt;
+      // Settle briefly against a confirmed hit. Travel through on a miss.
+      const a=slashTime,h=contact?.046:0;
+      const draw=ease(a,0,.081),cut=ease(a,.048,.128);
+      const follow=ease(a,.128+h,.279+h),exit=ease(a,.25+h,.378+h);
+      const drop=ease(a,0,.065)*(1-ease(a,.265+h,.47));
+      mount.position.y-=36*drop;
+      mount.rotation.x-=.63*drop;
+      bladeArm.visible=a<.378+h;
+      bladeArm.position.set(
+        (17-8*cut-(6+6*motion)*follow)*portrait,
+        -8.1-37*(1-draw)-.7*cut-2.4*follow-40*exit,
+        -31-3.5*cut+3*follow+3*exit);
+      bladeArm.rotation.set(-.12+.07*cut+.4*follow,.41-.27*cut+.09*follow,
+        .15+.48*cut+.07*follow-.23*exit,'ZXY');
+    }
     flare.visible=flashing>0;flare.material.opacity=flashing;
     flare.scale.setScalar((current==='breaker'||current==='echo'||current==='rocket'?34:27)*(1.39-flashing*.39));
     burst.intensity=flashing*185;
@@ -1140,5 +1217,5 @@ export function createGear(){
     if(camera.aspect!==aspect){camera.aspect=aspect;camera.updateProjectionMatrix()}
   }
   update(0,{});
-  return {scene,camera,setWeapon,update,fire}
+  return {scene,camera,setWeapon,update,fire,slash,slashing,cancelSlash}
 }

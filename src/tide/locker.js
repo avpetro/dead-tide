@@ -75,7 +75,7 @@ export const lockerStyles=`
 `;
 
 const key='deadtide-kits-1';
-const money=n=>Math.abs(n).toLocaleString('en-US')+' CR';
+const money=n=>'$'+Math.abs(n).toLocaleString('en-US');
 const cost=n=>(n<0?'+':'')+money(n);
 export function locker(badge){
   let stored=[];

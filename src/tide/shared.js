@@ -315,7 +315,7 @@ function vaultStep(p,dt,dx,dz,speed){
   if(v.climb==='ladder'){
     ladderStep(p,v,u);
     if(t<v.len){p.vault={...v,t};return}
-    p.floor=roofHeight;p.y=0;
+    p.floor=v.top??roofHeight;p.y=0;
   }else if(v.climb){
     // Close the gap, pull up along the face, then move onto the deck.
     const ease=x=>x*x*(3-2*x);
@@ -454,7 +454,12 @@ function arena(id,name){
     const slab=(x0,x1,z0,z1)=>floors.push({x0,x1,z0,z1,house:h.index,h:.18,bottom:storey-.18});
     slab(h.x0,a.x0,h.z0,h.z1);slab(a.x1,h.x1,h.z0,h.z1);
     slab(a.x0,a.x1,h.z0,a.z0);slab(a.x0,a.x1,a.z1,h.z1);
-    floors.push({...h,house:h.index,bottom:storey*2,h:.22});
+    if(h.hatch){
+      const cut=h.hatch;
+      const tile=(x0,x1,z0,z1)=>floors.push({x0,x1,z0,z1,house:h.index,bottom:storey*2,h:.22});
+      tile(h.x0,cut.x0,h.z0,h.z1);tile(cut.x1,h.x1,h.z0,h.z1);
+      tile(cut.x0,cut.x1,h.z0,cut.z0);tile(cut.x0,cut.x1,cut.z1,h.z1);
+    }else floors.push({...h,house:h.index,bottom:storey*2,h:.22});
   }
   const alarm=layout.alarm;
   Object.assign(alarm,{id:'alarm',cost:150});
@@ -483,7 +488,7 @@ function arena(id,name){
   const [x,z]=layout.goal;
   const street={name:hall.name,x,z,floor:0};
   const side=bunkers.length?bunkers:fixed.wings.map(w=>({x:w.x,z:w.z,name:w.name,floor:0}));
-  const sites=[lofts[2],side[0],lofts[1],street,side[1],lofts[0],side[side.length-1],lofts[3]];
+  const sites=id==='fortress'?[street]:[lofts[2],side[0],lofts[1],street,side[1],lofts[0],side[side.length-1],lofts[3]];
   const {starts,mission,props,strips,breaches}=layout;
   return {...decks,id,name,hall,blocks,stations,pads,bars,fixed,houses,floors,alarm,climbs,under,ramps,sites,breaches,
     starts,mission,props,strips,streetFinds:layout.streetFinds,echo:layout.echo,surfaceFind:layout.surfaceFind};
@@ -491,6 +496,10 @@ function arena(id,name){
 export const arenas={town:arena('town','Old Town'),pier:arena('pier','Pier 13'),blackwater:arena('blackwater','Blackwater'),
   ashfield:arena('ashfield','Ashfield'),vesper:arena('vesper','The Vesper')};
 export const arenaFor=id=>Object.hasOwn(arenas,id)?arenas[id]:arenas.pier;
+// The journal, weekly rotation and extraction surveys enumerate districts.
+// Keep the endless arena addressable separately, and lazy on both hosts.
+let keepArena;
+Object.defineProperty(arenas,'fortress',{get:()=>keepArena??=arena('fortress','Blackpine Keep')});
 export function solids(a,hp,windowBoards=[]){
   const solid=layers(a.fixed.concat(a.bars.filter((b,i)=>!b.disabled&&hp?.[i]!==0)),a.houses,a.climbs,a.ramps,a);
   // The sill already blocks walking. Only vault planning needs the boards.

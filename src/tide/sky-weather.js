@@ -4,6 +4,7 @@ import * as T from 'three';
 import {scan,seed} from 'tide/scenery.js';
 
 const profiles={
+  fortress:  {sun:0xffbb8f,str:2.37,dir:[-58,33,-43],upper:0xb3d3ff,bounce:0x858979,ambient:1.31,haze:0x899eac,mist:.0118,top:0x304367,glint:0xff884b},
   ashfield:  {sun:0xffe0ad,str:3.44,dir:[52,52,34],upper:0xb6dbff,bounce:0xb19571,ambient:1.68,haze:0xd8c9af,mist:.010,top:0x72a5ca,glint:0xffcd82},
   town:      {sun:0xffb979,str:4.59,dir:[-35,29,-69],upper:0xb6ceff,bounce:0xc18463,ambient:1.84,haze:0xe8b08d,mist:.0126,top:0x5c627e,glint:0xff692b},
   pier:      {sun:0xd5ebff,str:3.18,dir:[-41,71,13],upper:0xb8d2f7,bounce:0x799597,ambient:1.77,haze:0x91b6cb,mist:.012,top:0x335f84,glint:0xcef8ff},
