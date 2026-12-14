@@ -1,4 +1,4 @@
-# Dead Tide v24.0
+# Dead Tide v25.0
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -10,21 +10,28 @@ Choose **Play solo → Blackpine Station → Start solo**. To defend with friend
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
-The run ends only if the generator reaches zero or the whole squad dies without a recovery available. Stay in the fight with even one survivor left. A two-tone industrial alarm warns the squad when the generator takes damage. Use **E** beside it to restore up to 18% for $100.
+The run ends only if the generator reaches zero or the whole squad dies without a recovery available. Stay in the fight with even one survivor left. A short air-raid siren marks the start of a wave. A separate alarm warns the squad when the generator takes damage. Use **E** beside it to restore up to 18% for $100.
 
 Enemies approach from 24 directions. Some head for the generator, others climb after your equipment, and the rest pursue players. Nearby survivors can draw attackers away. Losing rooftop equipment, a drawbridge or the perimeter never ends a run.
 
 | Location | Interaction |
 | --- | --- |
-| Generator hall | Cross the open hall to the workshop and stores to the west or the radio and trading post to the east. Press **E** at the radio once per wave for a free team drop. Collect it on the east roof after 12 seconds. |
+| Signal room | Press **B** to locate the 1F military radio northeast of the generator. Press **E** beside it to order gear or call the free squad crate once per wave. Press **E**, **B** or **Esc** to sign off. During solo preparation, time resumes when you close the menu. |
 | Four drawbridges | Clear the deck, stand beside a handwheel and hold **E** for 2.5 seconds. The $150 charge applies when the bridge closes. Release early to cancel. Each bridge blocks its entire doorway until infected pull it down. |
 | Bridge repairs | Hold **E** for 1.5 seconds at a damaged bridge. Pay $15 per damaged quarter. During sustained attacks, one $15 patch restores up to 25%. Normal repairs resume after four seconds without a hit. Press **K** to reinforce a raised bridge, even when damaged. |
-| Trader | New primary weapons, ammo, consumables and wave bundles arrive on the west roof after 10 seconds of game time. Combine orders before your delivery lands. Press **E** at the pod to collect. Upgrades, support trade-ins and walk-up refills apply immediately. |
-| Upstairs gallery | Patrol the open floor and restock in the southeast corner. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
+| East roof, **D** | Listen for the helicopter. It takes 12 seconds to fly in and lower its cargo. Place multiple orders before touchdown to share the flight. A new request during the five-second departure waits for the helicopter to clear the roof. Press **E** to collect your order and any team crate together. Teammates collect their own purchases at the same spot. |
+| Emergency ammo | Either the ground-floor stores or the upstairs case gives one free reserve magazine per slot. Both cases share a limit of one use per survivor per wave. Order a full refill at the radio. |
+| Upstairs gallery | Face the stairwell and press **Space** at a railing to vault down to 1F. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
 | Twelve windows | Press **K** to cover an opening with four boards for $100 or one kit. Replace damaged planks for $15 each or brace an intact window for $250. Braces double durability until the last board falls. |
 | Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. Choose **1** for the high-damage Arc drone or **2** for the Frost drone. Frost deals half damage and slows up to six infected per hit. Mix or match two patrols for the whole squad. They circle the tree line in opposite directions every wave for the rest of the run. |
 | Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
+
+### Radio orders
+
+The line opens with a static burst and closes with a short chirp. The manifest lists your queued items and the helicopter ETA. Armor, speed, new gear, attachments, paid kits, support and weapon upgrades arrive at the roof. The new level or part applies to the weapon you selected when you ordered, even if you switch slots before pickup. You can still equip owned equipment, switch field kits and recall a teammate immediately.
+
+A free squad crate supplies all standing teammates with ammo, a medkit and a board kit. The collector also receives the rotating weapon or a Comet charge if they own it. When a free crate or pickup has already filled your inventory, the game refunds redundant purchases at collection.
 
 ### Perimeter upgrades
 
@@ -44,7 +51,7 @@ Rooftop posts still have three tiers. Press **E** at a post to upgrade its durab
 
 ### The moat and late waves
 
-The four lit approaches lead across an eight-meter moat. Survivors wade across. Infected can enter anywhere, swim through the deep channel at 76% of their normal pursuit speed, then stand up on the opposite bank. Watch for wakes and listen for splashes on either side of you. Aim at the head and shoulders above the water. The four wooden crossings are still faster. Place equipment on dry ground. Raised drawbridges block boss shockwaves, but swimmers can still reach the upper windows. The tactical map shows each bridge, the helipad and both patrols. Press **B** for directions to the trader.
+The four lit approaches lead across an eight-meter moat. Survivors wade across. Infected can enter anywhere, swim through the deep channel at 76% of their normal pursuit speed, then stand up on the opposite bank. Watch for wakes and listen for splashes on either side of you. Aim at the head and shoulders above the water. The four wooden crossings are still faster. Place equipment on dry ground. Raised drawbridges block boss shockwaves, but swimmers can still reach the upper windows. The tactical map shows each bridge, the helipad and both patrols. Press **B** for directions to the supply radio.
 
 The map also tracks an optional mystery, **The Fifth Voice**. Search the woods for three ranger tapes. Look for blue lights and listen for the playback deck. The squad earns $450 each for completing the set once per run.
 
@@ -76,7 +83,7 @@ Hold **M** for the map. Find **M2** for an upstairs window minigun, **MR** for a
 
 * **Minigun** — Hold the primary button or F to fire. Each station has 160 charges per wave. Boards block the mount at that window. Across the five maps there are 23 upstairs miniguns and 13 rooftop miniguns.
 * **Storm bell** — Aim the gold ring at a nearby surface. Click to call down a delayed burst inside it. Each bell has five charges per wave.
-* **Boarding** — Press **K** near an upstairs window to spend $100 or use a prepaid kit from the trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for $15 each. Everyone sees the same damage.
+* **Boarding** — Press **K** near an upstairs window to spend $100 or use a prepaid kit from the radio or district trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for $15 each. Everyone sees the same damage.
 
 The squad shares each post's charge. Only one survivor can occupy it at a time. All posts recharge during the next break. The final straggler gets a direction, elevation and distance hint when out of easy reach.
 
@@ -97,6 +104,7 @@ Open a file below, choose the pencil, make your change and select **Commit chang
 | To change | Start here |
 | --- | --- |
 | Fortress layout, scenery and forest | [Floor plan](src/tide/keep-plan.js), [masonry](src/tide/keep-art.js) and [woods](src/tide/keep-forest.js) |
+| Radio orders and helicopter | [Order rules](src/tide/radio-orders.js), [flight path](src/tide/airlift-path.js) and [aircraft](src/tide/airlift.js) |
 | Build pads, defense prices and supply drops | [Catalog](src/tide/keep-sites.js), [defense simulation](src/tide/keep.js) and [generator](src/tide/stronghold.js) |
 | District hold times and rewards | [Defense objectives](src/tide/defense.js) |
 | Hit confirmations and close attacks | [Feedback](src/tide/impact.js) and [melee](src/tide/melee.js) |
@@ -143,9 +151,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v24 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v25 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **24.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **25.0** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -207,7 +215,7 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | G, H, K, Z | Grenade, medkit, board a window or reinforce an intact window or a raised drawbridge, lure |
 | P | Mount or leave a defense post. Moving also disengages |
 | Mouse, R, wheel or Q | Aim and fire, reload, swap slots |
-| M, B, E | Hold to see the map, locate trader, interact. Hold E to crank a drawbridge, free a pinned teammate, repair or revive |
+| M, B, E | Hold to see the map, locate the radio or district trader, interact. Hold E to crank a drawbridge, free a pinned teammate, repair or revive |
 | Y or middle click | Mark an enemy, supplies, a downed survivor or a regroup point |
 | T, V | Use the chosen kit during a wave, deploy purchased support |
 | 7 or 8 | Pick one temporary perk during eligible breaks |
