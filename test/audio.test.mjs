@@ -12,7 +12,7 @@ const hooks=registerHooks({
 globalThis.document={getElementById:()=>({getContext:()=>({}),querySelectorAll:()=>[]})};
 const {arenaFor,houseAt}=await import('tide/shared.js');
 const {stepMaterial,feedback}=await import('tide/hud.js');
-const {setAudio,prepareAudio,sound,playSurface,playFinish,setFeedbackVolume}=await import('tide/audio.js');
+const {setAudio,prepareAudio,sound,playSurface,playFinish,setFeedbackVolume,warnWave,resetWarnings}=await import('tide/audio.js');
 const {finishes}=await import('tide/finishes.js');
 hooks.deregister();
 
@@ -68,6 +68,25 @@ test('every finish has a distinct signature, accents are local, and hits and vol
   assert.ok(Math.abs(notes[5][1]-notes[0][1]-.89)<.001);
   sound('klaxon');
   assert.equal(notes.length,10,'duplicate warnings should not stack');
+  clock.currentTime=4.97;
+  sound('klaxon');
+  assert.equal(notes.length,10,'the full evacuation clip owns this interval');
+  clock.currentTime=5.05;
+  sound('klaxon');
+  assert.equal(notes.length,20,'a fresh hit can warn again');
+  notes.length=0;
+  warnWave(1);
+  const oneHorn=notes.length;
+  assert.ok(oneHorn>0);
+  warnWave(1);
+  feedback({type:'wave',wave:1},{id:1},{hunt:true,players:[]});
+  assert.equal(notes.length,oneHorn,'the wave event must not restart the countdown horn');
+  clock.currentTime+=15;
+  feedback({type:'wave',wave:2},{id:1},{hunt:true,players:[]});
+  assert.equal(notes.length,2*oneHorn,'skipping preparation still sounds the next horn');
+  resetWarnings();
+  warnWave(1);
+  assert.equal(notes.length,3*oneHorn,'a new match gets its own first warning');
   const bridgeSounds=['winch','bridgeLock'].map(cue=>{
     notes.length=0;
     sound(cue);
@@ -103,10 +122,10 @@ test('every finish has a distinct signature, accents are local, and hits and vol
 
 // A valid MP3 can still contain silence if a fade ran before the trim.
 // Inspect the samples of every embedded take, including the rare collapse.
-test('Blackpine embeds audible drawbridge, air-raid and delivery recordings',t=>{
+test('Blackpine embeds audible drawbridge, foghorn, evacuation and delivery recordings',t=>{
   const page=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const bank=JSON.parse(page.match(/window\.sfx=(.+);/)[1]);
-  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0','airRaid0','flyover0'];
+  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0','klaxon0','airRaid0','flyover0'];
   const encoded=clips.map(name=>{
     const uri=bank[name+'.mp3'];
     assert.match(uri,/^data:audio\/mpeg;base64,/,name);
@@ -118,6 +137,19 @@ test('Blackpine embeds audible drawbridge, air-raid and delivery recordings',t=>
     assert.equal(result.status,0,clips[i]+' '+result.stderr);
     let energy=0;
     const pcm=result.stdout;
+    if(clips[i]==='klaxon0')assert.ok(Math.abs(pcm.length/32000-4.98)<.07);
+    if(clips[i]==='airRaid0'){
+      assert.ok(Math.abs(pcm.length/32000-9.8)<.07);
+      const rms=(start,end)=>{
+        let power=0;
+        for(let j=start;j<end;j++)power+=(pcm.readInt16LE(2*j)/32768)**2;
+        return Math.sqrt(power/(end-start));
+      };
+      const crest=rms(32000,56000),tail=rms(115200,124800);
+      assert.ok(crest>rms(0,6400)*2,'the warning winds up');
+      assert.ok(rms(80000,96000)>.04&&crest>tail&&tail>.015,'the falling horn remains audible');
+      assert.ok(rms(152000,156800)<tail*.1,'the wind-down ends gently');
+    }
     for(let j=0;j<pcm.length;j+=2)energy+=(pcm.readInt16LE(j)/32768)**2;
     assert.ok(pcm.length>16000&&Math.sqrt(energy/(pcm.length/2))>.012,clips[i]+' is short or silent');
   }
