@@ -87,18 +87,20 @@ test('a leap and its pin do not coast beyond the server impact when packets stal
   assert.ok(actor.root.position.x<=.4);
 });
 
-for(const kind of ['reel','skitter'])test(kind+' releases the right remote player on one Space command',()=>{
+for(const kind of ['reel','skitter'])test(kind+' replicates struggle progress and releases a lone remote player after repeated commands',()=>{
   const game=new Match('PLAY01',false,'ashfield',false,4);
   game.dedicated=true;
   const p=game.add('S1','North');
   game.begin(p.id);game.timer=0;game.step();
   game.left=0;p.grace=0;
-  const attacker=foe(++game.uid,kind,{x:p.x,z:p.z+4,floor:p.floor,hp:200,max:200,cool:0,repath:0,pace:4,focus:p.id});
+  const attacker=foe(++game.uid,kind,{x:p.x,z:p.z+6,floor:p.floor,hp:200,max:200,cool:0,repath:0,pace:4,focus:p.id});
   game.foes=[attacker];
-  let base,held=0;
+  let base,held=0,taps=0;
+  const count=kind==='reel'?5:6;
   const actions=new Set;
   for(let frame=1;frame<=100;frame++){
-    const jump=!!held;
+    const jump=!!held&&frame%5===0;
+    if(jump)taps++;
     const input={type:'input',seq:frame,seen:frame-1,round:1,jump};
     apply(game,p,unpackInput(travel(packInput(input))));
     game.step();
@@ -116,12 +118,19 @@ for(const kind of ['reel','skitter'])test(kind+' releases the right remote playe
       assert.equal(held,e.id);
       assert.equal(e.prey,p.id);
     }
-    if(jump){
+    if(held){
+      const me=base.players[0];
+      assert.equal(me.pinned,kind==='skitter');
+      assert.equal(me.escape,taps);assert.equal(me.escapeMax,count);
+    }
+    if(jump&&taps<count)assert.ok(held);
+    if(jump&&taps===count){
       assert.equal(held,0);
       assert.equal(base.players[0].y,0);
       assert.equal(e.prey,undefined);
       break;
     }
   }
+  assert.equal(taps,count);
   assert.deepEqual([...actions],kind==='reel'?['cast','pull','rest']:['crouch','leap','pin','rest']);
 });

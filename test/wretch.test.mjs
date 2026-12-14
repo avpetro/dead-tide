@@ -116,9 +116,24 @@ test('chorus follows real enemies, leaves space for a scream and never cuts it o
   c.reset();s.enemies=[];
   c.update(99,s,p);assert.equal(heard.length,4);
 });
-test('the sixteen original embedded calls are distinct and stay inside the audio budget',()=>{
+test('embedded performances have distinct windups, impacts and boss voices within budget',()=>{
   const clips=Object.values({...wretchVoices,...hordeVoices});
-  assert.equal(new Set(clips).size,16);
+  assert.equal(new Set(clips).size,29);
+  for(const name of ['crouch','leap','pin','cast','pull','swell','breaker','maw','brood'])assert.ok(hordeVoices[name]);
+  assert.equal(Object.keys(wretchVoices).filter(k=>k.startsWith('mourn')).length,3);
   assert.ok(clips.every(s=>Buffer.from(s,'base64').length>4000));
-  assert.ok(clips.join('').length<330000);
+  assert.ok(clips.join('').length<1100000);
+});
+
+test('a rooftop cast stays audible to its marked survivor near the range limit',()=>{
+  const e={kind:'reel',x:38,z:0,floor:8.04,prey:5},p={id:5,x:0,z:0,yaw:0,floor:0};
+  const target=spatialVoice(e,p,'cast'),other=spatialVoice(e,{...p,id:2},'cast');
+  assert.ok(target.level>=.6&&other.level<target.level);
+  assert.ok(target.stereo>.65&&target.distance<other.distance);
+});
+test('an enraged Wretch outruns max mobility even immediately after taking damage',()=>{
+  const {g,a,e,chase}=setup();
+  g.damage(a,e,10);chase(24);
+  g.damage(a,e,10);chase(1);
+  assert.ok(e.speed>7.45*1.25);
 });

@@ -26,20 +26,27 @@ function place(p,q,dist=12){
 }
 const act=(g,p,i)=>g.act(p,{yaw:p.yaw,pitch:p.pitch,...i});
 const mount=(g,p)=>act(g,p,{item:'post'});
-test('five maps have four reachable posts each with outdoor sightlines',()=>{
+test('every house has a window minigun and a roof post with clear outdoor views',()=>{
   for(const map of ['ashfield','pier','town','vesper','blackwater']){
     const {g,p}=setup(map);
-    assert.deepEqual(posts(map).map(q=>q.kind),['arc','arc','bell','bell']);
+    const network=posts(map);
+    assert.deepEqual(network.slice(0,4).map(q=>q.kind),['arc','arc','bell','bell']);
+    assert.equal(network.filter(q=>q.kind==='bell').length,2);
+    for(const h of g.arena.houses){
+      const local=network.filter(q=>q.house===h.index);
+      const upper=local.find(q=>q.key),roof=local.find(q=>!q.key);
+      assert.equal(local.length,2);assert.equal(upper.name,'Minigun');
+      assert.ok(roof.floor>upper.floor);
+      if(map==='ashfield')assert.notEqual(roof.dx,-h.sx,'avoid decorative gable');
+      assert.ok(Math.hypot(upper.x-roof.x,upper.z-roof.z)>5);
+    }
     for(const q of posts(map)){
       const name=map+'/'+q.place;
-      place(p,q);
+      const e=place(p,q,(q.floor+.47)/Math.tan(-q.pitch));
       assert.equal(nearPost(p,g.arena,g.solid),q,name);
       mount(g,p);assert.equal(p.post,q.index,name);
+      assert.equal(postAim(p,p,[e],g.solid,g.arena,q.kind==='bell')?.e,e,name);
       mount(g,p);assert.equal(p.post,null);
-      assert.ok([6,8,10,12,16,20,25,30].some(d=>{
-        const e=place(p,q,d);
-        return postAim(p,p,[e],g.solid,g.arena,q.kind==='bell')?.e===e;
-      }),name);
     }
   }
 });
@@ -60,29 +67,38 @@ test('network requests respect floor, proximity, pause, life, occupancy and move
   request(other,2);assert.equal(other.post,0);
   other.hp=0;tickPosts(g);assert.equal(other.post,null);
 });
-test('arc pulses have a shared cooldown, reserve and recharge, boards take priority',()=>{
+test('miniguns have a shared cooldown, reserve and recharge, boards take priority',()=>{
   const {g,p,other}=setup(),q=posts(g.arena.id)[0];
   const e=place(p,q);place(other,q);g.foes=[e];
   mount(g,p);const bank=g.banks[0],fire={fire:true};
   act(g,p,fire);act(g,p,fire);
-  assert.equal(bank.left,47);assert.equal(e.hp,884);
-  mount(g,p);mount(g,other);act(g,other,fire);assert.equal(bank.left,47);
+  assert.equal(bank.left,159);assert.equal(e.hp,898);
+  mount(g,p);mount(g,other);act(g,other,fire);assert.equal(bank.left,159);
   g.wires.push({hp:25,key:q.key});tickPosts(g);assert.equal(other.post,null);
   mount(g,p);assert.equal(p.post,null);
   g.wires=[];bank.left=1;g.age+=1;mount(g,p);act(g,p,fire);
   assert.equal(bank.left,0);assert.equal(p.post,null);
   mount(g,p);assert.equal(p.post,null);
-  resetPosts(g);assert.equal(g.banks[0].left,48);
+  resetPosts(g);assert.equal(g.banks[0].left,160);
   mount(g,p);assert.equal(p.post,0);
   g.arena={...g.arena,houses:g.arena.houses.filter(h=>h.index!==q.house)};
   tickPosts(g);assert.equal(p.post,null);
 });
 test('bells mark, wait, then resolve once and only on the marked level',()=>{
-  const {g,p}=setup(),q=posts(g.arena.id)[2],e=place(p,q,16);
+  const {g,p}=setup(),q=posts(g.arena.id)[2],e=place(p,q,(q.floor+.47)/Math.tan(-q.pitch));
   const high={...e,floor:4,id:12};
   g.foes=[e,high];mount(g,p);act(g,p,{fire:true});
   assert.equal(g.storms.length,1);assert.equal(g.banks[2].left,4);
   g.age+=.65;tickPosts(g);assert.equal(e.hp,950);
   g.age+=.23;tickPosts(g);tickPosts(g);
   assert.equal(g.storms.length,0);assert.equal(e.hp,702);assert.equal(high.hp,950);
+});
+
+test('approaching off center seats the player at the opening, held fire streams for the wave',()=>{
+  const {g,p}=setup(),q=posts(g.arena.id)[0];
+  const e=place(p,q);e.hp=3000;g.foes=[e];p.z+=.6;
+  mount(g,p);assert.equal(p.z,q.z);
+  for(let i=0;i<40;i++){act(g,p,{fire:true});g.age+=.025}
+  assert.equal(e.hp,3000-20*52);assert.equal(g.banks[0].left,140);
+  act(g,p,{f:1});assert.equal(p.post,null);
 });

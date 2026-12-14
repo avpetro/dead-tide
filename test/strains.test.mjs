@@ -42,7 +42,7 @@ test('Blister windup gives time to leave and solid cover absorbs its burst',()=>
     const {g,p,add,step}=setup();
     const e=add('blister',2.7);step(24);
     assert.equal(e.act,'prime');assert.equal(p.hp,100);
-    if(approach==='retreat')p.z+=3;
+    if(approach==='retreat')p.z+=4;
     if(approach==='cover')g.solid=[{x:p.x,z:p.z-1,w:2,d:.2,x0:p.x-1,x1:p.x+1,z0:p.z-1.1,z1:p.z-.9}];
     step(20);
     assert.equal(e.hp,0);assert.equal(p.hp<100,approach==='stay');
@@ -59,14 +59,21 @@ for(const type of ['reel','skitter']){
     q.g.solid=[{x:a.x,z:a.z+3,w:1,d:.2,x0:a.x-1,x1:a.x+1,z0:a.z+2.9,z1:a.z+3.1}];
     q.g.chase(a,[q.p]);assert.equal(a.prey,undefined);
   });
-  test(type+' releases on death and cannot hold a teammate indefinitely',()=>{
+  test(type+' releases on death, a completed haul or a solo struggle',()=>{
     for(const rescue of [false,true]){
       const {g,p,add,step}=setup(),e=add(type,8),origin=p.z;
       step(48);
       assert.equal(p.held,e.id);
       if(type==='reel')assert.ok(p.z<origin-1);
       if(rescue)g.damage(p,e,e.hp);
-      else step(104);
+      else if(type==='reel')step(74);
+      else{
+        step(104);assert.ok(p.pinned&&p.hp<80);
+        for(let n=0;n<6;n++){
+          p.queue.push({seq:n+1,jump:true,f:0,r:0,yaw:0,pitch:0});step(6);
+          if(n!==5)assert.ok(p.pinned);
+        }
+      }
       assert.equal(p.held,0);
       assert.ok(p.hp>0);
     }
