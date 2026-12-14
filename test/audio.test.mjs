@@ -1,0 +1,78 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
+
+const hooks=registerHooks({
+  resolve(id,context,next){
+    return id.startsWith('tide/')?{url:new URL('../src/'+id,import.meta.url).href,shortCircuit:true}:next(id,context);
+  }
+});
+globalThis.document={getElementById:()=>({getContext:()=>({}),querySelectorAll:()=>[]})};
+const {stepMaterial,feedback}=await import('tide/hud.js');
+const {setAudio,prepareAudio,playSurface,playFinish,setFeedbackVolume}=await import('tide/audio.js');
+const {finishes}=await import('tide/finishes.js');
+hooks.deregister();
+
+test('floor audio follows overlapping materials, decks and standing water',()=>{
+  const p={x:0,z:0,floor:0};
+  const box={x0:-1,x1:1,z0:-1,z1:1};
+  const a={id:'blackwater',fixed:{platforms:[]},strips:[]};
+  assert.equal(stepMaterial(a,p),'water');
+  a.strips.push({...box,detail:'grass'});
+  assert.equal(stepMaterial(a,p),'grass');
+  a.strips.push({...box,detail:'boardwalk'});
+  assert.equal(stepMaterial(a,p),'wood');
+  a.id='vesper';a.strips.push({...box,detail:'carpet'});
+  assert.equal(stepMaterial(a,p),'carpet');
+  assert.equal(stepMaterial(a,{...p,x:8}),'tile');
+  assert.equal(stepMaterial(a,{...p,floor:2.7}),'metal');
+  a.id='ashfield';
+  assert.equal(stepMaterial(a,{...p,floor:-4}),'water');
+  assert.equal(stepMaterial(a,{...p,floor:-4,x:23,z:22}),'stone');
+});
+
+// Capture the audio clock and note scheduling without decoding files or
+// requiring a sound device. Rendering and levels are checked in Chromium.
+const notes=[];
+const param=()=>({setValueAtTime(v){this.value=v},setTargetAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+const node=()=>({gain:param(),frequency:param(),Q:param(),delayTime:param(),pan:param(),
+  threshold:param(),ratio:param(),knee:param(),attack:param(),release:param(),
+  connect(){},disconnect(){},start(){},stop(){},setPeriodicWave(){}});
+const clock={
+  currentTime:0,state:'running',sampleRate:24000,createGain:node,createDynamicsCompressor:node,createWaveShaper:node,
+  createBiquadFilter:node,createStereoPanner:node,createDelay:node,createBufferSource:node,createPeriodicWave:()=>({}),
+  createBuffer:()=>({getChannelData:()=>new Float32Array(512)}),
+  createOscillator:()=>({...node(),start(t){notes.push([this.frequency.value,t-clock.currentTime])}})
+};
+
+test('every finish has a distinct signature, accents are local, and hits and volume are bounded',async t=>{
+  const fetch=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=fetch;delete globalThis.window;delete globalThis.document});
+  globalThis.fetch=async()=>({ok:false});
+  globalThis.window={AudioContext:class {constructor(){return clock}}};
+  setAudio(.75,false);await prepareAudio();
+  const signatures=new Set();
+  for(const finish of finishes){
+    notes.length=0;
+    assert.ok(playFinish(finish.id));
+    assert.ok(notes.length&&notes.every(([hz,time])=>hz>0&&time>=0&&time<.5));
+    signatures.add(JSON.stringify(notes));
+  }
+  assert.equal(signatures.size,7);
+  notes.length=0;
+  const p={id:1,gun:'pulse',finish:'tide',loadout:[{id:'pulse',finish:'signal'}],x:0,z:0,yaw:0};
+  const lock={id:1,type:'lock',gun:'pulse'};
+  feedback({...lock,alreadyPlayed:true},p,{players:[p]});
+  assert.equal(notes.length,0);
+  feedback(lock,p,{players:[p]});
+  assert.ok(notes.some(([hz])=>hz===663),'the held finish overrides the default');
+  assert.equal(playFinish('signal','kill'),false);
+  assert.equal(playSurface('metal',{x:99,y:1,z:0},p),false);
+  assert.equal(playSurface('metal',{x:1,y:1,z:0},p),true);
+  assert.equal(playSurface('metal',{x:1,y:1,z:0},p),false);
+  clock.currentTime+=3;
+  setFeedbackVolume(0);
+  assert.equal(playFinish('signal','kill'),false);
+  setAudio(0,false);
+  assert.equal(playFinish('signal'),false);
+});

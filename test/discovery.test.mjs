@@ -1,0 +1,101 @@
+// Local integration only. Room state and directory leases are separate objects.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {DT,restoreFrame,decodeHorde} from '../server/simulation.mjs';
+
+const origin='http://127.0.0.1:8787';
+const tick=DT*1000;
+function connect(t,mode,name,code,listed=true){
+  const url=new URL('/live',origin);
+  url.protocol='ws:';
+  url.searchParams.set('mode',mode);
+  if(code)url.searchParams.set('code',code);
+  const socket=new WebSocket(url,{headers:{Origin:origin}});
+  const c={name,socket,
+    send:m=>socket.send(JSON.stringify(m))};
+  t.after(()=>socket.close());
+  socket.onopen=()=>c.send({type:'enter',mode,name,map:'town',capacity:4,code,listed,publicOnly:listed,finish:mode==='host'?'royal':name==='Third'?'bad':'ion'});
+  socket.onclose=e=>{c.closed=e.reason||'closed ('+e.code+')'};
+  socket.onerror=e=>{c.failure=e.error||new Error('Could not connect. Run npm run dev first.')};
+  socket.onmessage=({data})=>{
+    try{
+      const m=JSON.parse(data);
+      if(m.type==='welcome'){c.ticket=m;return}
+      if(m.type==='error'){c.error=m.text;return}
+      if(m.type!=='delta'&&m.type!=='state')return;
+      const w=restoreFrame(c.world,m);
+      assert.ok(w,'Invalid snapshot or missing delta baseline');
+      assert.ok(Array.isArray(decodeHorde(w.enemies)));
+      if(c.world)assert.ok(w.frame>=c.world.frame,'Stale frame');
+      c.world=w;
+      assert.ok(w.players.some(p=>p.id===c.ticket.id),'Own seat missing');
+    }catch(e){c.failure=e}
+  };
+  return c;
+}
+async function waitFor(players,check,label){
+  const end=performance.now()+6000;
+  for(;;){
+    for(const c of players){
+      if(c.failure)throw c.failure;
+      if(c.error||c.closed)assert.fail(c.name+' '+(c.error||c.closed));
+    }
+    if(check())return;
+    assert.ok(performance.now()<end,'Timed out waiting for '+label);
+    await sleep(5);
+  }
+}
+
+async function list(check,label){
+  const start=Date.now();
+  for(;;){
+    const r=await fetch(origin+'/games');
+    assert.ok(r.ok,'Lobby list returned '+r.status);
+    assert.match(r.headers.get('cache-control'),/no-store/);
+    const {rooms}=await r.json();
+    if(check(rooms))return;
+    assert.ok(Date.now()-start<5000,'Directory '+label+' '+JSON.stringify(rooms));
+    await sleep(30);
+  }
+}
+test('search, public seats, privacy, standby, session handoff, cleanup',async t=>{
+  const a=connect(t,'host','North'),b=connect(t,'host','South'),priv=connect(t,'host','Hidden',undefined,false);
+  await waitFor([a,b,priv],()=>a.world&&b.world&&priv.world,'three lobbies');
+  const code=a.ticket.code,byCode=rooms=>rooms.find(r=>r.code===code);
+  assert.ok(a.ticket.listed&&b.world.listed&&!priv.ticket.listed);
+  await list(rooms=>{
+    assert.ok(!rooms.some(r=>r.code===priv.ticket.code));
+    return byCode(rooms)?.names[0]==='North'&&rooms.some(r=>r.code===b.ticket.code&&r.map==='town');
+  },'find both');
+  const denied=connect(t,'join','Wrong',priv.ticket.code);
+  await waitFor([priv],()=>denied.closed||denied.error,'private room not joinable via search');
+  assert.ok(!denied.ticket);
+  const second=connect(t,'join','Guest two',code);
+  await waitFor([a,second],()=>second.world&&a.world.players.length===2,'guest');
+  second.send({type:'standby',ready:true});
+  await waitFor([a,second],()=>a.world.ready?.includes(second.ticket.id),'ready');
+  await list(rooms=>byCode(rooms)?.names.includes('Guest two'),'names');
+  const third=connect(t,'join','Third',code),fourth=connect(t,'join','Fourth',code);
+  const team=[a,second,third,fourth];
+  await waitFor(team,()=>team.every(c=>c.world?.players.length===4),'full');
+  await list(rooms=>!byCode(rooms),'hide full');
+  a.send({type:'start'});
+  await waitFor(team,()=>team.every(c=>c.world.phase==='break'),'play');
+  for(const viewer of team){
+    assert.equal(viewer.world.players.find(p=>p.id===a.ticket.id).finish,'royal');
+    assert.equal(viewer.world.players.find(p=>p.id===third.ticket.id).finish,'field');
+    assert.equal(viewer.world.players.find(p=>p.id===second.ticket.id).finish,'ion');
+    assert.ok(viewer.world.players.every(p=>p.loadout.every(q=>q.finish===p.finish)));
+  }
+  second.send({type:'emote',emote:'moon',round:second.world.round});
+  for(let seq=1;seq<=10;seq++){
+    second.send({type:'input',round:second.world.round,seq,crouch:true,yaw:.1,pitch:.1,seen:second.world.frame});
+    await sleep(tick);
+  }
+  await waitFor(team,()=>team.every(c=>c.world.players.some(p=>p.id===second.ticket.id&&p.crouch>.7&&p.emote==='moon')),'broadcast pose');
+  a.socket.close();
+  await list(rooms=>byCode(rooms)?.names[0]==='Guest two'&&byCode(rooms).phase==='break','active handoff');
+  for(const c of team.slice(1))c.socket.close();
+  await list(rooms=>!byCode(rooms),'remove empty');
+});

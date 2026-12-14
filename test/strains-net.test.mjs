@@ -1,0 +1,127 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {Match,apply,encodeHorde,decodeHorde,directFrame} from '../server/simulation.mjs';
+
+// Exercise the actual server against the shipped client rather than a second
+// import of the server codec. This catches incomplete single-file rebuilds.
+const modules=JSON.parse(readFileSync('public/index.html','utf8').match(/const modules=(.+);/)[1]);
+const hook=registerHooks({
+  resolve(id,ctx,next){return Object.hasOwn(modules,id)?{url:'game:'+id,shortCircuit:true}:next(id,ctx)},
+  load(url,ctx,next){return url.startsWith('game:')?{shortCircuit:true,format:'module',source:modules[url.slice(5)]}:next(url,ctx)}
+});
+const client=await import('relay');
+const {restoreFrame,validInfected}=await import('tide/frames.js');
+const {packFrame,unpackFrame,packInput,unpackInput}=await import('tide/wire.js');
+const {remotePose}=await import('tide/remote-motion.js');
+hook.deregister();
+const travel=m=>JSON.parse(JSON.stringify(m));
+const foe=(id,kind,extra={})=>({id,kind,x:1,z:2,floor:0,yaw:0,speed:3,hurt:0,attack:0,gait:.41,...extra});
+const boss=strain=>foe(5,'warden',{hp:3333,max:6000,charge:.52,strain,duck:strain?11:undefined});
+const roster=[
+  foe(1,'wretch',{act:'sleep',wind:0}),
+  foe(2,'blister',{act:'prime',wind:.74}),
+  foe(3,'reel',{act:'cast',wind:.81,prey:'A1B2C3',aimRange:13.2}),
+  foe(4,'skitter',{act:'crouch',wind:.27,prey:0,aimRange:7}),
+  boss('maw'),foe(6,'walker'),foe(7,'brute',{climb:.9})
+];
+
+test('each boss strain and special attack survives both codecs with every effect combination',()=>{
+  for(const strain of ['breaker','brood','maw',undefined])for(let flags=0;flags<4;flags++){
+    const all=roster.map(q=>({...(q.id===5?boss(strain):q),...(flags&1?{burning:true}:{}),...(flags&2?{chilled:true}:{})}));
+    const rows=travel(encodeHorde(all));
+    assert.equal(rows[5].length,flags?12:11);
+    assert.equal(rows[4].length,flags||strain?16:15);
+    assert.ok(rows.every(a=>a.length<=16));
+    assert.deepEqual(travel(client.encodeHorde(all)),rows);
+    assert.deepEqual(travel(client.decodeHorde(rows)),travel(all));
+    assert.deepEqual(travel(decodeHorde(rows)),travel(all));
+    assert.ok(client.decodeHorde(rows).every(validInfected));
+  }
+});
+
+test('compressed horde deltas preserve and release victims across a reordered squad update',()=>{
+  const state=(frame,actors)=>travel({type:'state',round:2,phase:'wave',frame,players:[{id:'A1B2C3'}],
+    enemies:encodeHorde(actors),events:[{type:'horror',act:actors[0].act,id:actors[0].id}]});
+  const send=(last,next)=>{
+    const delta=directFrame(last,next);
+    assert.equal(delta.type,'delta');
+    assert.ok(delta.rows.every(row=>row[0]<0),'unchanged tuple widths preserve delta encoding');
+    const world=restoreFrame(last,unpackFrame(travel(packFrame(delta))));
+    assert.deepEqual(world,next);
+    return world;
+  };
+  const a=state(1,roster);
+  const attached=[foe(4,'skitter',{act:'pin',prey:0,wind:1}),foe(3,'reel',{act:'pull',prey:'A1B2C3',wind:1}),
+    {...boss('maw'),charge:.9},foe(1,'wretch',{act:'rage'})];
+  const b=send(a,state(2,attached));
+  assert.deepEqual(travel(client.decodeHorde(b.enemies)),attached);
+  const free=[foe(4,'skitter',{act:'rest'}),foe(3,'reel'),{...boss('maw'),charge:0,rest:.5}];
+  const c=send(b,state(3,free));
+  assert.deepEqual(travel(client.decodeHorde(c.enemies)),free);
+  assert.deepEqual(travel(client.decodeHorde(a.enemies)),roster,'baseline must stay immutable');
+});
+
+test('guest validation rejects bad strain data, prey and non-finite windups',()=>{
+  for(const bad of [{kind:'ghost'},{strain:'maw'},{act:{}},{act:'leap'},{wind:Infinity},{wind:-1},
+    {wind:1.4},{prey:[]},{aimRange:-3},{x:NaN}]){
+    assert.equal(validInfected({...roster[2],...bad}),false);
+  }
+  assert.equal(validInfected(boss('wrong')),false);
+  const [invalid]=encodeHorde([boss('maw')]);
+  invalid[15]=16;
+  assert.equal(client.decodeHorde([invalid])[0],null);
+});
+
+test('a leap and its pin do not coast beyond the server impact when packets stall',()=>{
+  const actor={root:{position:{x:0,y:0,z:0}},dead:0};
+  const arena={fixed:[],bars:[]};
+  const show=(act,x,age)=>remotePose(actor,foe(4,'skitter',{x,act}),{age,bars:[]},.01,arena);
+  show('crouch',0,0);
+  show('leap',.2,.025);
+  for(let i=0;i<20;i++)show('leap',.2,.025);
+  assert.ok(actor.root.position.x<=.2);
+  show('pin',.4,.05);
+  for(let i=0;i<30;i++)show('pin',.4,.05);
+  assert.ok(actor.root.position.x<=.4);
+});
+
+for(const kind of ['reel','skitter'])test(kind+' releases the right remote player on one Space command',()=>{
+  const game=new Match('PLAY01',false,'ashfield',false,4);
+  game.dedicated=true;
+  const p=game.add('S1','North');
+  game.begin(p.id);game.timer=0;game.step();
+  game.left=0;p.grace=0;
+  const attacker=foe(++game.uid,kind,{x:p.x,z:p.z+4,floor:p.floor,hp:200,max:200,cool:0,repath:0,pace:4,focus:p.id});
+  game.foes=[attacker];
+  let base,held=0;
+  const actions=new Set;
+  for(let frame=1;frame<=100;frame++){
+    const jump=!!held;
+    const input={type:'input',seq:frame,seen:frame-1,round:1,jump};
+    apply(game,p,unpackInput(travel(packInput(input))));
+    game.step();
+    const s=game.state();
+    const next=travel({...s,enemies:encodeHorde(s.enemies),round:1,frame});
+    const msg=unpackFrame(travel(packFrame(directFrame(base,next,200))));
+    base=restoreFrame(base,msg);
+    assert.deepEqual(base,next);
+    const [e]=client.decodeHorde(base.enemies);
+    assert.ok(validInfected(e));
+    assert.deepEqual(travel(e),travel(s.enemies[0]));
+    actions.add(e.act);
+    held=base.players[0].held;
+    if(held){
+      assert.equal(held,e.id);
+      assert.equal(e.prey,p.id);
+    }
+    if(jump){
+      assert.equal(held,0);
+      assert.equal(base.players[0].y,0);
+      assert.equal(e.prey,undefined);
+      break;
+    }
+  }
+  assert.deepEqual([...actions],kind==='reel'?['cast','pull','rest']:['crouch','leap','pin','rest']);
+});
