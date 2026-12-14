@@ -8,6 +8,7 @@ const sites={
   pier:[[0,3],[1,2]],blackwater:[[1,2],[0,3]]
 };
 const cache=new Map();
+const minigun={kind:'arc',name:'Minigun',limit:160};
 // Survey the center of each candidate view once per district. Reject short
 // lanes blocked by an annex, a neighbouring house or rooftop equipment.
 function exposure(a,p,dx,dz){
@@ -20,33 +21,38 @@ function exposure(a,p,dx,dz){
   }
   return score||-100;
 }
-function windowPost(a,h){
+function windowPost(a,h,roof){
   let best=-Infinity,choice;
   for(const w of h.windows){
     if(w.rail||w.bridge||w.covered||w.floor!==storey)continue;
     const {dx,dz}=w;
     const x=w.x-dx*.99,z=w.z-dz*.99,p={x,z,floor:storey};
+    if(roof&&dist(roof,p)<5.3)continue;
     if(!inside(p,h)||toBox(p,h.stair)<.8||a.fixed.upper.some(o=>toBox(p,o)<.57))continue;
     if(!a.fixed.upper.some(o=>o.kind==='sill'&&dist(o,w)<.04))continue;
     const score=-(w.x*dx+w.z*dz)-.12*Math.abs(w.x*dz-w.z*dx)+(w.front?6:0)+exposure(a,p,dx,dz);
     if(score<=best)continue;
     best=score;
-    choice={...p,dx,dz,key:windowKey(w),kind:'arc',name:'Arc relay',limit:48};
+    choice={...p,dx,dz,key:windowKey(w),...minigun};
   }
   return choice;
 }
-function roofPost(a,h){
+function roofPost(a,h,window,bell){
   const r=a.roofs[h.index];
   let best=-Infinity,choice;
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
-    for(const f of [0,.23,-.23,.34,-.34]){
+    // Ashfield's street pediments sit beyond the playable roof mesh.
+    // Neither the decorative gables nor the parapets should fill the view.
+    if(a.id==='ashfield'&&dx===-h.sx)continue;
+    for(const f of [0,.23,-.23,.34,-.34,.13,-.13]){
       const x=r.x+dx*(r.w*.5-1.2)+dz*f*r.w,z=r.z+dz*(r.d*.5-1.2)+dx*f*r.d;
       const p={x,z,floor:roofHeight};
+      if(window&&dist(window,p)<5.3)continue;
       if(r.access.some(l=>dist(l.high,p)<2.1)||r.cover.some(o=>toBox(p,o)<.72))continue;
-      const score=-(r.x*dx+r.z*dz)-Math.abs(f)*3+
-        (r.cover.some(o=>o.kind==='parapet'&&toBox(p,o)<1.6)?3:0)+exposure(a,p,dx,dz);
+      if(r.cover.some(o=>o.kind==='parapet'&&toBox(p,o)<1.48))continue;
+      const score=-(r.x*dx+r.z*dz)-Math.abs(f)*3+exposure(a,p,dx,dz);
       if(score<=best)continue;
-      best=score;choice={...p,dx,dz,kind:'bell',name:'Storm bell',limit:5};
+      best=score;choice={...p,dx,dz,...(bell?{kind:'bell',name:'Storm bell',limit:5}:minigun)};
     }
   }
   return choice;
@@ -54,12 +60,29 @@ function roofPost(a,h){
 export function posts(map){
   if(cache.has(map))return cache.get(map);
   const a=arenaFor(map),out=[];
-  for(const [n,indices] of sites[a.id].entries())for(const index of indices){
+  const [windows,bells]=sites[a.id],solid=a.fixed.concat(a.bars);
+  // Keep the four original slots first. Each house has a separate
+  // supply at its upper window and its roof, even outside the original circuit.
+  const put=(index,roof=false)=>{
     const h=a.houses[index];
-    const post=n?roofPost(a,h):windowPost(a,h);
+    const pair=out.find(q=>q.house===index);
+    const post=roof?roofPost(a,h,pair,bells.includes(index)):windowPost(a,h,pair);
     if(!post)throw Error('No clear defense post in '+h.name);
-    out.push({...post,index:out.length,house:index,place:h.name});
-  }
+    // Open on a visible street location instead of a sill or roof ledge.
+    const yaw=Math.atan2(-post.dx,-post.dz);
+    const range=[16,12,20,10,25,8,6,30].find(d=>{
+      const point={hp:1,x:post.x+post.dx*d,z:post.z+post.dz*d};
+      const view={yaw,pitch:-Math.atan2(post.floor+.47,d)};
+      return postAim(post,view,[point],solid,a,post.kind==='bell')?.e===point;
+    });
+    if(!range)throw Error('Obstructed defense post in '+h.name);
+    const pitch=-Math.atan2(post.floor+.47,range);
+    out.push({...post,index:out.length,house:index,place:h.name,pitch});
+  };
+  for(const i of windows)put(i);
+  for(const i of bells)put(i,true);
+  for(const {index:i} of a.houses)if(!bells.includes(i))put(i,true);
+  for(const {index:i} of a.houses)if(!windows.includes(i))put(i);
   cache.set(map,out);
   return out;
 }
@@ -73,7 +96,7 @@ export function boarded(q,wires){
 function inReach(p,q,a,solid){
   return p.hp>0&&!p.held&&!p.vault&&!p.shove&&(p.y||0)<.1&&
     Math.abs(p.floor-q.floor)<.05&&dist(p,q)<1.46&&
-    postPresent(a,q)&&clear(p,q,0,solid);
+    postPresent(a,q)&&clear(p,q,.31,solid);
 }
 export function nearPost(p,a,solid){
   return posts(a.id).find(q=>inReach(p,q,a,solid));
@@ -89,11 +112,12 @@ export function bankState(g){
 const tell=(g,p,text)=>g.emit('notice',{id:p.id,text});
 function enter(g,p){
   const q=nearPost(p,g.arena,g.solid);
-  if(!q)return tell(g,p,'Hold M to find a defense post  ·  A upstairs  /  S roof');
-  if(boarded(q,g.wires))return tell(g,p,'Boards block the relay  ·  Try the other post');
+  if(!q)return tell(g,p,'Hold M  ·  M2 upstairs  /  MR or S on the roof');
+  if(boarded(q,g.wires))return tell(g,p,'Boards block this window  ·  Try the roof');
   if(!g.banks[q.index].left)return tell(g,p,'Recharges between waves');
   if([...g.players.values()].some(t=>t.hp&&t.post===q.index))return tell(g,p,'Post occupied');
-  p.post=q.index;
+  // Center the camera on the surveyed opening even on a side approach.
+  p.post=q.index;p.x=q.x;p.z=q.z;
   p.reload=p.swap=p.vx=p.vz=p.speed=0;
   g.emit('seatPost',{id:p.id,post:q.index});
 }
@@ -159,10 +183,10 @@ export function workPost(g,p,i){
     return true;
   }
   const {x,y,z,e}=aim;
-  bank.ready=g.age+(bell?1.58:.119);bank.left--;
+  bank.ready=g.age+(bell?1.58:.049);bank.left--;
   const fx={id:p.id,post:q.index,x,y,z};
   if(bell)g.storms.push({...fx,at:g.age+.76});
-  else if(e)g.damage(p,e,66,false,false,'arc');
+  else if(e)g.damage(p,e,52,false,false,'arc');
   g.emit('postPulse',{...fx,bell,hit:!!e});
   if(!bank.left){
     tell(g,p,'Post depleted  ·  Recharges between waves');

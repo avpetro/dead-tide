@@ -71,6 +71,9 @@ function porch(k,h,light){
   if(!p)return;
   at(p.x,0,p.z,Math.atan2(p.dx,p.dz),()=>{
     const w=Math.min(p.width+2.77,h.d*.42),e=w*.5;
+    // The street must remain visible from a station above the front door.
+    // Carry the eaves at the same height with a shallower decorative pitch.
+    const ridge=Math.min(.38,e*.21),angle=Math.atan2(ridge,e);
     box(0,.061,1.21,w,.12,2.16,0xb9ae98,'wood');
     box(0,3.328,1.41,w+.22,.184,2.68,0xdad7c7,'trim');
     box(0,3.48,1.37,w+.39,.14,2.86,c,'slate',0,.096);
@@ -81,11 +84,11 @@ function porch(k,h,light){
       for(const y of [.159,.625,3.07,3.219])box(x,y,2.26,.316,.096,.318,ivory,'trim');
       rod([x,2.56,2.26],[x-j*.7,3.255,2.26],.089,ivory,'trim',1,5,true);
       if(h.style%2===0){
-        box(j*e*.49,3.87,1.999,e*1.112,.123,1.79,0x444743,'slate',0,0,-j*.448);
-        box(j*e*.49,3.87,2.893,e*1.132,.159,.107,ivory,'trim',0,0,-j*.448);
+        box(j*e*.49,3.48+ridge*.5,1.999,e*1.112,.123,1.79,0x444743,'slate',0,0,-j*angle);
+        box(j*e*.49,3.48+ridge*.5,2.893,e*1.132,.159,.107,ivory,'trim',0,0,-j*angle);
       }
     }
-    if(h.style%2===0)for(let i=1;i<=9;i++)box(0,4.46-i*.119,2.74,w*i/9,.127,.08,siding[h.style],'clapboard');
+    if(h.style%2===0)for(let i=1;i<=9;i++)box(0,3.48+ridge*(1-i/9),2.74,w*i/9,ridge/9+.012,.08,siding[h.style],'clapboard');
     sign(String(142+h.style*7),0,3.301,2.773,.795,.313,'#28312e','#edecdc','serif',0,false);
     shade(0,.139,1.273,w+.31,3.65,true);
     for(let j=0;j<7;j++)box(0,.126,.315+j*.306,w,.007,.021,walnut);

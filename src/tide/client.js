@@ -1,3 +1,4 @@
+import {posts} from 'tide/holdouts.js';
 import {prepareBosses} from 'tide/warden.js';
 import {inputClock} from 'tide/input-clock.js';
 import {front} from 'tide/front.js';
@@ -19,7 +20,7 @@ import {GuestActions,guestView,advanceView} from 'tide/guest-actions.js';
 import {drawAtlas} from 'tide/atlas.js';
 import {surveyHTML,mountSurvey} from 'tide/survey.js';
 import {startShop} from 'tide/shop.js';
-import {DT,move,clamp,arenaFor,solids,dist,sameLevel,clear,startingCredits,guns} from 'tide/shared.js';
+import {DT,move,clamp,arenaFor,solids,dist,sameLevel,clear,nearRescue,startingCredits,guns} from 'tide/shared.js';
 import {graphics} from 'tide/render.js';
 import {rows,feedback,hud,notice} from 'tide/hud.js';
 import {setAudio,sound,prepareAudio,setFeedbackVolume,previewSound} from 'tide/audio.js';
@@ -91,7 +92,7 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v18.0 • '+arena.name;
+  document.title='Dead Tide v19.0 • '+arena.name;
   $('zone').textContent=arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -145,11 +146,11 @@ function showDialog(type){
     const groups=[
       ['Movement',[
         ['Move / look','W A S D / mouse'],['Sprint','Shift or double-tap W'],['Crouch / stand','C · '+(toggleCrouch?'toggle':'hold')],['Jump, climb or vault','Space'],
-        ['Tactical map','Hold M'],['Mount / leave defense post','P'],['Flashlight','L']]],
+        ['Tactical map','Hold M'],['Mount / leave minigun or bell','P'],['Flashlight','L']]],
       ['Combat',[
         ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Equip Comet','3 or X · trader supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
-        ['Interact or sound alarm','E'],['Repair or revive','Hold E'],['Medkit / board or repair window','H / K'],['Emotes','Hold U · move or 1–8'],
+        ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape Reel or last survivor pin','Tap Space repeatedly'],['Medkit / board or repair window','H / K'],['Emotes','Hold U · move or 1–8'],
         ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
       ['Supplies',[
         ['Locate '+storeFor(arena).name,'B'],['Trade at the counter','E'],['Sights & magazines','Attachments tab'],
@@ -514,7 +515,7 @@ function update(s){
   if(!before&&hostedPage&&!solo&&!document.hidden)networkClock.start();
   for(const i of pending){
     // Rebuild unconfirmed actions silently. Only new input produces effects.
-    if(remote)advanceView(p,i);else selectSlot(p,i.slot);
+    if(remote)advanceView(p,i);else if(!p.held)selectSlot(p,i.slot);
     move(p,i,collisions);
   }
   if(remote)cameraCorrection.reconcile(before,p);
@@ -527,6 +528,13 @@ function update(s){
   shop.update(s,mine);
   const listener=spectator.select(s,p);
   for(const event of s.events){
+    if(event.type==='seatPost'&&event.id===id&&mine.post===event.post){
+      const q=posts(s.map)[event.post];
+      if(q){
+        ctrl.yaw=Math.atan2(-q.dx,-q.dz);
+        ctrl.pitch=q.pitch;
+      }
+    }
     if(event.type==='dispatch'){notice(event.text,3000);sound('pickup',.72);continue}
     if(event.type==='mark'){sound('click',.7);continue}
     const e=remote?actions.confirm(event,id):event;
@@ -605,7 +613,7 @@ addEventListener('keydown',e=>{
     send({type:'ready'});return
   }
   const wantsTrade=e.code==='KeyB'||e.code==='KeyE';
-  if(wantsTrade&&live&&screen==='play'&&!e.repeat&&p?.hp&&(e.code==='KeyB'||(shop.available()&&
+  if(wantsTrade&&!p?.held&&live&&screen==='play'&&!e.repeat&&p?.hp&&(e.code==='KeyB'||(shop.available()&&!nearRescue(p,state.players,collisions)&&
      !state.players.some(q=>!q.hp&&sameLevel(p,q)&&dist(p,q)<2.65&&clear(p,q,0,collisions))))){
     e.preventDefault();
     if(shop.open()){
@@ -709,7 +717,7 @@ function step(early=false){
   ctrl.item='';ctrl.slot=0;ctrl.deploy=ctrl.jump=ctrl.switch=ctrl.buy=ctrl.tap=false;
   if(socket?.advance){update(socket.advance(i));return}
   send(i);if(!solo)i.sent=performance.now();
-  if(guest())advanceView(p,i,actions.emit);else selectSlot(p,i.slot);
+  if(guest())advanceView(p,i,actions.emit);else if(!p.held)selectSlot(p,i.slot);
   rememberInput(pending,i,guest());
   const x=p.x,z=p.z,y=p.y,floor=p.floor;
   move(p,i,collisions);
@@ -732,7 +740,7 @@ function frame(now){
   if(screen==='play'){
     // The host runs at 40 Hz. Draw the fractional part using the latest keys,
     // without accumulating any extra movement in authoritative match state.
-    const view=guest()&&p.post==null&&p.hp&&!shop.active&&(ctrl.tap||ctrl.load)?
+    const view=guest()&&!p.held&&p.post==null&&p.hp&&!shop.active&&(ctrl.tap||ctrl.load)?
       actions.preview(p,{seq:seq+1,slot:ctrl.slot,tap:!!ctrl.tap,fire:!emotes.active&&(ctrl.fire||ctrl.tap||keys.has('KeyF')),
         load:!!ctrl.load&&!ctrl.loadAfterTap}):{...p};
     if(acc<0&&p.hp&&earlyMotion&&view.floor===earlyMotion.floor){

@@ -15,6 +15,21 @@ export function projectLens(v,k){
 }
 export const lensFov=(angle,k)=>Math.atan((1+2*k)*Math.tan(angle*Math.PI/360))*360/Math.PI;
 
+// A pin is a temporary camera cut. Leave the input heading alone so the
+// player gets the same heading back on rescue, including on a remote client.
+export function pinView(body,p,attacker,blend,motion,age,shake){
+  const yaw=attacker.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
+  const jolt=motion*(.011*Math.sin(8*age)+shake*.46*Math.cos(43*age));
+  const angle=yaw-body.yaw;
+  body.yaw+=blend*Math.atan2(Math.sin(angle),Math.cos(angle));
+  body.pitch+=blend*(1.035+jolt-body.pitch);
+  body.roll+=blend*(.14*motion-jolt-body.roll);
+  // Stay inside the survivor's collision radius even with a wall behind us.
+  body.x+=blend*(p.x+dx*.245-body.x);
+  body.z+=blend*(p.z+dz*.245-body.z);
+  body.y+=blend*((p.floor||0)+(p.y||0)+.24+jolt*.54-body.y);
+}
+
 // Fragment programs kept separate from Three so they can be tested in isolation.
 // Half-float scene values stay linear until the last, single display conversion.
 export function createCameraPass(T,renderer){

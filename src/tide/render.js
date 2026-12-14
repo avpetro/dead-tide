@@ -17,7 +17,7 @@ import {buildVendor} from 'tide/vendor.js';
 import {storeFor} from 'tide/stores.js';
 import {buildEntrances} from 'tide/entrances.js';
 import {createField} from 'tide/field.js';
-import {createCameraPass,projectLens,lensFov} from 'tide/camera.js';
+import {createCameraPass,projectLens,lensFov,pinView} from 'tide/camera.js';
 import {createSquadMarkers} from 'tide/squad-markers.js';
 import {placeCases} from 'tide/evidence.js';
 import {buildBelow} from 'tide/subway.js';
@@ -73,7 +73,7 @@ export async function graphics(){
   renderer.shadowMap.autoUpdate=false;
   const lens=createLens(),pass=createCameraPass(T,renderer);
   const rig=new ChestRig();
-  let curve=0,hall;
+  let curve=0,hall,pin=0;
   const cam=new T.PerspectiveCamera(baseFov,innerWidth/innerHeight,.052,290);
   const status=createStatusEffects(),infected=createInfectedFX();
   const gear=createGear(),levels=new Map;
@@ -266,7 +266,7 @@ export async function graphics(){
     status.pool.visible=false;
     squad.reset();
     activeReload=null;
-    pass.reset();curve=0;rig.reset();
+    pass.reset();curve=pin=0;rig.reset();
     for(const a of actors.values())removeActor(a);actors.clear();
     trails.reset();listener=null;shockLife=0;flash.intensity=pulse.intensity=0;ring.visible=false;
     for(const g of items.values())removeItem(g);items.clear();
@@ -283,7 +283,7 @@ export async function graphics(){
   function draw(dt,state,p,ctrl,solid){
     select(state.map||'pier');
     if(rig.actor!==undefined&&rig.actor!==p.id){
-      ads=recoil=gesture=progress=shake=0;activeReload=null;activeGun=null;
+      pin=ads=recoil=gesture=progress=shake=0;activeReload=null;activeGun=null;
       pass.reset();
     }
     visibility(p,ctrl,elapsed);
@@ -326,7 +326,9 @@ export async function graphics(){
       }else progress=progress===0?elapsed:Math.max(elapsed,Math.min(progress+dt,elapsed+.049));
     }else{progress=0;activeReload=null}
     const flip=activeEmote(p,state.age)==='flip';
-    const aiming=p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
+    const captor=p.pinned&&state.enemies.find(e=>e.id===p.held&&e.act==='pin');
+    if(captor)ads=0;
+    const aiming=!captor&&p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
     // A finite transition aligns hands, field of view and input on the same frame.
     const zoom=effectiveZoom(gun.zoom,load.sight);
     const raise=zoom===4?.22:zoom===2?.19:p.gun==='tempest'?.21:.155;
@@ -334,8 +336,13 @@ export async function graphics(){
     const pose=ads*ads*(3-2*ads);
     const view=sightView(gun,ads,load.sight);
     ctrl.lookScale=view.sensitivity*lerp(1,ctrl.adsSpeed||1,pose);
-    const hideGear=lens(gun.zoom,ads,load.sight)||p.post!=null;
+    const hideGear=lens(gun.zoom,ads,load.sight)||p.post!=null||!!captor;
     const body=rig.update(p,ctrl,dt,pose,view.zoom,shake,recoil);
+    if(captor){
+      const motion=reduced?.matches?0:body.motion;
+      pin=motion?Math.min(1,pin+dt/.21):1;
+      pinView(body,p,captor,pin*pin*(3-2*pin),motion,t,shake);
+    }else pin=0;
     const hdr=mode!==0&&pass.available;
     const effect=hdr&&ctrl.bodyLens!==false?1:0;
     const field=cameraFov(ctrl.cameraFov||baseFov,view.zoom);
@@ -385,7 +392,10 @@ export async function graphics(){
         pos.x=lerp(pos.x,e.x,k);pos.z=lerp(pos.z,e.z,k);pos.y=lerp(pos.y,y,k);
       }
       if(!player&&(e.burning||e.chilled))status.add(e,pos,t,far);
-      const da=e.yaw+(player?Math.PI:0)-a.root.rotation.y;
+      // Show the survivor on their back, feet toward the Skitter. The
+      // attacker's yaw is the same authoritative axis as the camera.
+      const facing=player&&e.pinned?state.enemies.find(q=>q.id===e.held)?.yaw:undefined;
+      const da=(facing??e.yaw)+(player?Math.PI:0)-a.root.rotation.y;
       const turn=a.remote?.snap?1:1-Math.exp(-(online?21:13)*dt);
       a.root.rotation.y+=Math.atan2(Math.sin(da),Math.cos(da))*turn;
       const climb=e.vault?.climb?e.vault.t/e.vault.len:e.climb||0;
@@ -463,7 +473,7 @@ export async function graphics(){
       }
     }
     fxMotion=reduced?.matches?0:body.motion;
-    postArt(t,state,p,ctrl,label,arena,solid);
+    postArt(t,state,p,ctrl,label,arena,solid,cam);
     trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
     yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
     const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);
@@ -480,6 +490,7 @@ export async function graphics(){
     if(hdr&&mode>=2)pass.shadeWorld(cam);
     if((hdr&&mode>=2)||(p.hp>0&&!hideGear))renderer.clearDepth();
     if(p.hp>0&&!hideGear)renderer.render(gear.scene,gear.camera);
+    if(p.hp>0&&p.post!=null)postArt.overlay(renderer);
     if(hdr)pass.end(dt,curve,effect,!!ctrl.steady,t,body.turn*body.freedom,body.turnY*body.freedom);
     drawEmotes(state,ctrl.observer||p,actors,cam,curve,hideGear,renderer,dt);
   }

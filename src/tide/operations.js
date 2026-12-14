@@ -9,7 +9,7 @@ export const missions={
   blackwater:['Light the channel','Ignite a beacon','Restore visibility and earn a brief freeze.'],
   town:['The last delivery','Move the medicine','Take the case to the next market. A downed courier drops it.']
 };
-const close=(g,p,q,r=2.7)=>p&&q&&p.hp>0&&!p.vault&&p.y<.85&&sameLevel(p,q)&&dist(p,q)<=r&&clear(p,q,0,g.solid);
+const close=(g,p,q,r=2.7)=>p&&q&&p.hp>0&&!p.held&&!p.vault&&p.y<.85&&sameLevel(p,q)&&dist(p,q)<=r&&clear(p,q,0,g.solid);
 const clean=q=>({x:+q.x.toFixed(2),z:+q.z.toFixed(2),floor:+(q.floor||0).toFixed(2)});
 const int=x=>Math.max(0,Math.ceil(x));
 export function initOperation(g){

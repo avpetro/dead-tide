@@ -1,4 +1,4 @@
-import {posts,nearPost,boarded} from 'tide/holdouts.js';
+import {posts,nearPost,boarded,postPresent} from 'tide/holdouts.js';
 import {recovery} from 'tide/spectator.js';
 import {availableObjectives} from 'tide/operations.js';
 import {storeFor,atStore} from 'tide/stores.js';
@@ -11,7 +11,7 @@ import {fieldKits,windfalls,gifts,kitLeft,waveFor,recallCost} from 'tide/field-k
 import {entries,inspectable,countFound} from 'tide/trail.js';
 import {squadMap} from 'tide/squad-map.js';
 import {parts} from 'tide/attachments.js';
-import {arenaFor,colors,drops,dist,nearby,guns,clamp,stats,tiers,benefits,slamRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
+import {arenaFor,colors,drops,dist,nearby,nearRescue,guns,clamp,stats,tiers,benefits,slamRadius,blisterRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
 import {sound,setEnvironment,playFinish} from 'tide/audio.js';
 const $=id=>document.getElementById(id),cache=new Map;
 function set(i,v){
@@ -73,6 +73,22 @@ function radar(p,s,yaw,locate){
       c.fillStyle='#f5d64f';c.fillRect(q.x-.45,q.z-1,.9,2);
     }
     for(const q of s.wires||[])if(q.hp)dot(q,1.04,q.hp===100?'#74e4bd':q.hp<=25?'#ff764d':'#ffbd69');
+  }
+  // Show usable miniguns behind the horde blips. Prefer the player's
+  // level when the markers for a roof and its window would overlap.
+  if(!below){
+    const visible=[];
+    for(const same of [true,false])for(const q of posts(s.map)){
+      if(q.kind!=='arc'||sameLevel(p,q)!==same||dist(p,q)>31||!s.banks?.[q.index]?.[0]||
+        !postPresent(arena,q)||boarded(q,s.wires)||visible.some(o=>dist(o,q)<5))continue;
+      visible.push(q);
+      c.save();c.translate(q.x,q.z);c.rotate(-yaw);
+      c.fillStyle='#05191b';c.fillRect(-2.54,-2.04,5.08,4.08);
+      c.fillStyle=same?'#bcfff4':'#8bf8e3';
+      c.font='bold 3.12px sans-serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillText(q.key?'M2':'MR',0,.1);
+      c.restore();
+    }
   }
   for(const lure of s.lures||[])if(sameLevel(p,lure))dot(lure,1.45,'#ff8a54');
   for(const q of stations){
@@ -174,6 +190,19 @@ function wayTo(p,q,yaw){
 // Only show imminent, actionable warnings. A grab outranks incoming hits.
 function danger(s,p,yaw,solid){
   const bar=$('danger-cue');
+  // A hold is authoritative even between enemy updates. Count only
+  // acknowledged taps and actual squad progress, never predicted jumps.
+  const held=!!(p.hp&&p.held&&s.phase==='wave');
+  bar.classList.toggle('held',held);
+  if(held){
+    const taps=p.escape||0,total=p.escapeMax||0,help=p.rescue||0;
+    bar.hidden=false;
+    bar.firstElementChild.textContent=p.pinned?'Pinned':'Snared';
+    bar.children[1].textContent=help?'Being rescued  ·  '+Math.round(help*100)+'%':
+      total?'Tap Space  ·  '+taps+' / '+total:'Your squad must free you';
+    bar.style.setProperty('--left',Math.round(100*(help||(total?taps/total:p.hp/100)))+'%');
+    return;
+  }
   let picked,priority=0,label,tip;
   function choose(e,score,a,b){
     if(score<=priority)return;
@@ -181,12 +210,11 @@ function danger(s,p,yaw,solid){
   }
   if(p.hp>0&&s.phase==='wave')for(const e of s.enemies){
     if(!e.act)continue;
-    if(e.act==='prime'&&sameLevel(p,e)&&dist(p,e)<5.6&&clear(p,e,0,solid))
+    if(e.act==='prime'&&sameLevel(p,e)&&dist(p,e)<blisterRadius+.8&&clear(p,e,0,solid))
       choose(e,4,'Blister','Get back');
     if(e.prey!==p.id)continue;
-    if(e.act==='pin'||e.act==='pull')choose(e,6,e.act==='pin'?'Pinned':'Snared','Space  ·  Break free');
-    if(e.act==='cast')choose(e,3,'Reel','Dodge the tether');
-    if(e.act==='crouch')choose(e,3,'Skitter','Sidestep');
+    if(e.act==='cast')choose(e,3,'Reel','Find cover');
+    if(e.act==='crouch'||e.act==='leap')choose(e,3,'Skitter','Dodge sideways');
     if(e.act==='rage')choose(e,2,'Wretch',e.wind<1?'Run':'Hunting you');
   }
   bar.hidden=!picked;
@@ -201,10 +229,10 @@ function displayName(name){
 function squadRow(q,p,yaw,me){
   const low=q.hp<30,down=!q.hp;
   const progress=clamp(Math.round(50*Math.max(q.revive||0,q.recover||0)),0,100);
-  const status=down?(progress?progress+'%':'DOWN'):q.held?'HELP':q.hp;
+  const status=down?(progress?progress+'%':'DOWN'):q.pinned?'PINNED':q.held?'SNARED':q.hp;
   const range=Math.round(Math.hypot(q.x-p.x,q.z-p.z,(q.floor||0)-(p.floor||0)));
   const dir=dist(p,q)<.35?'·':wayTo(p,q,yaw);
-  return '<div class="mate'+(down?' down':low?' low':'')+'" style="--ally:'+colors[q.slot]+';--fill:'+(down?progress:clamp(q.hp,0,100))+'%">'+
+  return '<div class="mate'+(down?' down':q.held?' trapped':low?' low':'')+'" style="--ally:'+colors[q.slot]+';--fill:'+(down?progress:clamp(q.hp,0,100))+'%">'+
     '<strong class="crew-id">'+(q.slot+1)+'</strong><span class="mate-name">'+displayName(q.name)+(q.id===me.id?' · YOU':'')+'</span>'+
     '<span class="mate-life">'+status+'</span><span class="mate-range"><em>'+dir+'</em>'+range+'m</span></div>';
 }
@@ -230,12 +258,23 @@ export function feedback(e,p,s,me=p){
     const who=s.players.find(q=>q.id===e.prey);
     notice(e.prey===me.id?'You startled the Wretch':(who?.name||'A survivor')+' startled the Wretch',3100);
   }
+  if(e.type==='horror'&&e.act==='pin'&&e.prey!==me.id&&me.hp){
+    const ally=s.players.find(q=>q.id===e.prey);
+    if(ally?.pinned)notice(ally.name+' pinned  ·  Kill the Skitter or hold E nearby',2400);
+  }
   if(e.type==='seatPost'&&e.id===p.id)sound('beacon',.45);
   if(e.type==='postPulse'||e.type==='storm'){
     const near=dist(p,e),echo=e.type==='storm';
     if(echo&&near<48)sound('shock',.76*(1-near/48),pan(e));
+    if(!echo&&!e.bell){
+      const mount=posts(s.map)[e.post];
+      if(mount){
+        const self=e.id===p.id,d=dist(p,mount);
+        if(self||d<38)sound('assist',self?.63:.49*(1-d/38),self?0:pan(mount),1,'post'+e.post);
+      }
+    }
     if(e.id===p.id){
-      if(!echo)sound(e.bell?'beacon':'click',e.bell?.66:.29);
+      if(!echo&&e.bell)sound('beacon',.66);
       if(e.hit||e.count)markerUntil=performance.now()+139;
       if(e.count>=3)notice('Storm bell  ·  '+e.count+' infected caught',1050);
     }
@@ -457,7 +496,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
       $('hint').textContent=(last.act==='roam'?'Roaming Wretch  ':'Last infected  ')+wayTo(p,last,i.yaw)+'  •  '+place+'  •  '+Math.round(d)+' m';
     }
   }
-  $('cross').hidden=p.hp<=0;$('cross').style.setProperty('--gap',(i.aim?4:p.gun==='breaker'?14:7)+p.speed*.55+'px');
+  $('cross').hidden=p.hp<=0||!!p.held;$('cross').style.setProperty('--gap',(i.aim?4:p.gun==='breaker'?14:7)+p.speed*.55+'px');
   for(const el of $('cross').querySelectorAll('i'))el.style.opacity=i.aim?.35:1;
   red=Math.max(0,red-dt*1.68);$('damage').style.opacity=Math.max(red,p.hp<30?.27:0);
   $('hit').style.opacity=clamp((markerUntil-now)/70,0,1);
@@ -465,7 +504,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   $('health').style.setProperty('--ally',solo?'#f4f4e9':colors[p.slot]);
   const trading=atStore(p,a),vendor=storeFor(a),distance=Math.round(dist(p,vendor));
   const lead=$('trailhead');
-  lead.hidden=trading||!p.hp||!(i.locate>now||s.phase==='break');
+  lead.hidden=trading||!!p.held||!p.hp||!(i.locate>now||s.phase==='break');
   if(!lead.hidden){
     set('trailhead','<b>'+wayTo(p,vendor,i.yaw)+'</b> '+vendor.name+' · Trader  '+distance+' m'+(below?' · Street level':''));
   }
@@ -515,7 +554,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
     set('ammo',left+' <small>/ '+mounted.limit+'</small>');
     $('ammo').style.color=bell?'#ffc36c':'#80fff3';$('reloading').hidden=true;
     set('gun',s.phase!=='wave'?'Charging until wave starts':delay>0&&bell?'Charging  /  '+(delay/100).toFixed(1)+' s':
-      bell?'Click  /  Call storm':'Hold click  /  Pulse');
+      bell?'Click  /  Call storm':'Hold click or F to fire');
     set('upgrade','<span>Move or press P to leave</span>');
   }else{
   set('ammo',clip.mag+' <small>/ '+clip.stock+'</small>');$('ammo').style.color=clip.mag<Math.min(4,spec.mag)?'#ff854f':'';
@@ -587,20 +626,25 @@ export function hud(dt,s,p,i,solo,code,collisions){
     hint=(vault?'<kbd>Space</kbd>Vault  ·  ':'')+status+action;
     if(cost>p.points)hint+='<small>Need '+(cost-p.points)+' more credits</small>';
   }
-  const post=nearPost(p,a,collisions);
-  if(mounted)hint='';
+  const post=nearPost(p,a,collisions),rescue=nearRescue(p,s.players,collisions);
+  if(rescue){
+    const pct=clamp(Math.round((rescue.rescue||0)*100),0,100);
+    $('prompt').dataset.kind='revive';
+    hint='<kbd>E</kbd>Hold to free '+displayName(rescue.name)+(pct?'  '+pct+'%<span class="progress" style="width:'+pct+'%"></span>':'');
+  }
+  else if(mounted)hint='';
   else if(post&&st?.id!=='revive'&&!clue&&!trading){
     const left=s.banks?.[post.index]?.[0]??0;
     const busy=s.players.some(q=>q.post===post.index);
     const status=boarded(post,s.wires)?'Blocked by planks':busy?'In use':!left?'Recharges next wave':
       '<kbd>P</kbd>Mount  ·  '+left+' charges';
-    const warning=windowSlot&&!windowSlot.hp&&post.key===windowSlot.key?' · Blocks relay':'';
+    const warning=windowSlot&&!windowSlot.hp&&post.key===windowSlot.key?' · Blocks minigun':'';
     const other=windowSlot?'<small>'+hint.replaceAll(/<\/?small>/g,' ')+warning+'</small>':'';
     hint=post.name+'  /  '+status+other;
     $('prompt').dataset.kind=post.kind;
   }
-  set('prompt',me.hp&&!p.vault&&(!trading||st?.id==='revive')?hint:'');
-  $('help').textContent=mounted?'':s.age<15?'B  Trader    ·    E  Interact    ·    L  Flashlight    ·    M  Map':s.age<28&&!s.hunt?'Hold M for defense posts   ·   P to mount or leave':'';
+  set('prompt',me.hp&&!p.held&&!p.vault&&(!trading||rescue||st?.id==='revive')?hint:'');
+  $('help').textContent=mounted||p.held||post||rescue?'':s.age<15?'B  Trader    ·    E  Interact    ·    L  Flashlight    ·    M  Map':s.age<32?'Miniguns   ·   Hold M for windows and roofs   ·   P to mount':'';
   observerStrip(s,me,p,clip,i.board);
   $('effects').textContent=(s.alarm>0?a.alarm.name+'  '+Math.ceil(s.alarm)+'s    ':'')+Object.entries(s.buffs).filter(([,n])=>n>0).map(([k,n])=>drops[k].name+'  '+Math.ceil(n)+'s').join('   •   ');
   set('team',s.players.filter(q=>q.id!==p.id).map(q=>squadRow(q,p,i.yaw,me)).join(''));

@@ -278,7 +278,8 @@ export function createActor(kind,seed=0){
     const {t,fall,live,flinch,wave,back,lead,weight,breath,pull,hips,hipTwist,hipRoll,strike,draw,
       position,hip,chest,head}=actorPose(motion,time,attack,climb,dead);
     if(player&&person)(finish??=crewFinish(mesh)).update(person,age);
-    const key=player?activeEmote(person,age):'';
+    const pinned=(motion.pinned||0)*live;
+    const key=player&&!person?.pinned?activeEmote(person,age):'';
     const u=key?age-person.emoteAt:0;
     const f=key?smooth(.015,.33,u)*(1-smooth(2.39,2.8,u))*live:0;
     const crouch=player?clamp(person?.crouch||0)*live*(1-pull):0;
@@ -305,7 +306,17 @@ export function createActor(kind,seed=0){
       // collision and the first-person camera never turn with the pantomime.
       mesh.rotation.y=PI*moon;
       b.boxers.scale.setScalar(max(.001,smooth(.54,.98,moon)));
-      b.light.scale.setScalar(max(.001,1-smooth(.03,.51,f)));
+      b.light.scale.setScalar(max(.001,1-smooth(.03,.51,f)-pinned));
+      if(pinned){
+        // Recline around the pelvis. Keep the shoulders above the ground
+        // and angle the head toward the creature during the struggle.
+        position[1]=mix(position[1],.182,pinned);
+        position[2]=mix(position[2],.34,pinned);
+        hip[0]=mix(hip[0],-1.59,pinned);
+        chest[0]=mix(chest[0],.1+.034*sin(9*t),pinned);
+        chest[2]=mix(chest[2],.088*sin(6*t),pinned);
+        head[0]=mix(head[0],.32,pinned);
+      }
     }
     b.hip.position.set(...position);
     b.hip.rotation.set(...hip);
@@ -357,6 +368,15 @@ export function createActor(kind,seed=0){
         upper.rotation.set(mix(-shoulder,-.437,fall),atan2(dx,dz),0,'YXZ');
         lower.rotation.x=mix(-elbow,-.27,fall);
         palm.rotation.set(.22,0,0);
+        if(pinned){
+          const push=sin(6*t+s),kick=.5+.5*sin(7*t+1.5*s);
+          thigh.rotation.x=mix(thigh.rotation.x,-.24-.33*kick,pinned);
+          thigh.rotation.z+=s*.12*pinned;
+          shin.rotation.x=mix(shin.rotation.x,.71+.61*kick,pinned);
+          boot.rotation.x=mix(boot.rotation.x,-.32,pinned);
+          upper.rotation.set(mix(upper.rotation.x,-.78-.34*push,pinned),mix(upper.rotation.y,.19*s,pinned),.26*s*pinned,'YXZ');
+          lower.rotation.x=mix(lower.rotation.x,-1.18+.16*push,pinned);
+        }
         if(f>0)emoteArm(s,upper,lower,palm,key,u,f);
         else{
           b['bird'+s].scale.setScalar(.001);

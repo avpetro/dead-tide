@@ -90,6 +90,7 @@ function stationName(st){return st.id==='ammo'?'Ammo':st.id==='forge'?'Upgrade':
 // Move only colliding symbols, with a leader pointing to the exact station.
 function supplies(a,basement,relay,level){
   const marks=[];
+  const defenses=basement||level?[]:posts(a.id).filter(q=>postPresent(a,q));
   for(const q of [a.alarm,...a.stations]){
     if(below(q)!==basement||level&&floorName(q)!==level)continue;
     // The lobby shows routes. Equipment numbers and upgrades live on M.
@@ -113,6 +114,7 @@ function supplies(a,basement,relay,level){
         if(q.floor===storey&&Math.hypot(u+11-m.x,v-10-m.y)<17)cost+=170;
         if(m.q.floor===storey&&Math.hypot(u-11-m.x,v+10-m.y)<17)cost+=170;
       }
+      for(const m of defenses)if(Math.hypot(u-xy(m.x),v-xy(m.z))<28)cost+=190;
       if(relay&&Math.hypot(u-xy(relay.x),v-xy(relay.z))<31)cost+=260;
       if(cost<score){score=cost;x=u;y=v}
     }
@@ -426,14 +428,18 @@ function live(a,s,p,yaw){
       if(!postPresent(a,q))continue;
       const active=s.banks?.[q.index]?.[0]&&!boarded(q,s.wires);
       const x=xy(q.x),y=xy(q.z),bell=q.kind==='bell';
-      dot(x,y,10.2,ink);dot(x,y,8.6,!active?muted:bell?amber:mint);
-      text(bell?'S':'A',x,y,'bold 13px Mono',ink,'center');
+      const color=!active?muted:bell?amber:mint;
+      if(bell){dot(x,y,11,ink);dot(x,y,9,color)}
+      else{
+        rect(x-13,y-10,26,20,ink);rect(x-11,y-8,22,16,color);
+      }
+      text(bell?'S':q.key?'M2':'MR',x,y+.5,'bold 13px Mono',ink,'center');
     }
     for(const q of s.wires||[])if(q.hp)dot(xy(q.x),xy(q.z),3.7,q.hp===100?mint:q.hp<=25?orange:amber);
     trader(a);
     rect(35,637,596,27,'#07171cdf');
-    text('A  ARC RELAY · 2F',53,651,'bold 13px Mono',mint);
-    text('S  STORM BELL · ROOF',244,651,'bold 13px Mono',amber);
+    text('MINIGUN  /  M2 WINDOWS · MR ROOF',48,651,'bold 13px Mono',mint);
+    text('S  STORM BELL',342,651,'bold 13px Mono',amber);
     text('P  MOUNT / LEAVE',612,651,'13px Mono',paper,'right');
   }
   fieldStatus(s,basement);

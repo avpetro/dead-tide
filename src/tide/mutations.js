@@ -30,12 +30,23 @@ export function driveMutation(kind,a,b,s,upper,lower,palm,thigh,shin,boot,t,movi
     curl=.21+.1*twist;
     grip=-.64+.24*twist+.42*brace;
   }else if(kind==='skitter'){
-    pitch=-.797+.74*sway-.48*hunch-1.41*air-.92*attack-.81*latch+.34*latch*sin(16*t+s);
+    pitch=-.797+.74*sway-.48*hunch-1.41*air-.92*attack-.81*latch+.13*latch*sin(16*t+s);
     spread=.49+.28*hunch+.22*draw+.19*air-.24*latch;
     yaw=s*(.114-.14*air-.19*latch);
     bend=-.77-.27*sway+.57*air-.48*hunch+.34*attack;
     curl=.18+.29*twist-.27*air;
     grip=-.58+.26*twist+.51*air;
+    if(latch>.001){
+      const swipe=sin(t*6.1)*s;
+      pitch+=latch*(-.05-.88*swipe);
+      spread+=latch*(.22+.16*swipe);
+      yaw-=s*.12*latch;
+      bend-=latch*(.1+.06*swipe);
+      thigh.rotation.z+=s*.52*latch;
+      thigh.rotation.x+=.43*latch;
+      shin.rotation.x+=.07*latch;
+      boot.rotation.x+=.38*latch;
+    }
     if(air>.001){
       thigh.rotation.x+=(s===1?-1.28:.94)*air;
       shin.rotation.x+=.76*air;boot.rotation.x+=.38*air;

@@ -73,6 +73,7 @@ export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const storey=3.8;
 export const inside=(a,b)=>a.x>=b.x0&&a.x<=b.x1&&a.z>=b.z0&&a.z<=b.z1;
+export const blisterRadius=6.4;
 export const sameLevel=(a,b)=>Math.abs((a.floor||0)-(b.floor||0))<1.1;
 // A walker crossing the suspended galleries still belongs to the upper
 // level. Ground traffic directly below keeps its own route and collision.
@@ -371,10 +372,9 @@ export function displace(p,dx,dz,solid){
   if(!p.vault&&p.hp>0)walk(p,dx,dz,solid);
 }
 export function move(p,i,solid=pierSolids,dt=DT){
-  if(p.held&&p.hp>0){
-    if(i.jump){p.held=0;i={...i,jump:false}}
-    else i={...i,f:0,r:0,sprint:false};
-  }
+  // A confirmed hold owns the entire trajectory, including any lift.
+  // Prediction must wait for the server to confirm escape or rescue.
+  if(p.held&&p.hp>0)return;
   if(dt<=0||p.hp<=0&&!p.vault&&!p.y)return;
   const s=Math.sin(i.yaw),c=Math.cos(i.yaw),n=Math.hypot(i.f,i.r);
   const dx=(i.r*c-i.f*s)/Math.max(1,n),dz=(-i.f*c-i.r*s)/Math.max(1,n);
@@ -539,6 +539,16 @@ export function stats(clip){
       power:Math.round((mod.power||1)*base.power),reload:base.reload*mod.reload,delay});
   }
   return cache.get(base);
+}
+export function nearRescue(p,players,solid){
+  if(!p.hp||p.held||p.vault||p.y>=.8)return;
+  let nearest,range=2.5;
+  for(const q of players){
+    if(!q.pinned||!q.hp||q.id===p.id||!sameLevel(p,q))continue;
+    const d=dist(p,q);
+    if(d<range&&clear(p,q,0,solid)){nearest=q;range=d}
+  }
+  return nearest;
 }
 export function nearby(p,players,a=arenas.pier,hp,solid=solids(a,hp)){
   const near=players.find(q=>q.id!==p.id&&q.hp<=0&&sameLevel(p,q)&&dist(q,p)<2.65&&clear(p,q,0,solid));

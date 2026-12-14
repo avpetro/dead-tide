@@ -1,14 +1,16 @@
+import {pounceStep} from 'tide/pounce.js';
+import {reelStep,releaseReel} from 'tide/reel.js';
 import {roam,intruder} from 'tide/stalking.js';
 // Actions are simulated here for solo, peer rooms and the dedicated host.
-// Windups lock their line at the first cue. A dodge must work at any ping.
-import {DT,LIMIT,clamp,clear,dist,sameLevel,displace,slamRadius,toBox,inside,storey} from 'tide/shared.js';
+// A late sidestep can beat a committed attack. Only the host resolves a hold.
+import {DT,LIMIT,clamp,clear,dist,sameLevel,displace,slamRadius,toBox,blisterRadius} from 'tide/shared.js';
 import {roofHeight} from 'tide/roofs.js';
 
 export const mutations={
-  blister:{hp:1.94,pace:1.74,reach:1.6},
-  wretch:{hp:2.56,pace:1.53,reach:2.36},
-  reel:{hp:1.54,pace:2.62,reach:1.62},
-  skitter:{hp:1.18,pace:4.04,reach:1.5}
+  blister:{hp:3.65,pace:3.85,reach:1.6},
+  wretch:{hp:8.5,pace:1.53,reach:2.36},
+  reel:{hp:3.25,pace:4.35,reach:1.62},
+  skitter:{hp:3.1,pace:8.6,reach:1.5}
 };
 const floorAt=(p,y)=>Math.abs(p.floor-y)<.04;
 const onPlane=(g,a,b)=>floorAt(a,b.floor)&&!b.vault&&clear(a,b,.03,g.solid);
@@ -26,40 +28,79 @@ function advance(e,dt){
   e.timer+=dt;e.wind=Math.min(1,e.timer/e.span);
   return e.wind>=.99999;
 }
+function free(g,p){
+  p.held=0;p.pinned=false;p.escape=p.rescue=p.ledge=0;
+  p.safeUntil=g.age+2.65;
+  p.grace=Math.max(p.grace,.64);
+}
 function release(g,e){
   const p=g.players.get(e.prey);
-  if(p&&p.held&&p.held===e.id){
-    p.held=0;p.safeUntil=g.age+2.65;
-    p.grace=Math.max(p.grace,.44);
-  }
+  if(!p?.held||p.held!==e.id)return;
+  if(e.kind==='reel')releaseReel(g,e,p);
+  free(g,p);
 }
 function recover(g,e,wait=.72){
   release(g,e);
-  e.air=0;e.aimRange=undefined;e.ready=g.age+4.3;
+  e.air=0;e.aimRange=undefined;e.pounce=null;
+  e.ready=g.age+(e.kind==='skitter'?2.6:4.3);
   e.cool=wait+.08;action(g,e,'rest',wait);
+}
+function captor(g,p){
+  return p.held&&g.foes.find(q=>q.id===p.held&&q.hp>0&&q.prey===p.id&&
+    q.act===(p.pinned?'pin':'pull'));
+}
+export function breakHold(g,p){
+  if(!p.held)return;
+  const e=captor(g,p);
+  if(e)recover(g,e,1.42);
+  else free(g,p);
+}
+// A wipe, disconnect or simultaneous second grab must never leave the
+// last survivor without an input. A returning ally restores co-op rules.
+export function escapeMax(g,p){
+  if(!p.held)return 0;
+  if(!p.pinned)return 5;
+  for(const ally of g.players.values())if(ally!==p&&ally.hp>0&&!ally.held)return 0;
+  return 6;
 }
 export function escapeHold(g,p,i){
   if(!p.held)return;
-  const e=g.foes.find(q=>q.id===p.held&&q.hp>0&&q.prey===p.id);
-  if(!e){p.held=0;return}
-  if(i.jump){
-    i.jump=false;recover(g,e,1.16);
-    g.emit('notice',{id:p.id,text:'Broke free'});
-  }
+  if(!captor(g,p)){free(g,p);return}
+  const count=escapeMax(g,p);
+  if(!count)p.escape=0;
+  if(!i.jump)return;
+  i.jump=false;
+  if(!count||p.escapeAt>g.age)return;
+  // Jump commands are individual keydown edges. Rate-limit queued bursts.
+  p.escapeAt=g.age+.12;
+  if(++p.escape<count)return;
+  breakHold(g,p);
+  g.emit('notice',{id:p.id,text:'Broke free'});
+}
+export function rescuePin(g,ally,p){
+  if(!p.pinned||!captor(g,p))return;
+  p.rescue+=DT/.75;
+  if(p.rescue<.99999)return;
+  breakHold(g,p);
+  ally.rescues++;
+  g.emit('notice',{id:p.id,text:ally.name+' pulled the Skitter off you'});
+  g.emit('notice',{id:ally.id,text:'Freed '+p.name});
 }
 function vulnerable(g,p){
-  return !!p?.hp&&!p.vault&&p.y<.68&&p.grace<=0&&!p.held&&!(p.safeUntil>g.age);
+  return p?.hp>0&&!p.vault&&p.y<.68&&p.grace<=0&&!p.held&&!(p.safeUntil>g.age);
 }
 function grab(g,e,p,act){
   if(!vulnerable(g,p))return recover(g,e);
-  action(g,e,act,act==='pin'?2.35:1.85,p);
-  p.held=e.id;p.vx=p.vz=p.queuedJump=p.speed=0;
-  e.nextBite=.74;
-  g.hit(p,e,act==='pin'?14:8);
+  const pin=act==='pin';
+  action(g,e,act,pin?1:5.5,p);
+  p.held=e.id;p.pinned=pin;p.post=null;p.shove=null;p.emote='';p.aimHeld=false;
+  p.escape=p.rescue=p.escapeAt=p.crouch=p.reload=p.ledge=0;
+  p.vx=p.vy=p.vz=p.y=p.queuedJump=p.speed=0;
+  g.hit(p,e,pin?15:9);
 }
 function haul(g,e,p,speed){
   const d=dist(e,p);
-  if(d<=1.03||p.vault)return false;
+  if(d<=1.03||p.vault||p.held)return false;
   const scale=Math.min(d-1,speed*DT)/d;
   displace(p,(e.x-p.x)*scale,(e.z-p.z)*scale,g.solid);
   return dist(e,p)<d-.001;
@@ -71,14 +112,14 @@ function burst(g,e,owner){
   e.spent=true;e.hp=0;
   cue(g,e,'burst');
   const reach=q=>!sameLevel(e,q)||!clear(e,q,0,g.solid)?0:
-    Math.max(0,1-Math.hypot(e.x-q.x,e.z-q.z,e.floor-q.floor-(q.y||0))/4.8);
+    Math.max(0,1-Math.hypot(e.x-q.x,e.z-q.z,e.floor-q.floor-(q.y||0))/blisterRadius);
   for(const p of g.players.values()){
-    const f=reach(p);if(f>0)g.hit(p,e,14+41*f);
+    const f=reach(p);if(f>0)g.hit(p,e,19+61*f);
   }
   for(const other of g.foes){
     if(other.hp<=0||other.gate||other.rise)continue;
     const f=reach(other);if(!f)continue;
-    const amount=80+236*f;
+    const amount=95+Math.max(270,e.max*1.08)*f;
     if(owner)g.damage(owner,other,amount,false,true,'burst');
     else if(other.kind==='warden')other.hp=Math.max(1,other.hp-amount);
     else{
@@ -88,6 +129,8 @@ function burst(g,e,owner){
   }
 }
 export function onSlain(g,e,p){
+  const freed=g.players.get(e.prey);
+  if(p&&freed&&freed!==p&&freed.held===e.id)p.rescues++;
   release(g,e);
   if(e.kind==='blister')burst(g,e,p);
   if(e.kind==='wretch')cue(g,e,'hush');
@@ -101,8 +144,9 @@ export function spawnCue(g,e){
 export function wakeWretch(g,e,p){
   if(e.awake||e.hp<=0||!p)return;
   e.awake=true;e.lock=e.focus=p.id;
+  e.pace=Math.min(12.25,10.8+.18*g.wave);
   e.walkTo=e.previous=null;
-  action(g,e,'rage',.78,p);
+  action(g,e,'rage',.57,p);
 }
 export function stalk(g,e,dt){
   if(!e.awake)wakeWretch(g,e,intruder(g,e));
@@ -118,81 +162,35 @@ export function stalk(g,e,dt){
   }
   return false;
 }
-function landing(g,e,q){
-  // Don't leap into the void, over stairwells or across a roof boundary.
-  if(e.floor===roofHeight)return clear(e,q,.31,g.solid)&&g.arena.roofs.some(r=>inside(e,r)&&inside(q,r));
-  if(e.floor!==0&&e.floor!==storey&&e.floor!==-4)return false;
-  if(!clear(e,q,.309,g.solid))return false;
-  if(e.floor<=0&&g.arena.ramps.some(r=>inside(q,r)))return false;
-  return e.floor!==storey||g.arena.houses.some(h=>inside(e,h)&&inside(q,h)&&toBox(q,h.stair)>.34);
-}
-function leap(g,e,p,dt){
-  const complete=advance(e,dt);
-  const sx=e.start.x,sz=e.start.z;
-  const q={x:sx+(e.end.x-sx)*e.wind,z:sz+(e.end.z-sz)*e.wind,floor:e.floor};
-  if(!landing(g,e,q)){recover(g,e);return}
-  e.x=q.x;e.z=q.z;e.air=4*e.wind*(1-e.wind)*1.16;
-  if(e.wind>.45&&p&&dist(e,p)<1.18&&vulnerable(g,p)&&onPlane(g,e,p)){
-    e.air=0;grab(g,e,p,'pin');return;
-  }
-  if(complete)recover(g,e,.92);
-}
-function launch(g,e,p){
-  const length=Math.max(.9,e.aimRange-.68);
-  const end={x:e.x+Math.sin(e.yaw)*length,z:e.z+Math.cos(e.yaw)*length,floor:e.floor};
-  if(!p||!landing(g,e,end))return recover(g,e);
-  e.start={x:e.x,z:e.z};e.end=end;
-  const yaw=e.yaw;
-  action(g,e,'leap',.19+length/18,p);
-  e.yaw=yaw;e.aimRange=length;
-}
+const moves={action,advance,grab,recover,vulnerable};
 export function mutationStep(g,e,t,d,dt){
-  if(e.crossing||!mutations[e.kind])return false;
-  if(e.kind==='wretch')return false; // handled before target selection
-  const p=g.players.get(e.prey);
-  switch(e.act){
-    case 'rest':
-      if(advance(e,dt)){e.act=undefined;e.wind=0}
-      return true;
-    case 'prime':
-      if(advance(e,dt))burst(g,e);
-      return true;
-    case 'crouch':
-      if(advance(e,dt))launch(g,e,p);
-      return true;
-    case 'leap':
-      leap(g,e,p,dt);return true;
-    case 'cast':{
-      if(!advance(e,dt))return true;
-      if(!p||!onPlane(g,e,p)) {recover(g,e);return true}
-      const dx=p.x-e.x,dz=p.z-e.z,x=Math.sin(e.yaw),z=Math.cos(e.yaw);
-      const along=dx*x+dz*z;
-      if(along>1&&along<14.25&&Math.abs(dx*z-dz*x)<.82)grab(g,e,p,'pull');
-      else recover(g,e,.95);
-      return true;
-    }
-    case 'pin':case 'pull':{
-      if(!p?.hp||p.held!==e.id||!onPlane(g,e,p)||advance(e,DT)){
-        recover(g,e);return true;
-      }
-      e.yaw=Math.atan2(p.x-e.x,p.z-e.z);
-      if(e.act==='pull'&&!haul(g,e,p,6.65)){
-        if(dist(e,p)<1.55)g.hit(p,e,20);
-        recover(g,e,.54);
-      }else if(e.act==='pin'&&e.timer>=e.nextBite){
-        e.nextBite+=.75;g.hit(p,e,11);
-      }
-      return true;
-    }
+  if(e.crossing||!mutations[e.kind]||e.kind==='wretch')return false;
+  if(e.act==='rest'){
+    if(advance(e,dt)){e.act=undefined;e.wind=0}
+    return true;
   }
-  if(e.ready>g.age||e.attack>0||t.attractor||!t.hp||d>14||!onPlane(g,e,t))return false;
-  if(e.kind==='blister'&&d<3.15){action(g,e,'prime',.95,t);return true}
-  if(!vulnerable(g,t)||d<2.65||g.foes.some(q=>q.prey===t.id&&
-      (q.act==='crouch'||q.act==='leap'||q.act==='cast')))return false;
-  if(e.kind==='skitter'&&d<10.3&&landing(g,e,t)){
-    action(g,e,'crouch',.58,t);return true;
+  if(e.kind==='reel')return reelStep(g,e,t,d,dt,moves);
+  if(e.act==='pin'){
+    const p=g.players.get(e.prey);
+    if(!p?.hp||p.held!==e.id||!onPlane(g,e,p)||dist(e,p)>1.55){
+      recover(g,e);return true;
+    }
+    // Wind is the repeating attack pose. A completed cycle deals damage,
+    // never an automatic release.
+    if(advance(e,dt)){
+      e.timer=e.wind=0;
+      g.hit(p,e,12);
+    }
+    return true;
   }
-  if(e.kind==='reel'){action(g,e,'cast',.84,t);return true}
+  if(e.kind==='skitter')return pounceStep(g,e,t,d,dt,moves);
+  if(e.act==='prime'){
+    if(advance(e,dt))burst(g,e);
+    return true;
+  }
+  if(e.attack<=0&&!t.attractor&&t.hp>0&&d<3.7&&onPlane(g,e,t)){
+    action(g,e,'prime',.76,t);return true;
+  }
   return false;
 }
 // Spawn at the Broodmother, never at the victim. A finite clutch and a
@@ -206,8 +204,8 @@ function hatch(g,e,alive){
     if(Math.max(Math.abs(q.x),Math.abs(q.z))>LIMIT-.6||!clear(e,q,.33,g.solid)||
        g.arena.ramps.some(r=>inside(q,r))||alive.some(p=>dist(q,p)<4)||
        g.foes.some(p=>dist(q,p)<1))continue;
-    const hp=82+g.wave*7;
-    const child={...q,id:++g.uid,kind:count?'runner':'skitter',hp,max:hp,rise:1,yaw:a,pace:4.45,
+    const hp=count?82+g.wave*7:Math.round((70+g.wave*9)*2.2);
+    const child={...q,id:++g.uid,kind:count?'runner':'skitter',hp,max:hp,rise:1,yaw:a,pace:count?4.45:mutations.skitter.pace,
       speed:0,hurt:0,attack:0,cool:0,repath:0,focus:e.focus,order:g.spawned+j};
     g.foes.push(child);g.total++;count++;spawnCue(g,child);
   }

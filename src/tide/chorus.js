@@ -19,7 +19,10 @@ export function spatialVoice(e,p,act){
   const scale=wretch?(act==='pursuit'?1.04:act==='hush'?.79:.97):
     act==='snarl'?.97:quiet?(common.has(e.kind)?.64:.74):boss?.87:1.1;
   const level=scale*(1-clamp((d-2)/(range-2)))**1.15;
-  return {level:level*(Math.abs(y)>2.1?.62:1),stereo:side*.87,distance:d/range};
+  // The marked survivor must hear the windup, even across a long street.
+  const warning=e.prey===p.id&&p.id!=null&&(act==='cast'||act==='crouch'||act==='leap');
+  return {level:Math.max(warning?.64:0,level*(Math.abs(y)>2.1?.62:1)),
+    stereo:side*.87,distance:Math.min(warning?.51:1,d/range)};
 }
 
 export function createChorus(play,random=Math.random){
@@ -67,6 +70,8 @@ export function createChorus(play,random=Math.random){
       }else if(common.has(e.kind)){
         if(d<n){near=e;n=d}
         else if(d>=15&&d<f){away=e;f=d}
+      }else if(e.act==='pin'&&d<9){
+        call(e,'pin',1.89);
       }else if(!e.act&&d<b){other=e;b=d}
     }
     function call(e,act,time){

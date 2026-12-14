@@ -7,17 +7,17 @@ import {previewInfected} from 'tide/audio.js';
 
 const files=[
   ['wretch','Wretch','Stalker',
-    'Her sobs move through the streets. Hurt her or get too close and the whole map hears her shriek.',
-    'Crouch to slip past. Once startled she hunts only the survivor who woke her, even after a revive.'],
+    'She wanders, sobbing. Hurt her or get too close and her shriek carries across the map.',
+    'Crouch to slip past. She can outrun you and take a beating. She hunts whoever woke her, even after a revive.'],
   ['blister','Blister','Rupture',
-    'The sacs swell as it closes in. It bursts at close range or when it dies.',
-    'Stay at least 5 m away. Let a crowd gather around it before you trigger the blast.'],
+    'Watch for swollen sacs. It bursts when it gets close or dies, catching anything within 6.4 m.',
+    'Put a wall between you or stay at least 7 m away. Let the horde surround it before it bursts.'],
   ['skitter','Skitter','Pounce',
-    'Watch the shoulders. They drop just before it springs across the street and pins you.',
-    'Sidestep when it crouches. Press <kbd>Space</kbd> to break free if it lands on you.'],
+    'It crouches, then leaps up to 24 m. Change direction as it springs or it will pin you down.',
+    'Kill the Skitter or hold <kbd>E</kbd> by your teammate. If nobody can help, tap <kbd>Space</kbd> repeatedly.'],
   ['reel','Reel','Tether',
-    'A barbed tendril can catch you from 14 m away and drag you into the crowd.',
-    'Get behind cover or sidestep the cast. Press <kbd>Space</kbd> to escape a pull.'],
+    'Look up. It can grab you from 38 m away and haul you from the street onto a roof.',
+    'Duck behind solid cover during the cast. Tap <kbd>Space</kbd> repeatedly to break the tether.'],
   ['breaker','The Breaker','Ground slam',
     'A slam can knock you off a roof. In its final phase, a second slam follows the first.',
     'Leave the ring or jump as the arms come down. Hit it during recovery for 42% extra damage.'],
@@ -320,9 +320,10 @@ export function installGuide({audio,volume}){
   function resetCue(){
     clearTimeout(timeout);cue.dataset.playing='false';
     cue.disabled=!volume?.();
-    sob.hidden=index!==0||cue.disabled;
+    sob.hidden=index>3||cue.disabled;
+    sob.querySelector('span').textContent=index===0?'Sobs':'Roam';
     sob.dataset.playing='false';
-    cue.querySelector('span').textContent=cue.disabled?'Sound muted':index===0?'Shriek':'Listen';
+    cue.querySelector('span').textContent=cue.disabled?'Sound muted':['Shriek','Swell','Leap','Cast'][index]||'Listen';
   }
   function magnify(on){
     zoom.setAttribute('aria-pressed',String(on));

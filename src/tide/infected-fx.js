@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {blisterRadius} from 'tide/shared.js';
 import {createChorus} from 'tide/chorus.js';
 import {playInfected} from 'tide/audio.js';
 import {halo} from 'tide/yard.js';
@@ -122,15 +123,19 @@ export function createInfectedFX(){
   }
   // Both lunges commit to a heading. Keep the cue on that heading even
   // if the targeted player has already sidestepped.
-  function lane(e,y,wind,t,actor){
+  function lane(e,y,wind,t,actor,prey){
     const cast=e.act==='cast',facing=e.yaw||0,dx=sin(facing),dz=cos(facing);
-    const range=min(20,max(.9,(e.aimRange||5)-(cast?0:.68))),color=tint[e.kind];
+    const range=min(38,max(.9,e.aimRange||5)),color=tint[e.kind];
     const x=e.x+dx*range,z=e.z+dz*range;
-    const width=cast?.032:.048;
+    const width=cast?.045:.048;
+    // A roof cast marks the projected lane on the victim's level. The
+    // uncoiling tip points downhill, even when the attacker is off screen.
+    if(cast&&prey)y=(prey.floor||0)+.056;
     marks.segment(e.x,e.z,x,z,y,width,color,.36);
     marks.segment(e.x,e.z,e.x+dx*range*wind,e.z+dz*range*wind,y+.006,width*1.54,color,.95);
+    if(cast)marks.circle(x,y,z,1.21,.047,color,.56+.42*wind,true);
     if(!cast){
-      marks.circle(x,y,z,1.18,.042,color,.8,true);
+      marks.circle(x,y,z,1.22,.042,color,.8,true);
       marks.circle(x,y,z,.88-.62*wind,.036,color,.7);
       for(let i=0;i<3;i++){
         const m=(i+.42)*range/3,ox=e.x+dx*m,oz=e.z+dz*m;
@@ -143,10 +148,11 @@ export function createInfectedFX(){
     if(cast){
       // The barb uncoils from the chest. The live tether is only drawn
       // once the simulation actually confirms a grab.
+      const up=y+1.01-cy,length=Math.hypot(up,range),run=.68*range/length;
       let ax=cx,ay=cy,az=cz;
       for(let i=1;i<=13;i++){
         const u=i/13,spin=t*11+u*8,r=.156*sin(u*PI);
-        const a=cx+dx*.61*u+dz*r*cos(spin),b=cy+r*sin(spin),c=cz+dz*.61*u-dx*r*cos(spin);
+        const a=cx+dx*run*u+dz*r*cos(spin),b=cy+.68*up/length*u+r*sin(spin),c=cz+dz*run*u-dx*r*cos(spin);
         link(ax,ay,az,a,b,c,.036+.03*(1-u),i>11?0xffbdd6:0xb51d54);
         ax=a;ay=b;az=c;
       }
@@ -183,11 +189,11 @@ export function createInfectedFX(){
         const pos=locate(e,actors.get(e.id));
         if(prey)tether(prey,t,pos.x,pos.y,pos.z);
       }else if(e.act==='cast'||e.act==='crouch'){
-        lane(e,y,wind,t,actors.get(e.id));
+        lane(e,y,wind,t,actors.get(e.id),e.prey===p.id?p:state.players.find(q=>q.id===e.prey));
       }else if(e.act==='prime'){
-        marks.circle(e.x,y,e.z,4.8,.094,color,.93);
-        marks.circle(e.x,y,e.z,4.55,.044,color,.66,true);
-        marks.circle(e.x,y,e.z,.56+wind*4.2,.091,color,.82);
+        marks.circle(e.x,y,e.z,blisterRadius,.094,color,.93);
+        marks.circle(e.x,y,e.z,blisterRadius-.25,.044,color,.66,true);
+        marks.circle(e.x,y,e.z,.56+wind*(blisterRadius-.56),.091,color,.82);
         glow(e.x,y+1.31,e.z,2.3+wind*2.5,color,.47+.66*wind);
       }else if(e.act==='rage'){
         glow(e.x,y+1.8,e.z,1.23,color,.21+.05*sin(t*6));
@@ -207,7 +213,7 @@ export function createInfectedFX(){
       if(a<.44){
         const f=1-a/.44;
         glow(b.x,floor+start,b.z,(b.cry?2:4)+a*6,b.color,f*f*(motion?1.5:.48));
-        if(b.burst)marks.circle(b.x,floor,b.z,4.8*(1-f**3),.172*f,b.color,.95*f);
+        if(b.burst)marks.circle(b.x,floor,b.z,blisterRadius*(1-f**3),.172*f,b.color,.95*f);
       }
       let j=0;
       for(const q of b.drops){

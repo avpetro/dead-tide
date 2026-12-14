@@ -51,6 +51,8 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
     b.ready=true;
   }
 
+  if(r.player)r.pinned=mix(r.pinned||0,state?.pinned?1:0,1-exp(-18*dt));
+
   let frequency;
   if(r.boss){
     const duck=(state?.duck||0)/15;
@@ -154,10 +156,15 @@ export function actorPose(r,time,attack,climb,dead=0){
       head[0]+=k*(.28+.046*sin(8*t));
       chest[2]+=k*(.087*wave+.041*brace*sin(27*t));
     }else if(r.kind==='skitter'){
-      sink=.169+.273*hunch+.097*air+.108*latch;
-      lean=.421+.304*hunch+.508*air+.183*latch;
-      head[0]+=k*(.058-.11*air);
-      chest[2]+=k*.115*lead*(1-air);
+      // Drop the hips between spread knees. Twist over the planted arm
+      // before each alternating rake. Hit volumes use this same pose.
+      const rake=sin(t*6.1);
+      sink=.169+.273*hunch+.097*air+(.251+.048*rake*rake)*latch;
+      lean=.421+.304*hunch+.508*air+(.137+.19*rake*rake)*latch;
+      head[0]+=k*(.058-.11*air+.862*latch);
+      chest[1]+=k*latch*.235*rake;
+      head[1]-=k*latch*.29*rake;
+      chest[2]+=k*(.115*lead*(1-air)*(1-latch)+.068*latch*rake);
       position[2]-=k*(.144*hunch+.061*air);
     }else if(r.kind==='reel'){
       sink=.12*brace+.064*latch;

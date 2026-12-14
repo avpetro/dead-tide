@@ -17,7 +17,7 @@ export function resetView(){
   try{training=!localStorage.getItem('tide-schooled')}catch{training=true}
 }
 function coach(s,p,arena){
-  if(!p.hp)return '';
+  if(!p.hp||p.held||p.post!=null||s.players.some(q=>q.pinned))return '';
   const o=s.operation;
   if(o?.status==='offer')return 'J '+(o.votes.includes(p.id)?'cancel vote':'vote for early pickup')+'   ·   '+o.votes.length+'/'+s.players.filter(q=>q.hp>0).length+'   ·   No full win';
   if(o?.status==='evac')return 'Stay inside the pickup zone   ·   Faster with the whole squad';
@@ -36,7 +36,7 @@ function coach(s,p,arena){
   if(s.age<28)return 'C crouch   ·   Jump toward a ledge to climb';
   if(s.age<32)return 'Hold U for reactions   ·   Release to send';
   if(s.age<40&&s.age>32)return 'Hold E to repair barricades   ·   K board or repair windows';
-  if(s.age<47&&s.age>=40)return 'Hold M to find defense posts   ·   P to mount or leave';
+  if(s.age<47&&s.age>=40)return 'Miniguns   ·   M2 upstairs   ·   MR on roofs   ·   P to mount or leave';
   if(s.age>55){
     training=false;try{localStorage.setItem('tide-schooled','1')}catch{}
   }
@@ -62,11 +62,13 @@ export function overlay(s,p,view,arena,cam,hidden){
   const used=[],w=innerWidth,h=innerHeight;
   function marker(q,title,color,channel){
     if(!q||!cam)return;
-    const distance=Math.round(Math.hypot(view.x-q.x,view.z-q.z,view.floor-q.floor));
+    const trapped=!!q.held,height=(q.floor||0)+(trapped?q.y||0:0);
+    const distance=Math.round(Math.hypot(view.x-q.x,view.z-q.z,view.floor-height));
     let item=slots[n++];
     if(!item){item=document.createElement('span');slots.push(item);node.append(item)}
     item.hidden=false;
-    v.set(q.x,(q.floor||0)+1.45,q.z).applyMatrix4(cam.matrixWorldInverse);
+    item.classList.toggle('rescue',trapped);
+    v.set(q.x,height+(q.pinned?1.15:1.45),q.z).applyMatrix4(cam.matrixWorldInverse);
     const behind=v.z>=-.05,right=v.x>=0;
     if(!behind)projectLens(v.applyMatrix4(cam.projectionMatrix),cam.userData?.curve||0);
     const out=behind||Math.abs(v.x)>.8||Math.abs(v.y)>.73;
@@ -74,13 +76,19 @@ export function overlay(s,p,view,arena,cam,hidden){
     const x=clamp(behind?right?w:0:(v.x+1)*w/2,80,w-80);
     let y=clamp(behind?h*.50:(1-v.y)*h/2,h*.18,h*.76);
     if(x<230||x>w-215)y=clamp(y,h*.45,h*.68);
-    if(Math.abs(x-w/2)<95&&Math.abs(y-h/2)<53)y=h/2-62;
+    // Keep the rescue marker above the interaction prompt, even while
+    // looking down at the survivor on a short landscape screen.
+    if(trapped&&Math.abs(x-w/2)<210&&y>h*.57)y=h*.57;
+    if(Math.abs(x-w/2)<95&&Math.abs(y-h/2)<53)y=h/2-(trapped?clamp(h*.08,28,62):62);
     for(let i=0;i<7&&used.some(a=>Math.abs(a.x-x)<150&&Math.abs(a.y-y)<23);i++)y+=y<h*.72?24:-96;
     used.push({x,y});
     set(item,dir+' '+(channel||'')+title+' · '+(floor(q)!==floor(view)?floor(q)+' ':'')+distance+'m');
     item.style.color=color;item.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)';
     item.style.opacity=mode==='brief'&&!channel?'.77':'1';
   }
+  // A lost ping or an off-screen attack must never hide a rescue target.
+  for(const q of s.players)if(q.held&&q.hp&&q.id!==view.id)
+    marker(q,q.pinned?'PINNED':'SNARED','#fff2df',(q.slot+1)+' / ');
   for(const q of s.signals||[])marker(q,q.label,colors[q.slot],(q.slot+1)+' / ');
   for(const q of list)marker(q,q.name||'Case',mode==='evac'?'#74ffdb':'#ffda85');
   while(n<slots.length)slots[n++].hidden=true;

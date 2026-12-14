@@ -20,6 +20,7 @@ export function guestView(mine,age){
 }
 
 export function advanceView(p,i,emit){
+  if(p.held)return;
   if(p.actionAge===undefined||!p.hp){selectSlot(p,i.slot);return}
   p.actionAge+=DT;
   advanceActions(p,emit);

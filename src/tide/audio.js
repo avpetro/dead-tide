@@ -4,7 +4,7 @@ import {hordeVoices} from 'tide/horde-voices.js';
 import {wretchVoices} from 'tide/wretch-voices.js';
 import {spatialVoice} from 'tide/chorus.js';
 import {recordings} from 'tide/field-audio.js';
-let airFilter, ambienceMap, ambienceZone;
+let airFilter, ambienceMap, ambienceZone, roomSend, roomReturn;
 let ctx, master, mix, foreground, reflections, atmosphere, noise, voice, horn;
 let playing=false, volume=1, harborTimer, breeze=[], lastGrowl=-1, lastStep=-1, feedbackVolume=1;
 const lastCue=new Map();
@@ -112,7 +112,7 @@ function sentryBurst(id,level,stereo){
   g.setTargetAtTime(clamp(level)*.91,now,.006);
   v.side.pan.setTargetAtTime(clamp(stereo,-1,1),now,.02);
   v.eq.frequency.setTargetAtTime(1550+12600*clamp(level/.67)**2,now,.025);
-  const end=now+(id==='preview'?1.65:.366);
+  const end=now+(id==='preview'?1.65:String(id).startsWith('post')?.115:.366);
   g.setTargetAtTime(0,end,.029);
   v.until=end+.144;
   v.source.stop(v.until);
@@ -184,6 +184,30 @@ function pan(to,amount) {
 function periodic(harmonics) {
   return ctx.createPeriodicWave(new Float32Array(harmonics.length),Float32Array.from(harmonics));
 }
+// One stereo decay for the entire cast. Leave the direct path dry so the
+// first consonant locates the attacker. The tail grows with distance.
+function buildRoom(){
+  if(!ctx.createConvolver)return;
+  const rate=ctx.sampleRate,frames=Math.ceil(rate*1.22);
+  const ir=ctx.createBuffer(2,frames,rate);
+  let seed=677;
+  for(let side=0;side<2;side++){
+    const data=ir.getChannelData(side);
+    let air=0;
+    for(let j=0;j<frames;j++){
+      const t=j/rate-.024-side*.004;
+      if(t<=0)continue;
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+      air+=.42*(seed/2147483648-1-air);
+      data[j]=air*Math.min(1,t/.022)*Math.exp(-6.1*t);
+    }
+    for(const [t,a] of [[.031,.93],[.048,-.59],[.071,.42]])
+      data[Math.round(rate*t*(side?1.16:1))]+=a;
+  }
+  roomSend=ctx.createConvolver();roomSend.buffer=ir;
+  roomReturn=gain(mix,.39);
+  roomSend.connect(filter(roomReturn,'lowpass',5500,.62));
+}
 function boot() {
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio) return false;
@@ -204,6 +228,7 @@ function boot() {
   limiter.connect(gain(guard,.5));
   foreground=filter(limiter,'highpass',27,.58);
   mix=gain(foreground);
+  buildRoom();
   airFilter=filter(mix,'lowpass',11200,.52);
   atmosphere=gain(airFilter,0);
   // Three diffuse reflections from the cranes, stacked freight and sea wall.
@@ -337,6 +362,7 @@ export function setEnvironment(map,below,inside){
   else if(below)fadeField();
   ambienceMap=map;ambienceZone=zone;
   const t=ctx.currentTime;
+  roomReturn?.gain.setTargetAtTime(below?.69:inside?.51:.36,t,.17);
   airFilter.frequency.setTargetAtTime(below?790:inside?2600:11200,t,.22);
   reflections.frequency.setTargetAtTime(below?2700:inside?3700:4900,t,.13);
   fieldRecording();
@@ -935,12 +961,13 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
   }
 }
 
-// The field guide and world share the same recorded calls. Retain a live
-// formant layer for the attack tells and as a fallback during decoding.
+// The field guide and world share the same performances. Synthetic vocal
+// folds are a last resort for an unavailable recording or decoder.
 let infectedPreview;
 function infectedVoice(kind,act,level,stereo,distance){
   const alarm=kind==='wretch'&&act==='rage';
-  const {bus,now,air,tone,boom}=play(alarm?foreground:mix,.26+.52*distance,level,stereo);
+  const {bus,now,air,tone,boom}=play(alarm?foreground:mix,roomSend?0:.15+.3*distance,level,stereo);
+  if(roomSend)bus.connect(gain(roomSend,(alarm?.92:.46)+distance*.71));
   if(alarm){
     // Briefly duck the world under the scream. Both paths share the master
     // volume and limiter. Never change the user's volume or unmute them.
@@ -949,7 +976,7 @@ function infectedVoice(kind,act,level,stereo,distance){
     f.setTargetAtTime(.47,now,.022);
     f.setTargetAtTime(1,now+1.12,.33);
   }
-  const pitch=random(.94,1.04);
+  const pitch=random(.963,1.03);
   const idle=act==='spawn'||act==='sleep'||act==='prowl';
   const tail=1-.64*distance;
   // Two vocal folds detuned by an uneven interval and driven through
@@ -988,14 +1015,7 @@ function infectedVoice(kind,act,level,stereo,distance){
   }
   if(kind==='wretch'){
     const call=idle?'mourn':act==='pursuit'||act==='hush'?act:'shriek';
-    if(sample(call,bus,1,call==='shriek'?random(.983,1.016):pitch,distance)){
-      if(call==='shriek'){
-        // A lower breath underneath the attack and a receding reflection.
-        air(.018,.48,.14,380,1670,.83,.02,'bandpass',.08);
-        sample('shriek',bus,.14,.939,.64,.184);
-      }
-      return bus;
-    }
+    if(sample(call,bus,1,call==='shriek'?random(.986,1.008):pitch,distance))return bus;
     if(idle||call!=='shriek'){
       // Two airy, uneven intakes are the only sound before it wakes.
       cry(0,.58,209,258,135,496,.22,6);
@@ -1008,23 +1028,21 @@ function infectedVoice(kind,act,level,stereo,distance){
       air(0,.44,.42*tail,360,2960,.63,.071);
     }
   }else if(kind==='blister'){
-    if(act!=='burst'&&sample('blister',bus,.95,idle?pitch*.92:pitch*1.17,distance)){
-      gurgle(.09,idle?.24:.105,idle?3:8,.88);
-      return bus;
-    }
+    if(act!=='burst'&&sample(idle?'blister':'swell',bus,1,pitch,distance))return bus;
     if(act==='burst'){
       boom(0,.88,.8);
       air(.014,.69,.92*tail,3420,275,.64,.018,'bandpass',.121);
       sample('hit',bus,.66,.53*pitch,distance);
-      gurgle(.06,.097,7,.94);
+      if(!sample('blister',bus,.42,.78,distance))gurgle(.06,.097,7,.94);
     }else{
       cry(0,idle?1.28:.93,56,idle?73:154,idle?37:213,277,.46,22);
       gurgle(.016,idle?.27:.141,idle?4:9,idle?.67:1.02);
       if(!idle)air(.1,.85,.32*tail,442,3170,.89,.48,'bandpass',.17);
     }
   }else if(kind==='skitter'){
-    if(act!=='pin'&&sample('skitter',bus,1,pitch*(act==='leap'?1.28:idle?.89:1),distance)){
-      if(act==='leap')air(0,.42,.43,831,3225,.94,.06,'bandpass',.064);
+    const call=idle?'skitter':act==='preview'?'leap':act;
+    if(sample(call,bus,1,pitch,distance)){
+      if(act==='pin')sample('hit',bus,.57,.59,distance);
       return bus;
     }
     if(act==='pin'){
@@ -1043,8 +1061,8 @@ function infectedVoice(kind,act,level,stereo,distance){
       if(!idle)air(.12,.45,.4*tail,980,3216,.71,.28);
     }
   }else if(kind==='reel'){
-    if(act!=='pull'&&sample('reel',bus,.98,pitch*(idle?.88:1.08),distance)){
-      if(!idle)air(.07,.65,.24*tail,377,2416,1.89,.32,'bandpass',.1);
+    if(sample(idle?'reel':act==='pull'?'pull':'cast',bus,1,pitch,distance)){
+      if(act==='pull')sample('hit',bus,.31,.66,distance);
       return bus;
     }
     if(act==='pull'){
@@ -1060,28 +1078,27 @@ function infectedVoice(kind,act,level,stereo,distance){
       air(0,n,.26*tail,314,1643,1.95,.34,'bandpass',n*.26);
     }
   }else if(kind==='breaker'){
-    sample('boss',bus,.77,pitch*.88,distance);
+    if(sample(kind,bus,1,pitch,distance))return bus;
     for(const at of [0,.31,.56]){
       boom(at,1.29,.45);
       air(at,.31,.36*tail,2511,178,.86);
     }
     cry(.012,1.42,56,87,34,236,.52,24);
   }else if(kind==='brood'){
-    sample('boss',bus,.77,pitch*1.19,distance);
+    if(sample(kind,bus,1,pitch,distance))return bus;
     cry(.006,1.26,169,353,178,614,.36,12);
     cry(.14,1.46,126,268,75,481,.29,17);
     gurgle(.16,.174,9,.61);
   }else if(kind==='maw'){
-    sample('boss',bus,.77,pitch*.78,distance);
+    if(sample(kind,bus,1,pitch,distance))return bus;
     // Deep suction with a rasp that climbs as the ground closes in.
     air(0,1.62,.71*tail,210,1786,1.24,.88,'bandpass',.37);
     tone(0,1.64,.26,48,101,'sine',.51,.52);
     cry(.043,1.67,54,62,193,382,.54,20);
   }else{
     const rate=kind==='brute'?.64:kind==='runner'?1.19:kind==='sprinter'?1.4:1;
-    const call=kind==='brute'?'brute':kind==='walker'?(act==='snarl'?'snarl':'moan'):'runner';
-    const speed=pitch*(kind==='sprinter'?1.22:act==='snarl'?1.08:1);
-    if((act==='preview'||Math.random()<.79)&&sample(call,bus,1,speed,distance))return bus;
+    const call=kind==='walker'?(act==='snarl'?'snarl':'moan'):kind;
+    if(sample(call,bus,1,pitch,distance))return bus;
     if(!sample('growl',bus,.88,pitch*rate,distance))cry(0,1.07,76*rate,109*rate,52*rate,479,.44,19);
   }
   return bus;
