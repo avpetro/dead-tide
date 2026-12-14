@@ -1,8 +1,16 @@
-# Dead Tide v17.0
+# Dead Tide v18.0
 
 A first-person survival game for one to four players. Fight through five districts, escape the horde or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
+
+## Hear the Wretch
+
+Open **Infected → Wretch** and select **Sobs** or **Shriek**. She walks a circuit of the district, including routes from the tunnels, until someone damages or startles her. She can hear a sprint or vault within 7 m, a walking survivor within 4.8 m and a crouched one within 2.4 m. Solid walls and separate floors block a proximity trigger.
+
+Her first provoker gets a 0.78-second warning before the chase. Everyone hears the same wake event wherever they are on the map and sees the survivor’s name. She ignores lures, the evacuation bell and other players. She stays on a downed target and resumes pursuit after a revive. If the player disconnects, she haunts their last position. A lethal first hit produces a final gasp without a chase.
+
+The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby activity. The [Wretch calls](src/tide/wretch-voices.js) and [horde calls](src/tide/horde-voices.js) are embedded in both builds. Other sounds dip briefly for the shriek. Master volume and mute still apply.
 
 ## Fortify a building
 
@@ -55,7 +63,7 @@ Walkers start at about 1.5 m/s at close range and reach about 3.4 m/s by wave 8 
 | First appearance | Infected | What to do |
 | --- | --- | --- |
 | Wave 1 | Blister | Move at least 5 m away. A burst can set off another Blister and kill the infected around it. |
-| Wave 1 | Wretch | Give it space when it goes still. A hit or a close approach wakes it. The scream gives you a moment before the rush. |
+| Wave 1 | Wretch | Listen for sobs, crouch to pass quietly and protect the survivor named when she shrieks. |
 | Wave 2 | Skitter | Move across its path when it crouches. If pinned, press Space. |
 | Wave 2 | Reel | Its tendril can reach 14 m. Sidestep during the cast or get behind cover. If caught, press Space. |
 
@@ -73,9 +81,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v17 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v18 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **17.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **18.0** before joining.
 
 Pick a display name, district, run, difficulty and kit. One person clicks **Open lobby**. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
