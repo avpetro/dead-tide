@@ -1,6 +1,6 @@
 // The hosted page can use its own room service. Calling the same origin also
 // works on networks where two browsers cannot connect directly to each other.
-import {directFrame,restoreFrame,validInfected} from 'tide/frames.js';
+import {directFrame,restoreFrame,validInfected,MAX_HORDE} from 'tide/frames.js';
 import {directLinks} from 'tide/direct.js';
 import {Match} from 'match';
 import {DT,arenaFor,guns,tiers} from 'tide/shared.js';
@@ -34,7 +34,7 @@ async function request(action,body){
   return data;
 }
 
-// Keys otherwise repeat up to 46 times in every update. Tuple order only
+// Keys otherwise repeat once per zombie in every update. Tuple order only
 // applies in transit. The simulation and renderer continue to use named fields.
 export function encodeHorde(enemies){
   return enemies.map(e=>{
@@ -56,7 +56,7 @@ export function encodeHorde(enemies){
 const strains=[undefined,'breaker','brood','maw'];
 const specialKinds=new Set(['blister','wretch','reel','skitter']);
 export function decodeHorde(rows){
-  if(!Array.isArray(rows)||rows.length>46)return null;
+  if(!Array.isArray(rows)||rows.length>MAX_HORDE)return null;
   return rows.map(a=>{
     if(!Array.isArray(a))return a;
     if(a.length>16)return null;
@@ -85,7 +85,7 @@ function validate(s){
   if(!s||s.type!=='state'||!['town','pier','blackwater','ashfield','vesper','fortress'].includes(s.map)||
     !['lobby','wave','break','over','won'].includes(s.phase)||
     ![s.wave,s.age,s.timer,s.left].every(Number.isFinite)||
-    !Array.isArray(s.players)||s.players.length>5||!Array.isArray(s.enemies)||s.enemies.length>46||
+    !Array.isArray(s.players)||s.players.length>5||!Array.isArray(s.enemies)||s.enemies.length>MAX_HORDE||
     !Array.isArray(s.items)||s.items.length>120||!Array.isArray(s.events)||s.events.length>350||
     ![s.bars,s.repair].every(arr=>Array.isArray(arr)&&arr.length===arenaFor(s.map).bars.length&&arr.every(Number.isFinite)))return false;
   for(const p of s.players){
@@ -279,7 +279,7 @@ export function createRelay({allowDirect=true}={}){
       // Even when a newer relay frame was already displayed, advance the
       // independent direct baseline. accept() expands tuples for the game.
       if(Array.isArray(world.players)&&world.players.length<=5&&
-          Array.isArray(world.enemies)&&world.enemies.length<=46&&world.enemies.every(Array.isArray)){
+          Array.isArray(world.enemies)&&world.enemies.length<=MAX_HORDE&&world.enemies.every(Array.isArray)){
         baseline=world;
       }else baseline=null;
       accept({...world},true);

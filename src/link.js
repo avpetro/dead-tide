@@ -1,5 +1,5 @@
 import {queueInput} from 'tide/controls.js';
-import {validInfected} from 'tide/frames.js';
+import {validInfected,MAX_HORDE} from 'tide/frames.js';
 // Single-file client. Solo stays entirely on this machine. In co-op the host
 // simulates the room and a WebRTC data channel carries each guest's inputs.
 import {Match} from 'match';
@@ -7,7 +7,7 @@ import {clamp,DT,arenaFor,guns,tiers} from 'tide/shared.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomKey=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b%32]).join('');
 const name=s=>String(s||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
-const address=c=>'deadtide-v21-'+c;
+const address=c=>'deadtide-v22-'+c;
 function siteKey(){
   const {protocol,origin,pathname}=window.location;
   if(protocol!=='https:'&&protocol!=='http:')return '';
@@ -147,7 +147,7 @@ export function createLink(){
           if(site&&state.shared!==true){fail('This room is private. Ask your host for an invite.');return}
           clearTimeout(deadline);joined=true;state.solo=false;
         }else if(state.type==='state'){
-          if(!joined||!Array.isArray(state.players)||state.players.length>5||!Array.isArray(state.enemies)||state.enemies.length>46)return;
+          if(!joined||!Array.isArray(state.players)||state.players.length>5||!Array.isArray(state.enemies)||state.enemies.length>MAX_HORDE)return;
           if(!['pier','blackwater','town','ashfield','vesper','fortress'].includes(state.map)||typeof state.hunt!=='boolean')return;
           const length=arenaFor(state.map).bars.length;
           if(![state.bars,state.repair].every(v=>Array.isArray(v)&&v.length===length&&v.every(Number.isFinite)))return;

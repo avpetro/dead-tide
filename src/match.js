@@ -1,3 +1,4 @@
+import {initBridges,crankBridge,bridgeState,damageBridge,tickBridges} from 'tide/drawbridges.js';
 import {slash} from 'tide/melee.js';
 import {useTape} from 'tide/blackpine-tapes.js';
 import {orderKeep,leaveKeep,initKeep,keepState,tickKeep,keepAction,keepWave,keepTarget} from 'tide/keep.js';
@@ -29,7 +30,7 @@ import {advanceActions,useActions,actionState} from 'tide/action-clock.js';
 import {actionEdge} from 'tide/controls.js';
 import {mutations,stalk,wakeWretch,headroom,stagger,escapeHold,breakHold,escapeMax,rescuePin,mutationStep,bossStep,onSlain,spawnCue} from 'tide/strains.js';
 import {campaign,bossType,mutationSlot,draw,waveSize as countWave,waveCard,twistAt,pressureState,roleAt,difficultyFor,opening,hordeLimit as capacityFor,spawnBeat,scaleQueue} from 'tide/campaign.js';
-export function waveSize(n,squad){return countWave(n,squad)}
+export function waveSize(n,squad,station=false){return countWave(n,squad,station)}
 // Only the final step onto freight differs from a normal ground pursuit.
 // Keep possible approaches clear of every board, even one rebuilt mid-climb.
 const accessPoints=new WeakMap();
@@ -161,11 +162,13 @@ export class Match{
   restoreBars(){
     this.bars=this.arena.bars.map(b=>b.openInitially?0:100);
     this.repair=this.bars.map(()=>0);
+    initBridges(this);
     this.lastHit=this.bars.map(()=>-5);
     this.solid=solids(this.arena,this.bars,this.wires);
   }
   damageBar(j,amount){
     if(!this.bars[j])return;
+    if(this.drawbridges)return damageBridge(this,j,amount);
     if(amount<100&&protectedBar(this,j))amount*=.45;
     this.bars[j]=Math.max(0,this.bars[j]-amount);
     this.lastHit[j]=this.age;this.repair[j]=0;
@@ -174,6 +177,7 @@ export class Match{
   }
   mend(p,held){
     const st=nearby(p,[...this.players.values()],this.arena,this.bars,this.solid);
+    if(st?.id==='gate')return crankBridge(this,p,st.bar,held);
     if(st?.id!=='repair'||held.has(st.bar))return;
     const j=st.bar,b=this.arena.bars[j];
     if(b.gate!=null&&(this.op?.gates&(1<<b.gate)))return;
@@ -519,7 +523,7 @@ export class Match{
   }
   startWave(size){
     this.phase='wave';this.wave++;keepWave(this);
-    this.total=this.left=this.hunt?6+size*3:waveSize(this.wave,size);
+    this.total=this.left=this.hunt?6+size*3:waveSize(this.wave,size,this.keep);
     this.run.bossAt=opening(this,this.wave);this.run.bossSpawned=false;
     this.run.size=size;this.run.warned=false;this.run.progress=0;
     this.run.base=this.total;this.run.half=Math.ceil(this.total/2);
@@ -541,7 +545,7 @@ export class Match{
     return {x,z,floor,name,kind,count:d.count,seconds:round(Math.max(0,preview?this.timer:this.extracting?this.op.next-this.age:this.next))};
   }
   plan(alive,wave=this.wave){
-    const left=this.extracting?1:wave===this.wave?this.left:this.hunt?6+this.players.size*3:waveSize(wave,this.players.size);
+    const left=this.extracting?1:wave===this.wave?this.left:this.hunt?6+this.players.size*3:waveSize(wave,this.players.size,this.keep);
     const halfway=wave===this.wave?this.run.half-this.spawned:Math.ceil(left/2);
     const untilRush=wave>1&&!this.hunt&&halfway>0?halfway:left;
     const room=wave===this.wave?this.hordeLimit()-this.foes.length:left;
@@ -565,7 +569,7 @@ export class Match{
     // Once file size and the active limit plateau, keep raising the
     // challenge without adding more actors or lengthening the queue.
     const endurance=this.keep?Math.max(0,this.wave-17):0;
-    const vitality=70+Math.min(this.wave-1,16)*12+Math.round(35*Math.log1p(endurance*.2));
+    const vitality=70+Math.min(this.wave-1,16)*12+Math.min(35,endurance)*2+Math.round(35*Math.log1p(endurance*.2));
     const mutation=mutations[kind],strain=boss?bossType(this,this.wave):undefined;
     // Ease into a full-strength Wretch over the first five Station waves.
     const resilience=this.keep&&kind==='wretch'?.56+.11*clamp(this.wave-1,0,4):1;
@@ -764,8 +768,9 @@ export class Match{
     }
     let dx=Math.sin(e.yaw)*e.speed,dz=Math.cos(e.yaw)*e.speed;
     for(const other of this.foes){
-      if(e===other||!sameLevel(e,other))continue;
-      const x=e.x-other.x,z=e.z-other.z,s=x*x+z*z;if(s>.86)continue;
+      // Reject distant neighbors before reading their height and depth.
+      const x=e.x-other.x;if(x*x>.86||e===other)continue;
+      const z=e.z-other.z,s=x*x+z*z;if(s>.86||!sameLevel(e,other))continue;
       const l=Math.sqrt(s)||.001,force=(.93-l)*3.3/l;
       dx+=x*force;dz+=z*force;
     }
@@ -783,6 +788,7 @@ export class Match{
       if(left>7.5&&this.alarm<=7.5||left>4&&this.alarm<=4)this.emit('ring');
     }
     this.age+=DT;for(const key in this.buffs)this.buffs[key]=Math.max(0,this.buffs[key]-DT);
+    if(this.drawbridges)tickBridges(this);
     tickRuins(this);
     if(this.banks)tickPosts(this);
     if(this.keep)tickKeep(this);
@@ -843,6 +849,7 @@ export class Match{
         p.input={...idle,yaw:p.yaw,pitch:p.pitch,use,crouch:!!p.input.crouch};
       }
       const i=p.input;
+      if(!i.use)p.crankLatch=false;
       escapeHold(this,p,i);
       const jumping=p.vault,falling=p.vy< -4;
       // A late packet is different from releasing a key. Never invent
@@ -946,7 +953,7 @@ export class Match{
   state(){
     return {type:'state',defeat:this.defeat,tapes:this.keep?this.tapes:undefined,
       ready:this.phase==='lobby'?[...this.players.values()].filter(q=>q.ready).map(q=>q.id):undefined,keep:keepState(this),core:coreState(this),options:this.options,operation:operationState(this),signals:this.signals||[],
-      ...(['over','won'].includes(this.phase)?{record:this.record||null,log:this.op?.events||[]}:{}),found:this.found,lead:this.lead,capacity:this.capacity,solo:this.solo,alarm:round(this.alarm||0),alarmUsed:!!this.alarmUsed,map:this.arena.id,hunt:this.hunt,bars:this.bars.slice(),repair:this.repair.map(round),host:this.host,phase:this.phase,wave:this.wave,timer:round(Math.max(0,this.timer)),paused:this.paused,
+      ...(['over','won'].includes(this.phase)?{record:this.record||null,log:this.op?.events||[]}:{}),found:this.found,lead:this.lead,capacity:this.capacity,solo:this.solo,alarm:round(this.alarm||0),alarmUsed:!!this.alarmUsed,map:this.arena.id,hunt:this.hunt,bars:this.bars.slice(),drawbridges:bridgeState(this),repair:this.repair.map(round),host:this.host,phase:this.phase,wave:this.wave,timer:round(Math.max(0,this.timer)),paused:this.paused,
       echoAt:this.age-this.echoAt<4.8?round(this.echoAt):undefined,
       banks:bankState(this),storms:this.storms?.map(q=>({...q}))||[],
       breach:this.breachState(),ruins:this.ruins,wires:this.wires.map(w=>({...w})),
