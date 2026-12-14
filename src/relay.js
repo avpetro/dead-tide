@@ -151,12 +151,13 @@ export function createRelay({allowDirect=true}={}){
   function control(id,m,fast){
     const p=match.players.get(id),peer=peers.get(id);
     if(!peer||!p||!m||p===self||(m.round!==undefined&&m.round!==round))return;
-    if(m.type==='buy'||m.type==='interact'){
+    if(['buy','interact','standby','customize'].includes(m.type)){
       if(m.order!==undefined){
         if(!Number.isSafeInteger(m.order)||m.order<=peer.purchase)return;
         peer.purchase=m.order;
       }
-      if(m.type==='interact'||typeof m.item==='string')apply(match,p,m);
+      if(m.type==='customize'||m.type==='standby'){if(apply(match,p,m))publish()}
+      else if(m.type==='interact'||typeof m.item==='string')apply(match,p,m);
     }else if(m.type==='input'){
       // Leave space to recover short stalls without dropping the steps
       // between a click and a reload. Revert to a small queue once caught up.
@@ -410,9 +411,10 @@ export function createRelay({allowDirect=true}={}){
         const previous=match.phase;
         apply(match,self,m);
         if(m.type==='start'&&previous!==match.phase){round++;publish()}
-      }else if(paths&&(m.type==='input'||m.type==='buy'||m.type==='interact')){
+        else if(previous==='lobby'&&m.type==='customize')publish()
+      }else if(paths&&['input','buy','interact','standby','customize'].includes(m.type)){
         m.round=round;
-        if(m.type==='buy'||m.type==='interact'){
+        if(['buy','interact','standby','customize'].includes(m.type)){
           m.order=++purchase;
           paths.send(hostId,JSON.stringify({inputs:[m]}));
           if(purchases.length<40)purchases.push(m);

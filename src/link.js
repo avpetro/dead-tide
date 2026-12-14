@@ -7,7 +7,7 @@ import {clamp,DT,arenaFor,guns,tiers} from 'tide/shared.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomKey=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b%32]).join('');
 const name=s=>String(s||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
-const address=c=>'deadtide-v20-'+c;
+const address=c=>'deadtide-v21-'+c;
 function siteKey(){
   const {protocol,origin,pathname}=window.location;
   if(protocol!=='https:'&&protocol!=='http:')return '';
@@ -22,6 +22,7 @@ function siteCode(key){
 }
 const num=x=>Number.isFinite(x)?x:0;
 export function apply(room,p,m,bufferSize=5){
+  if(m.type==='customize'||m.type==='standby')return room.customize(p,m);
   if(m.type==='emote')room.emote(p,m.emote);
   if(m.type==='mark')room.mark(p);
   if(m.type==='interact')room.interact(p,m);
@@ -63,7 +64,7 @@ export function createLink(){
         if(m.site&&m.site!==site){
           conn.send(JSON.stringify({type:'error',text:'This shared room belongs to a different site. Ask the host for a private invite.'}));return
         }
-        player=room.add(randomKey(12),name(m.name),m.kit,m.finish);
+        player=room.add(randomKey(12),name(m.name),m.kit,m.finish,m.character);
         if(!player){conn.send(JSON.stringify({type:'error',text:'This room is full.'}));return}
         clearTimeout(giveUp);connected.set(player.id,conn);
         conn.send(JSON.stringify({type:'welcome',id:player.id,code:room.code,solo:false,shared:!!site}));
@@ -73,7 +74,7 @@ export function createLink(){
     conn.on('close',bye);conn.on('error',bye)
   }
   function host(m,code){
-    room=new Match(code,m.mode==='solo',m.map,m.hunt,m.mode==='host'?m.capacity:5);room.configure(m);self=room.add(randomKey(12),name(m.name),m.kit,m.finish);
+    room=new Match(code,m.mode==='solo',m.map,m.hunt,m.mode==='host'?m.capacity:5);room.configure(m);self=room.add(randomKey(12),name(m.name),m.kit,m.finish,m.character);
     if(room.solo)room.begin(self.id);
     deliver({type:'welcome',id:self.id,code,solo:room.solo,shared:!!site});
     if(closed)return;
