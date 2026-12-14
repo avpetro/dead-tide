@@ -1,3 +1,4 @@
+import {reelTarget} from 'tide/reel.js';
 import {workPost,tickPosts,bankState,resetPosts} from 'tide/holdouts.js';
 import {operationAction,operationState,beginEvac,signal,initOperation,tickOperation,lateSpawn,protectedBar} from 'tide/operations.js';
 import {roomOptions} from 'tide/schedule.js';
@@ -17,11 +18,11 @@ import {plan} from 'tide/loadouts.js';
 import {deploy,tickSupport,rescueWipe} from 'tide/support.js';
 import {advanceEnemy,traceEnemy} from 'tide/precise.js';
 import {entries,inspectable,nextLead} from 'tide/trail.js';
-import {DT,LIMIT,R,clamp,guns,clear,dist,intersect,move,slide,nearby,arenaFor,solids,stats,tiers,toBox,inside,sameLevel,forgeCosts,armorCosts,armorReduction,speedCosts,speedBoost,prices} from 'tide/shared.js';
+import {DT,LIMIT,R,clamp,guns,clear,dist,intersect,move,slide,nearRescue,nearby,arenaFor,solids,stats,tiers,toBox,inside,sameLevel,forgeCosts,armorCosts,armorReduction,speedCosts,speedBoost,prices} from 'tide/shared.js';
 import {buildGraph,roofGoal} from 'tide/paths.js';
 import {advanceActions,useActions,actionState} from 'tide/action-clock.js';
 import {actionEdge} from 'tide/controls.js';
-import {mutations,stalk,wakeWretch,headroom,stagger,escapeHold,mutationStep,bossStep,onSlain,spawnCue} from 'tide/strains.js';
+import {mutations,stalk,wakeWretch,headroom,stagger,escapeHold,breakHold,escapeMax,rescuePin,mutationStep,bossStep,onSlain,spawnCue} from 'tide/strains.js';
 import {campaign,bossType,mutationSlot,draw,waveSize as countWave,waveCard,twistAt,pressureState,roleAt,difficultyFor,opening,hordeLimit as capacityFor,spawnBeat,scaleQueue} from 'tide/campaign.js';
 export function waveSize(n,squad){return countWave(n,squad)}
 // Only the final step onto freight differs from a normal ground pursuit.
@@ -134,7 +135,7 @@ function init(p,hunt,arena){
   Object.assign(p,{x,y:0,z,floor:0,vx:0,vy:0,vz:0,ledge:0,queuedJump:0,gaps:0,yaw:0,pitch:0,hp:100,speed:0,
     primarySlot:hunt?2:1,gun:hunt?'ripper':'spark',loadout:[gunState('spark',p.finish),gunState('ripper',p.finish)],readyAt:{},reload:0,reloadSeq:0,
     bag:freshBag(),itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
-    points:startingCredits(hunt),held:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
+    points:startingCredits(hunt),held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
     inventory:{},queue:[],input:{...idle},aimHeld:false,ack:0,revive:0,swap:0,missed:0});
   for(const clip of p.loadout)p.inventory[clip.id]=clip;
   initKit(p);
@@ -181,12 +182,12 @@ export class Match{
   }
   configure(m){this.options=roomOptions(m,this.arena.id,this.hunt)}
   emote(p,kind){
-    if(!['wave','break'].includes(this.phase)||this.paused||this.shopping||p.hp<=0||p.nextEmote>this.age)return;
+    if(!['wave','break'].includes(this.phase)||this.paused||this.shopping||p.hp<=0||p.held||p.nextEmote>this.age)return;
     if(!['wave','laugh','flip','moon','dance','salute','heart','panic'].includes(kind))return;
     p.emote=kind;p.emoteAt=this.age;p.nextEmote=this.age+2.8;
   }
   mark(p){signal(this,p)}
-  interact(p,m){operationAction(this,p,m)}
+  interact(p,m){if(!p.held)operationAction(this,p,m)}
   finishOperation(all){beginEvac(this,all)}
   add(id,name,kit,finish){
     if(this.players.size>=this.capacity)return false;
@@ -205,6 +206,7 @@ export class Match{
     if(this.signals)this.signals=this.signals.filter(q=>q.slot!==this.players.get(id)?.slot);
     // Remember the actual spot, never the slot a new player could inherit.
     const leaving=this.players.get(id);
+    if(leaving)breakHold(this,leaving);
     if(leaving)for(const e of this.foes)if(e.kind==='wretch'&&e.lock===id){
       e.abandoned={x:leaving.x,z:leaving.z,floor:leaving.floor,hp:0};
       e.victim=null;e.repath=0;
@@ -261,7 +263,7 @@ export class Match{
     this.shopping=open===true&&atStore(p,this.arena);p.queue=[];
   }
   buy(p,item){
-    if(typeof item!=='string'||!['break','wave'].includes(this.phase)||!p.hp||this.paused)return;
+    if(typeof item!=='string'||!['break','wave'].includes(this.phase)||!p.hp||p.held||this.paused)return;
     if(item==='gift:0'||item==='gift:1')return buyField(this,p,item);
     if(!atStore(p,this.arena)){
       this.emit('notice',{id:p.id,text:'Reach the trader first  ·  B to locate'});return
@@ -339,6 +341,7 @@ export class Match{
   }
   act(p,i){
     p.yaw=i.yaw;p.pitch=i.pitch;
+    if(p.held)return;
     if(workPost(this,p,i))return;
     if(i.deploy)deploy(this,p);
     if(i.item==='kit')activateKit(this,p);
@@ -357,7 +360,7 @@ export class Match{
       e.contributors.set(p.id,this.age);
     }
     if(e.strain==='breaker'&&e.rest>0)raw*=1.42;
-    e.hp-=raw*(head?(e.kind==='warden'?1.75:2.45):1)*(this.buffs.surge>0?2:1);e.hurt=.18;
+    e.hp-=raw*(head?(e.kind==='warden'||e.kind==='wretch'?1.75:2.45):1)*(this.buffs.surge>0?2:1);e.hurt=.18;
     if(e.kind==='wretch'&&raw>0)wakeWretch(this,e,p);
     if(e.hp<=0){
       onSlain(this,e,p);
@@ -502,7 +505,7 @@ export class Match{
     const mutation=mutations[kind],strain=boss?bossType(this,this.wave):undefined;
     const hp=boss?Math.round((this.hunt?3950:Math.min(9700,3080+this.wave*345))*
       (1+.68*(this.players.size-1))*(1+.08*rank)):
-      Math.round(vitality*(mutation?.hp??(brute?3.6:quick?.8:1)));
+      Math.round(vitality*(mutation?mutation.hp*(1+(this.players.size-1)*(kind==='wretch'?.26:.12)):(brute?3.6:quick?.8:1)));
     const growth=Math.min((this.wave-1)*.264,2.72);
     const pace=boss?(strain==='breaker'?2.91:strain==='brood'?2.55:3.19)+rank*.13:
       (mutation?.pace??(quick?3.42:brute?1.37:1.46))+
@@ -541,6 +544,7 @@ export class Match{
     if(!p.hp)this.downPlayer(p);
   }
   downPlayer(p){
+    breakHold(this,p);p.post=null;
     p.hp=0;p.shove=null;p.held=0;p.emote='';p.crouch=0;p.queue=[];p.missed=p.gaps=0;p.vx=p.vz=p.speed=p.queuedJump=p.ledge=0;p.input={...idle};p.aimHeld=false;this.emit('down',{id:p.id,name:p.name});
   }
   special(e,alive,t,d){return bossStep(this,e,alive,t,d)}
@@ -596,6 +600,10 @@ export class Match{
       }
     }
     if(mutationStep(this,e,t,d,DT*pace))return;
+    if(e.kind==='reel'&&!e.crossing){
+      const perch=reelTarget(this,e,t,d);
+      if(perch){t=perch;d=Math.max(2,dist(e,t))}
+    }
     const climbTime=DT*pace;
     if(facadeStep(this,e,t,climbTime))return;
     if(e.crossing){climbStep(e,climbTime);return}
@@ -665,7 +673,7 @@ export class Match{
     }
     if(home===goal&&!mount&&d<reach&&clear(e,t,0,this.solid)){
       e.speed=0;e.yaw=Math.atan2(t.x-e.x,t.z-e.z);
-      if((!wretch||t.hp>0)&&!t.attractor&&e.cool<=0&&t.grace<=0){e.cool=1.3;e.attack=.42;e.victim=t.id}
+      if((!wretch||t.hp>0)&&!t.attractor&&e.cool<=0&&t.grace<=0){e.cool=wretch?.87:1.3;e.attack=wretch?.325:.42;e.victim=t.id}
     }else{
       const a=e.goal;e.yaw=Math.atan2(a.x-e.x,a.z-e.z);
       // Close the long gaps on the larger streets, ease back into melee range.
@@ -673,15 +681,14 @@ export class Match{
       // Maintain the early shamble on approach. A late runner can overtake
       // a walking survivor, but a full sprint still creates space.
       const travel=closing?6.0:Math.min(6.6,3.45+.38*this.wave);
-      const speed=e.awake?Math.min(7.32,6.15+this.wave*.15):
-        e.pace+clamp((d-11)/(closing?9:22),0,1)*Math.max(0,travel-e.pace);
+      const speed=e.pace+clamp((d-11)/(closing?9:22),0,1)*Math.max(0,travel-e.pace);
       if(e.kind==='walker'&&e.hurt>0&&twistAt(this)==='Second wind')e.sprintTo=this.age+1.6;
       const boost=e.stage===3?1.41:e.stage===2?1.16:e.sprintTo>this.age?1.62:1;
-      e.speed=speed*strideFactor(e,this.age)*boost*pace*(e.hurt>0?.52:1);
+      e.speed=speed*strideFactor(e,this.age)*boost*pace*(e.hurt>0?e.awake?.93:mutations[e.kind]?.82:.52:1);
     }
     if(e.attack>0&&e.attack<.21&&e.victim){
       const p=this.players.get(e.victim);e.victim=null;
-      if(p&&(!wretch||!e.abandoned&&p.id===e.lock)&&home===deck(p,this.arena)&&sameLevel(p,e)&&p.y<1.1&&dist(p,e)<reach+.34&&clear(e,p,0,this.solid))this.hit(p,e,e.kind==='warden'?42:e.kind==='brute'?39:e.kind==='wretch'?33:21);
+      if(p&&(!wretch||!e.abandoned&&p.id===e.lock)&&home===deck(p,this.arena)&&sameLevel(p,e)&&p.y<1.1&&dist(p,e)<reach+.34&&clear(e,p,0,this.solid))this.hit(p,e,e.kind==='warden'?42:e.kind==='brute'?39:e.kind==='wretch'?39:21);
     }
     let dx=Math.sin(e.yaw)*e.speed,dz=Math.cos(e.yaw)*e.speed;
     for(const other of this.foes){
@@ -717,7 +724,7 @@ export class Match{
     }
     // A downed teammate must land somewhere reachable for a revive.
     for(const p of all)if(!p.hp&&(p.vault||p.y>0))move(p,idle,this.solid);
-    const revivers=new Set,repairs=new Set;
+    const revivers=new Set,rescues=new Set,repairs=new Set;
     for(const p of alive){
       p.grace-=DT;p.since+=DT;
       if(p.since>(p.perks.includes('medic')?2:5)+(twistAt(this)==='Fever'?4:0))p.hp=Math.min(100,p.hp+DT*8);
@@ -782,10 +789,20 @@ export class Match{
         this.echoAt=this.age;
         this.emit('echo',{...echo.source,floor:echo.floor,cue:echo.cue});
       }
+      const pinned=i.use&&nearRescue(p,all,this.solid);
+      if(pinned){
+        // Rescue takes priority over trading, repairing and collecting clues.
+        i.buy=i.fire=false;
+        if(!rescues.has(pinned.id)){
+          rescues.add(pinned.id);
+          rescuePin(this,p,pinned);
+        }
+      }
       this.act(p,i);
       i.deploy=i.buy=i.switch=i.load=i.jump=false;
       i.slot=0;i.item='';
-      if(i.use&&!p.vault&&p.y<.8){
+      if(p.held)continue;
+      if(i.use&&!pinned&&!p.vault&&p.y<.8){
         const victim=all.find(q=>q.hp<=0&&sameLevel(p,q)&&dist(q,p)<2.65&&clear(p,q,0,this.solid));
         if(!victim)this.mend(p,repairs);
         if(victim&&!revivers.has(victim.id)){
@@ -803,18 +820,22 @@ export class Match{
       }
     }
     this.repair.forEach((_,i)=>{if(!repairs.has(i))this.repair[i]=0});
-    for(const p of all)if(!revivers.has(p.id))p.revive=0;
+    for(const p of all){
+      if(!revivers.has(p.id))p.revive=0;
+      if(!rescues.has(p.id))p.rescue=0;
+    }
     this.items=this.items.filter(q=>(q.life-=DT)>0);
     stepItems(this);
     this.tickBurns();
     if(this.supports.length)tickSupport(this,all);
     tickOperation(this,alive);
+    if(this.phase==='won')for(const p of all)breakHold(this,p);
     this.foes=this.foes.filter(e=>e.hp>0);
     if(this.phase==='break'&&this.timer<=2.4&&this.director?.wave!==this.wave+1)this.plan(alive,this.wave+1);
     if(this.phase==='break'&&(this.timer-=DT)<=0){
       this.startWave(all.length);
     }
-    if(this.hunt&&this.bossDefeated){this.phase='won';this.left=0;this.foes=[];return}
+    if(this.hunt&&this.bossDefeated){for(const p of all)breakHold(this,p);this.phase='won';this.left=0;this.foes=[];return}
     if(this.phase==='wave'&&this.extracting){
       if(!this.director?.count&&this.op.next-this.age<1.85&&this.foes.length<6+alive.length*2)this.plan(alive);
       for(const e of this.foes){this.chase(e,alive);advanceEnemy(e,DT)}
@@ -857,7 +878,7 @@ export class Match{
       supports:this.supports.map(s=>({...s,life:round(s.life),arrive:round(s.arrive)})),
       title:this.waveTitle,total:this.total,relay:null,pressure:pressureState(this),
       left:this.foes.length+this.left,age:round(this.age),buffs:this.buffs,items:this.items,
-      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,name:p.name,slot:p.slot,finish:p.finish,vault:p.vault,aim:p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
+      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),rescue:round(p.rescue),name:p.name,slot:p.slot,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
       enemies:this.foes.map(e=>({id:e.id,burning:e.burn?true:undefined,chilled:e.chillUntil>this.age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
         floor:round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),x:round(e.x),z:round(e.z),yaw:round(e.yaw),kind:e.kind,gait:e.pose?round(e.pose.cycle):undefined,climb:e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined,...(e.kind==='warden'?{hp:Math.ceil(e.hp),max:e.max,duck:e.duck||undefined,charge:round(e.charge),rest:e.rest>0?round(e.rest):undefined}:{}),speed:round(e.speed),hurt:round(e.hurt),attack:round(e.attack)})),
       events:this.events.splice(0)};
