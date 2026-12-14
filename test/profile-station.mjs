@@ -5,7 +5,7 @@
 import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {Match,apply,encodeHorde,directFrame,DT} from '../server/simulation.mjs';
-import {packFrame} from '../src/tide/wire.js';
+import {packFrame,roomSnapshot} from '../src/tide/wire.js';
 
 function stats(values){
   const sorted=values.toSorted((a,b)=>a-b);
@@ -40,8 +40,8 @@ if(fortified){
   if(game.keep.units.filter(q=>q?.level===2).length!==24||game.keep.drones.length!==2)throw Error('Incomplete defenses');
   for(const p of players.slice(0,2))Object.assign(p,{floor:builder.floor,x:p.slot?2:-2,z:2});
 }
-const delay=[],bytes=[],warmup=fortified?500:1000;
-let peak=0,fullAt=0,live=0,base;
+const delay=[],packets=[],bytes=[],warmup=fortified?500:1000;
+let peak=0,fullAt=0,live=0,swimmers=0,base;
 for(let frame=1;frame<=(fortified?6400:4000);frame++){
   // Prevent a wipe from shortening the sample. Rotate through the crowd
   // after warm-up to keep later approaches moving at close to capacity.
@@ -55,16 +55,19 @@ for(let frame=1;frame<=(fortified?6400:4000);frame++){
   });
   game.step();
   const s=game.state();
-  const world=JSON.parse(JSON.stringify({...s,dedicated:true,round:1,frame,enemies:encodeHorde(s.enemies)}));
+  s.dedicated=true;s.round=1;s.frame=frame;
+  const prepare=performance.now();
+  const world=roomSnapshot(s,encodeHorde(s.enemies));
   const packet=JSON.stringify(packFrame(directFrame(base,world,200)));
-  const elapsed=performance.now()-start;
+  const end=performance.now();
   base=world;
   const count=game.foes.length;
+  swimmers=Math.max(swimmers,game.foes.reduce((n,e)=>n+(e.swim>.5?1:0),0));
   if(count>peak){peak=count;fullAt=frame*DT}
   if(count>64||game.phase!=='wave')throw Error('Invalid pressure sample at tick '+frame);
   if(frame<=warmup)continue;
-  delay.push(elapsed);bytes.push(Buffer.byteLength(packet));live+=count;
+  delay.push(end-start);packets.push(end-prepare);bytes.push(Buffer.byteLength(packet));live+=count;
 }
 console.log('Four players, Blackpine Nightmare wave 24. Simulation and packet times in ms.');
 console.log({fortified,spawned:game.spawned,ticks:delay.length,stepMs:1000*DT,peak,firstPeakSeconds:+fullAt.toFixed(3),averageHorde:+(live/delay.length).toFixed(2),
-  ms:stats(delay),bytesPerGuest:stats(bytes)});
+  peakSwimmers:swimmers,overBudget:delay.filter(ms=>ms>1000*DT).length,ms:stats(delay),packetMs:stats(packets),bytesPerGuest:stats(bytes)});
