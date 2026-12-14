@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 
 const hooks=registerHooks({
@@ -97,4 +99,26 @@ test('every finish has a distinct signature, accents are local, and hits and vol
   assert.equal(playFinish('signal','kill'),false);
   setAudio(0,false);
   assert.equal(playFinish('signal'),false);
+});
+
+// A valid MP3 can still contain silence if a fade ran before the trim.
+// Inspect the samples of every embedded take, including the rare collapse.
+test('Blackpine embeds all six drawbridge clips with audible samples',t=>{
+  const page=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  const bank=JSON.parse(page.match(/window\.sfx=(.+);/)[1]);
+  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0'];
+  const encoded=clips.map(name=>{
+    const uri=bank[name+'.mp3'];
+    assert.match(uri,/^data:audio\/mpeg;base64,/,name);
+    return Buffer.from(uri.split(',')[1],'base64');
+  });
+  for(const [i,input] of encoded.entries()){
+    const result=spawnSync('ffmpeg',['-v','error','-i','pipe:0','-ac','1','-ar','16000','-f','s16le','pipe:1'],{input});
+    if(result.error?.code==='ENOENT')return t.skip('Install ffmpeg to check decoded sound levels');
+    assert.equal(result.status,0,clips[i]+' '+result.stderr);
+    let energy=0;
+    const pcm=result.stdout;
+    for(let j=0;j<pcm.length;j+=2)energy+=(pcm.readInt16LE(j)/32768)**2;
+    assert.ok(pcm.length>16000&&Math.sqrt(energy/(pcm.length/2))>.012,clips[i]+' is short or silent');
+  }
 });

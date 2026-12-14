@@ -85,6 +85,11 @@ test('station guidance prioritizes emergencies, filters out other buyers and ide
   s.keep.deliveries=[{id:'b',eta:0}];assert.deepEqual(guide().markers,[]);
   s.keep.deliveries.push({id:p.id,eta:2});s.keep.drop=true;
   assert.deepEqual(guide().markers.map(m=>m.q.type),['delivery','drop']);
+  s.keep.units[8]={kind:'wire',hp:450,max:500,attacked:true};
+  assert.ok(!guide().markers.some(m=>m.q.type==='field'));
+  s.keep.units[8].hp=75;
+  assert.match(guide().info,/North perimeter/);
+  s.keep.units[8]=null;
   s.keep.units[2]={hp:75,max:100,attacked:true};
   assert.match(guide().info,/East/);
   s.core.underAttack=true;assert.match(guide().info,/Generator/);

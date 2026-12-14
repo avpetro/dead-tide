@@ -1,5 +1,6 @@
 // Run with node test/profile-station.mjs after rebuilding the server.
 // Add --fortified to deploy two drones and upgrade all defenses first.
+// Add --endurance for a full wave 52, using simulated kills to cycle the cap.
 // Time input, simulation and a shared dedicated-room packet at 40 Hz.
 // Excludes rendering, network latency, startup and client decoding.
 import {readFileSync} from 'node:fs';
@@ -16,9 +17,10 @@ const game=new Match('BLACKP',false,'fortress',false,4);
 game.dedicated=true;
 Object.assign(game.options,{seed:52023,difficulty:'nightmare'});
 for(let i=0;i<4;i++)game.add('player'+i,'Player '+i,'repair');
-game.begin('player0');game.wave=23;game.timer=0;game.step();
+const endurance=process.argv.includes('--endurance');
+game.begin('player0');game.wave=endurance?51:23;game.timer=0;game.step();
 const players=[...game.players.values()];
-const fortified=process.argv.includes('--fortified');
+const fortified=endurance||process.argv.includes('--fortified');
 if(fortified){
   // Use the release's actual locations and submit ordinary purchase actions.
   const modules=JSON.parse(readFileSync('public/index.html','utf8').match(/const modules=(.+);/)[1]);
@@ -32,21 +34,27 @@ if(fortified){
   builder.points=1000000;
   for(const q of keepSites()){
     const id=q.type==='roof'?'sentry':q.type==='field'?(q.index%2?'wire':'fence'):null;
-    const choices=id?[id,'upgrade1-'+id,'upgrade2-'+id]:q.type==='helipad'?['patrol1','frost2']:[];
+    const choices=id?[id,...Array.from({length:q.type==='field'?4:2},(_,i)=>'upgrade'+(i+1)+'-'+id)]:q.type==='helipad'?['patrol1','frost2']:[];
     if(!choices.length)continue;
     Object.assign(builder,{x:q.x,z:q.z,floor:q.floor});
     for(const option of choices)apply(game,builder,{type:'interact',choice:'keep:'+q.index+':'+option});
   }
-  if(game.keep.units.filter(q=>q?.level===2).length!==24||game.keep.drones.length!==2)throw Error('Incomplete defenses');
+  if(game.keep.units.filter((q,i)=>q?.level===(i<8?2:4)).length!==24||game.keep.drones.length!==2)throw Error('Incomplete defenses');
   for(const p of players.slice(0,2))Object.assign(p,{floor:builder.floor,x:p.slot?2:-2,z:2});
 }
 const delay=[],packets=[],bytes=[],warmup=fortified?500:1000;
 let peak=0,fullAt=0,live=0,swimmers=0,base;
-for(let frame=1;frame<=(fortified?6400:4000);frame++){
+for(let frame=1;frame<=(endurance?39000:fortified?6400:4000);frame++){
   // Prevent a wipe from shortening the sample. Rotate through the crowd
   // after warm-up to keep later approaches moving at close to capacity.
   game.core.hp=1000;
   if(!fortified&&frame>warmup&&frame%120===0)game.foes.splice(0,3);
+  // Keep a full crowd moving even when all the posts fall. Cycle the
+  // oldest attacker, then let the real simulation handle rewards, spawns,
+  // defense wear and the break transition. This is a load test only.
+  if(endurance&&frame%11===0&&(game.foes.length>=64||!game.left)&&game.foes.length){
+    game.damage(players[frame%4],game.foes[0],1e6,false,true);
+  }
   const start=performance.now();
   players.forEach((p,i)=>{
     p.grace=100;
@@ -64,10 +72,13 @@ for(let frame=1;frame<=(fortified?6400:4000);frame++){
   const count=game.foes.length;
   swimmers=Math.max(swimmers,game.foes.reduce((n,e)=>n+(e.swim>.5?1:0),0));
   if(count>peak){peak=count;fullAt=frame*DT}
+  if(endurance&&game.phase==='break'&&!count)break;
   if(count>64||game.phase!=='wave')throw Error('Invalid pressure sample at tick '+frame);
   if(frame<=warmup)continue;
   delay.push(end-start);packets.push(end-prepare);bytes.push(Buffer.byteLength(packet));live+=count;
 }
-console.log('Four players, Blackpine Nightmare wave 24. Simulation and packet times in ms.');
+if(endurance&&(game.phase!=='break'||game.spawned!==game.total))throw Error('Incomplete endurance run');
+console.log('Four players, Blackpine Nightmare wave '+game.wave+'. Simulation and packet times in ms.');
+if(endurance)console.log('Surviving field defenses',game.keep.units.slice(8).filter(Boolean).length,'of 16');
 console.log({fortified,spawned:game.spawned,ticks:delay.length,stepMs:1000*DT,peak,firstPeakSeconds:+fullAt.toFixed(3),averageHorde:+(live/delay.length).toFixed(2),
   peakSwimmers:swimmers,overBudget:delay.filter(ms=>ms>1000*DT).length,ms:stats(delay),packetMs:stats(packets),bytesPerGuest:stats(bytes)});

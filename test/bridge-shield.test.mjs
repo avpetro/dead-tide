@@ -33,10 +33,10 @@ for(const strain of ['breaker','maw','brood']){
       Object.assign(p,{x:b.x-b.dx*2,z:b.z-b.dz*2,grace:0});
       const strike=()=>slam(g,p,strain,b.x+b.dx*2,b.z+b.dz*2);
       strike();
-      assert.equal(g.bars[j],67);
+      assert.equal(g.bars[j],96);
       assert.equal(p.hp,100);
       assert.ok(!p.shove);
-      g.damageBar(j,200);
+      g.damageBar(j,1000);
       // The falling deck still occupies the opening until it lands.
       strike();
       assert.equal(p.hp,100);

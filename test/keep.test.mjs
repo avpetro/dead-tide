@@ -120,19 +120,20 @@ test('A sentry can see approaching packs but cannot shoot through the roof or wa
   g.age=.32;tickKeep(g);assert.ok(foe.hp<prev);
 });
 
-test('Wire hurts and slows across the span, while fences hold a pack until breached',()=>{
+test('Wire slows without damaging across the span, while a fence stops an attacker until breached',()=>{
   const {g,p}=setup();
   p.points=350;
   stand(p,8);use(g,p,8,'wire');stand(p,9);use(g,p,9,'fence');
-  g.phase='wave';g.wave=1;g.age=1;
+  g.phase='wave';g.wave=1;g.age=1;g.left=20;
   const side=enemy(8),front=enemy(9),out=enemy(8,3);
   side.x+=5;
   g.foes=[side,front,out];tickKeep(g);
-  assert.ok(side.hp<2000&&side.slowUntil>g.age);
+  assert.equal(side.hp,2000);assert.ok(side.slowUntil>g.age);
   assert.ok(front.blockedUntil>g.age);assert.equal(front.hp,2000);
   assert.equal(out.hp,2000);assert.equal(out.slowUntil,undefined);
-  for(let i=0;i<18;i++){g.age++;tickKeep(g)}
-  assert.equal(g.keep.units[8],null);assert.equal(g.keep.units[9],null);
+  for(let i=0;i<405;i++){g.age+=.1;tickKeep(g)}
+  assert.equal(g.keep.units[8].hp,44);
+  assert.equal(side.hp,2000);assert.equal(g.keep.units[9],null);
   assert.ok(front.blockedUntil<g.age);
 });
 
@@ -364,7 +365,7 @@ test('Drone routes reach every quadrant and pulses respect launch, phase, cover 
   assert.ok(g.events.some(e=>e.type==='kill'&&e.id===friend.id&&e.cause==='drone'));
 });
 
-test('Every build has two priced upgrades. Occupied pads, stale choices and spent charges are respected',()=>{
+test('Roof sites have two upgrades and field sites have four. Respect occupancy, stale orders and spent charges',()=>{
   for(const [i,kind] of [[0,'sentry'],[0,'comet'],[0,'minigun'],[8,'wire'],[8,'fence']]){
     const {g,p,friend}=setup(),{cost,max,upgrades,limit}=keepCatalog[kind];
     stand(p,i);stand(friend,i);p.points=10000;friend.points=10000;
@@ -376,7 +377,8 @@ test('Every build has two priced upgrades. Occupied pads, stale choices and spen
     }
     if(limit)Object.assign(g.banks[i],{left:limit-3,ready:9});
     let spent=cost;
-    for(const level of [1,2]){
+    assert.equal(upgrades.length,limit?2:4);
+    for(let level=1;level<=upgrades.length;level++){
       const wrong='upgrade'+level+'-other',id='upgrade'+level+'-'+kind;
       use(g,p,i,wrong);u.hp=1;
       const options=keepChoices(sites[i],keepState(g));
@@ -385,7 +387,7 @@ test('Every build has two priced upgrades. Occupied pads, stale choices and spen
       use(g,p,i,id);use(g,friend,i,id);
       spent+=upgrades[level-1];
       assert.equal(p.points,10000-spent);assert.equal(friend.points,10000);
-      assert.equal(u.level,level);assert.equal(u.hp,Math.round(max*(1+.5*level)));
+      assert.equal(u.level,level);assert.equal(u.hp,limit?Math.round(max*(1+.5*level)):keepCatalog[kind].capacity[level]);
       assert.equal(u.max,u.hp);assert.equal(u.power,1+.25*level);
       if(limit){
         assert.equal(posts('fortress',keepState(g))[i].limit,limit*u.power);
@@ -409,9 +411,9 @@ test('Tier three boosts automatic, mounted and field defense effects in play',()
       assert.equal(2000-foe.hp,kind==='comet'?372:78);
     }else{
       tickKeep(g);
-      if(kind==='fence')assert.equal(g.keep.units[i].hp,770-19);
+      if(kind==='fence')assert.equal(g.keep.units[i].hp,600-2);
       else if(kind==='wire'){
-        assert.equal(foe.slowUntil,.45*1.5);assert.equal(2000-foe.hp,36);
+        assert.equal(foe.slowUntil,.45*1.5);assert.equal(foe.hp,2000);assert.equal(g.keep.units[i].hp,179);
       }else assert.equal(2000-foe.hp,44);
     }
   }
