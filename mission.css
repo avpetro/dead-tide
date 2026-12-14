@@ -79,6 +79,10 @@
 }
 #hud #danger-cue.held b{color:#ffbe97}
 #hud #danger-cue.held i{height:4px;background:#ffb37d}
+#hud #danger-cue.struggling i{
+  width:100%;height:6px;background:linear-gradient(to right,#ffe5a2,#ffac68 var(--left),#180e0b var(--left));
+  mask-image:repeating-linear-gradient(to right,#000 0 calc(100% / 6 - 3px),transparent calc(100% / 6 - 3px) calc(100% / 6))
+}
 #dt-waypoints>span.rescue{
   background:linear-gradient(100deg,#7c2016f7,#3c1413e8);border-left:3px solid #ff785e;
   box-shadow:0 1px 6px #14010199;z-index:1

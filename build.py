@@ -55,7 +55,7 @@ def build():
     base = read(ROOT / "source.html")
     if base.count("__MODULES__") != 1:
         raise ValueError("Check the asset and module placeholders in source.html")
-    css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css"))
+    css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css", "launch.css", "squad-room.css"))
     credits = read(ROOT / "CREDITS.md").replace("</", r"<\/")
     base = base.replace("</body>", f'<script type="text/plain" id="district-credits">\n{credits}\n</script>\n</body>')
     base = base.replace("</style>", css + "\n</style>", 1)

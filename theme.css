@@ -552,7 +552,7 @@
   .dt-front .dt-runs button {font-size:14px}
 }
 #shell.dt-front[data-biome=fortress]:not(.inplay) #art {
-  background-image:linear-gradient(90deg,#0411129c 4%,#07151542 31%,transparent 64%),url(data:image/jpeg;base64,{{assets/menu/fortress.jpg}});
+  background-image:linear-gradient(90deg,#0411129c 4%,#07151542 31%,transparent 64%),var(--art-fortress);
   background-size:cover;
   background-position:50% 42%;
 }

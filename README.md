@@ -1,23 +1,29 @@
-# Dead Tide v20.0
+# Dead Tide v21.0
 
-A first-person survival game for one to four players. Defend Blackpine Keep, survive five districts, or hunt a boss.
+A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
-## Blackpine Keep
+## Blackpine Station
 
-Select **Fortress** or **Blackpine Keep** on the title screen, then choose solo, a public lobby or private play. One to four survivors start with $1,100 each and 30 seconds to prepare. Hold **M** to see the building, stairway, roof hatch, exterior ladders and defense sites.
+Choose **Play solo → Blackpine Station → Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $1,100 each and 30 seconds to prepare. Hold **M** to check gates, stairways, the roof hatch and defense sites.
 
-![Blackpine Keep and its forest approaches](assets/menu/fortress.jpg)
+![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
-Protect the generator on the ground floor. The run ends if it reaches zero or the squad goes down without a recovery. Use **E** beside the generator to restore up to 18% for $100. Enemies approach from 24 directions through the forest, cross the clearing and shallow moat, and attack the doors, upstairs windows, roof and defenses. The main keep stays standing.
+The run ends only if the generator reaches zero or the whole squad dies without a recovery available. Stay in the fight with even one survivor left. A two-tone industrial alarm warns the squad when the generator takes damage. Use **E** beside it to restore up to 18% for $100.
+
+Enemies approach from 24 directions. Some head for the generator, others climb after your equipment, and the rest pursue players. Nearby survivors can draw attackers away. Losing rooftop equipment, a gate or the perimeter never ends a run.
 
 | Location | Interaction |
 | --- | --- |
-| Ground floor | Use **E** at the radio for one free supply drop per wave. The preparation period belongs to the upcoming wave. Collect it on the roof after 12 seconds for squad supplies and a rotating primary or Comet charge for the collector. |
-| Second floor | Use **K** to board or repair any of the 12 windows. Use **Space** at the hatch to climb to the roof or back down. |
-| Eight rooftop circles | Press **E** and choose **1** for an automatic sentry ($850), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
-| Sixteen field circles | Press **E** and choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
+| Ground floor | Find the workshop, stores, trading post and signal room. Use **E** at the radio to order one free drop per wave. Collect it at roof center after 12 seconds for squad supplies and a rotating primary or Comet charge for the collector. |
+| Trader | New primary weapons, ammo, consumables and wave bundles arrive on the west roof after 10 seconds of game time. Combine orders before your delivery lands. Press **E** at the pod to collect. Upgrades, support trade-ins and walk-up refills apply immediately. |
+| Four gates and twelve upper windows | Press **K** to board a clear opening with a prepaid kit or $100. Press again to replace missing boards for $15 each while any remain. All gates start open. |
+| Second floor | Check the infirmary, barracks, mess hall and roof access room. Walk into a ladder to climb. Use **Space** at the hatch to descend. |
+| Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
+| Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
+
+The map also tracks an optional mystery, **The Fifth Voice**. Search the woods for three ranger tapes. Look for blue lights and listen for the playback deck. The squad earns $450 each for completing the set once per run.
 
 Fortress has no extraction. The queue grows to 679 enemies per wave for four players by wave 24. The director limits simultaneous infected to 32 and reduces pressure when the team is in trouble. Additional enemies wait until a slot opens.
 
@@ -29,7 +35,7 @@ Use **X** or **mouse button 4** for a quick close-range strike. It interrupts a 
 
 Open **Infected → Wretch** and select **Sobs** or **Shriek**. She walks a circuit of the district, including routes from the tunnels, until someone damages or startles her. She can hear a sprint or vault within 7 m, a walking survivor within 4.8 m and a crouched one within 2.4 m. Solid walls and separate floors block a proximity trigger.
 
-Her first provoker gets a 0.57-second warning. She then outruns even a fully upgraded sprint. On wave one she has 595 HP in solo play and gets 26% more base health per additional survivor. Everyone hears the same wake event wherever they are on the map and sees the survivor’s name. She ignores lures, the evacuation bell and other players. She stays on a downed target and resumes pursuit after a revive. If the player disconnects, she haunts their last position. A lethal first hit produces a final gasp without a chase.
+At Blackpine Station, a solo wave-one Wretch starts with 333 HP and gives a 0.89-second warning before rushing at 8.86 m/s. By wave five she has 1,003 HP, gives a 0.57-second warning and runs at 11.7 m/s. Other districts keep their normal 595 HP solo opener. Each additional survivor adds 26% of base health. Everyone hears the same wake event wherever they are on the map and sees the survivor’s name. She ignores lures, the evacuation bell and other players. She stays on a downed target and resumes pursuit after a revive. If the player disconnects, she haunts their last position. A lethal first hit produces a final gasp without a chase.
 
 In **Infected**, select any of the four special infected to compare their roaming and attack cues. The game has 29 edited calls from 19 [CC0 recordings](CREDITS.md#infected-voices). The marked survivor gets a clear warning even at the end of a long street. A shared stereo reverb changes with the environment.
 
@@ -85,17 +91,17 @@ Open a file below, choose the pencil, make your change and select **Commit chang
 
 ## Start a run
 
-Use a desktop browser with WebGL 2, a mouse and a keyboard. **Play solo** works offline. For a quick look, open **Infected** to inspect all 11 models, drag to rotate, zoom in and use **Listen** to learn the warning calls. Choose **The Vesper → Hunt → Play solo** for a boss fight in the dark.
+Use a desktop browser with WebGL 2, a mouse and a keyboard. **Play solo** works offline. For a quick look, open **Infected** to inspect all 11 models, drag to rotate, zoom in and use **Listen** to learn the warning calls. Choose **Play solo → The Vesper → Hunt → Start solo** for a boss fight in the dark.
 
 ## Read the horde
 
-Walkers start at about 1.5 m/s at close range and reach about 3.4 m/s by wave 8 on Survival. Runners cut across your path, sprinters alternate bursts and recovery, and brutes tear down boards. Infected can clamber up exterior walls and through upper windows, cross cars, vault low cover and drop from roof edges. Watch more than the ladder. Window wire still repels a climber.
+Walkers start at about 1.5 m/s at close range and reach about 3.4 m/s by wave 8 on Survival. Runners cut across your path, sprinters alternate bursts and recovery, and brutes tear down boards. Infected can clamber up exterior walls and through upper windows, cross cars, vault low cover and drop from roof edges. Watch more than the ladder. Boards slow climbers until they tear the opening clear.
 
 | First appearance | Infected | What to do |
 | --- | --- | --- |
-| Wave 1 | Blister | Move beyond the 6.4 m burst or get behind cover. A burst can set off another Blister and kill the infected around it. |
+| Wave 1 | Blister | Get behind cover or leave the 9 m blast radius. The burst briefly blurs your view and can set off nearby Blisters. |
 | Wave 1 | Wretch | Listen for sobs, crouch to pass quietly and protect the survivor named when she shrieks. |
-| Wave 2 | Skitter | It can pounce from 24 m. Dodge sideways as it leaps. Kill it or hold E for 0.75 seconds within 2.5 m of your pinned ally. A lone survivor can tap Space six times. |
+| Wave 2 | Skitter | It crawls low and can pounce from 28 m. Dodge sideways as it leaps. If pinned, click rapidly or tap Space six times. To free an ally, kill the Skitter or hold E for 0.75 seconds within 2.5 m. |
 | Wave 2 | Reel | A Reel can haul you onto a roof from up to 38 m. Sidestep the hiss or get behind cover. Tap Space five times to escape or have a teammate kill it. |
 
 These are the earliest possible waves. The game delays special arrivals if several threats are active or the squad is struggling. A companion can kill the attacker to free you. There is a brief window after release in which another grab cannot land.
@@ -112,13 +118,15 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v20 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v21 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **20.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **21.0** before joining.
 
-Pick a display name, district, run, difficulty and kit. One person clicks **Open lobby**. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
+Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
-For an unlisted match choose **Private play**, create a room and copy its link. Anyone with that link can enter. In a lobby, guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Copies opened directly from disk support offline solo and the separate peer-invite flow. They do not contact the Cloudflare lobby directory.
+For an unlisted match choose **Host private**, create a lobby and copy its link. Anyone with the link can enter. Use **Join by invite** to enter a code.
+
+In the lobby, preview your squad and choose one of five survivors, a kit and a finish. Changes update everyone’s lineup and reset your ready status. Characters and finishes are cosmetic. Guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Copies opened directly from disk support offline solo and the separate peer-invite flow. They do not contact the Cloudflare lobby directory.
 
 Cloudflare runs the online simulation at 40 Hz. The room leader can leave without ending a match. When the last person leaves the room closes. A person who rejoins takes a new seat. Deployment or service restarts can interrupt active matches. Turn on **Show FPS, connection and co-op delay** in Settings to see the time from input to server confirmation.
 
@@ -156,7 +164,7 @@ When down, watch a teammate and call for help. Get back into play with a revive,
 
 ## Locker and trader
 
-Click **Skins** before entering a match. Drag the model, select a different preview, audition a sound, then equip a finish. The seven looks are free, saved on this browser and shown to your squad. Deep Tide is the default. They coordinate the outfit, gloves, gear, accents and action sounds. They leave damage, timing and stats unchanged. Team ID colors stay visible. Reduce camera movement to zero to cut the animated flourishes.
+Click **Skins** before entering a match. Drag the model, select a different preview, audition a sound, then equip a finish. The seven looks are free, saved on this browser and shown to your squad. Deep Tide is the default. They coordinate the outfit, gloves, gear, accents and action sounds. They leave damage, timing and stats unchanged. The map and roster use your squad slot for ID colors. Reduce camera movement to zero to cut the animated flourishes.
 
 The trader has Core and Specialist racks with 12 primary choices, six sight configurations and six magazine configurations including standard. Look for Pulse, Echo, Nova and Halo on the Specialist rack. The Comet is a separate third slot in Supplies. Each purchase adds one charge and you can carry two.
 
@@ -164,12 +172,12 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 
 | Keys | Action |
 | --- | --- |
-| WASD, Shift, Space | Move, sprint, jump, climb or vault. Tap Space repeatedly when snared or pinned without a free ally |
+| WASD, Shift, Space | Move, sprint, jump, climb or vault. Tap Space repeatedly when snared or pinned. Rapid left clicks also break a pin |
 | C | Crouch or stand |
 | 1, 2, 3 | Select a primary slot or equip the Comet with 3 |
 | X or mouse 4 | Quick melee strike |
 | Hold U | Pick a gesture with the mouse or 1–8. Right-click to cancel. Friendly mode hides the two rude gestures |
-| G, H, K, Z | Grenade, medkit, board or repair an upstairs window, lure |
+| G, H, K, Z | Grenade, medkit, board or repair a window or Station gate, lure |
 | P | Mount or leave a defense post. Moving also disengages |
 | Mouse, R, wheel or Q | Aim and fire, reload, swap slots |
 | M, B, E | Hold to see the map, locate trader, interact. Hold E to free a pinned teammate, repair or revive |

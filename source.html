@@ -24,7 +24,7 @@ svg{height:22px;width:22px;stroke:currentColor;stroke-width:1.8;stroke-linecap:r
 #world{display:block;outline:none;cursor:none}
 #hud{pointer-events:none;text-shadow:0 2px 6px #0009}
 #shell{display:flex;align-items:center;isolation:isolate}
-#art{z-index:-2;background:linear-gradient(90deg,#03090b55,transparent 52%),linear-gradient(0deg,#020708da,transparent 21%,transparent 83%,#01060555),url(data:image/webp;base64,{{assets/menu/pier.webp}}) center 43%/cover no-repeat}
+#art{z-index:-2;background:linear-gradient(90deg,#03090b55,transparent 52%),linear-gradient(0deg,#020708da,transparent 21%,transparent 83%,#01060555),var(--art-pier) center 43%/cover no-repeat}
 #shell.inplay #art{background:linear-gradient(90deg,#020a0cf5,#041012c2 45%,#06151a8c);backdrop-filter:blur(6px)}
 #shell.inplay #dust{display:none}
 #dust{z-index:-1;pointer-events:none}
@@ -145,7 +145,7 @@ dialog p{font-size:15px;margin-bottom:0}
 .copybuffer{position:absolute;opacity:0;pointer-events:none;max-width:1px}
 
 /* Blackwater edition */
-#shell.blackwater:not(.inplay) #art{background-image:linear-gradient(90deg,#03090b56,transparent 52%),linear-gradient(0deg,#020708de,transparent 21%,transparent 83%,#01060555),url(data:image/webp;base64,{{assets/menu/blackwater.webp}})}
+#shell.blackwater:not(.inplay) #art{background-image:linear-gradient(90deg,#03090b56,transparent 52%),linear-gradient(0deg,#020708de,transparent 21%,transparent 83%,#01060555),var(--art-blackwater)}
 .location b{font-weight:400}
 h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
 .menu{width:clamp(328px,27vw,455px)}
@@ -175,7 +175,7 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
 @media(max-height:680px){.switch button{height:29px;font-size:15px}.action{height:clamp(33px,6.2vh,46px)}h1{margin-bottom:2vh;font-size:13vh}.choices{margin-bottom:0}#modehint{margin-top:5px}#panel .person{padding:5px 3px}#list{margin:5px 0}#panel .action{height:41px;margin-top:6px}.back{margin-top:10px}#panel h2{margin:0 0 9px}}
 @media(max-height:480px){.eyebrow{display:none}.switch{margin-bottom:3px}.menu{gap:5px}.action{font-size:17px}.switch button{height:25px}#modehint{display:none}h1{font-size:12vh}.location,.text,.best{font-size:12px}header{top:7px}footer{bottom:7px}}
 
-#shell.town:not(.inplay) #art{background-image:linear-gradient(90deg,#03090b56,transparent 52%),linear-gradient(0deg,#020708de,transparent 21%,transparent 83%,#01060555),url(data:image/webp;base64,{{assets/menu/town.webp}})}
+#shell.town:not(.inplay) #art{background-image:linear-gradient(90deg,#03090b56,transparent 52%),linear-gradient(0deg,#020708de,transparent 21%,transparent 83%,#01060555),var(--art-town)}
 .switch[aria-label=Map]{grid-template-columns:16% 28% 33% 23%}
 .switch[aria-label=Map] button{letter-spacing:.5px;padding:0 3px}
 #armor{font:15px Cond;color:#99e7ff;text-transform:uppercase;letter-spacing:1.3px}
@@ -327,8 +327,8 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
 .switch[aria-label=Map]>span{grid-row:1/3}
 .switch[aria-label=Map] button{grid-column:span 2;letter-spacing:.5px;font-size:clamp(14px,1.15vw,20px);padding:0 1px}
 .switch[aria-label=Map] button:nth-child(-n+3){grid-column:span 3;font-size:clamp(16px,1.29vw,22px);letter-spacing:.85px}
-#shell[data-biome=ashfield]:not(.inplay) #art{background-image:linear-gradient(90deg,#030a0eee 0%,#051116b0 24%,#030d1433 50%,transparent 76%),linear-gradient(0deg,#020708e5,transparent 22%,transparent 82%,#00071199),url(data:image/webp;base64,{{assets/menu/ashfield.webp}})}
-#shell[data-biome=vesper]:not(.inplay) #art{background-image:linear-gradient(90deg,#080a0deb,#06081194 29%,transparent 67%),linear-gradient(0deg,#020708db,transparent 24%,transparent 84%,#01060578),url(data:image/webp;base64,{{assets/menu/vesper.webp}})}
+#shell[data-biome=ashfield]:not(.inplay) #art{background-image:linear-gradient(90deg,#030a0eee 0%,#051116b0 24%,#030d1433 50%,transparent 76%),linear-gradient(0deg,#020708e5,transparent 22%,transparent 82%,#00071199),var(--art-ashfield)}
+#shell[data-biome=vesper]:not(.inplay) #art{background-image:linear-gradient(90deg,#080a0deb,#06081194 29%,transparent 67%),linear-gradient(0deg,#020708db,transparent 24%,transparent 84%,#01060578),var(--art-vesper)}
 @media(max-height:760px){.switch[aria-label=Map] button{height:31px}#home h1{font-size:min(10vw,14vh);margin-bottom:1.8vh}}
 @media(max-height:670px){.switch[aria-label=Map] button{height:28px}.menu{gap:6px}}
 @media(max-width:418px){.switch[aria-label=Map] button{font-size:12px;letter-spacing:.1px}}
@@ -634,13 +634,13 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
   </header>
   <main>
     <section id="home">
-      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V20.0  ·  CLOUDFLARE</div>
+      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V21.0  ·  CLOUDFLARE</div>
       <h1>DEAD<span>TIDE</span></h1>
       <div class="menu">
         <div class="choices">
           <div class="switch" role="group" aria-label="Map"><span>MAP</span>
             <button data-map="ashfield" aria-pressed="true">Ashfield</button><button data-map="vesper" aria-pressed="false">The Vesper</button>
-            <button data-map="town" aria-pressed="false">Old Town</button><button data-map="blackwater" aria-pressed="false">Blackwater</button><button data-map="pier" aria-pressed="false">Pier 13</button><button data-map="fortress" aria-pressed="false">Blackpine Keep</button>
+            <button data-map="town" aria-pressed="false">Old Town</button><button data-map="blackwater" aria-pressed="false">Blackwater</button><button data-map="pier" aria-pressed="false">Pier 13</button><button data-map="fortress" aria-pressed="false">Blackpine Station</button>
           </div>
           <div class="switch" role="group" aria-label="Game mode"><span>MODE</span>
             <button data-mode="survival" aria-pressed="true">Survival</button><button data-mode="hunt" aria-pressed="false">Boss Hunt</button>
