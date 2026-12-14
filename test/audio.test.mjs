@@ -103,10 +103,10 @@ test('every finish has a distinct signature, accents are local, and hits and vol
 
 // A valid MP3 can still contain silence if a fade ran before the trim.
 // Inspect the samples of every embedded take, including the rare collapse.
-test('Blackpine embeds all six drawbridge clips with audible samples',t=>{
+test('Blackpine embeds audible drawbridge, air-raid and delivery recordings',t=>{
   const page=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const bank=JSON.parse(page.match(/window\.sfx=(.+);/)[1]);
-  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0'];
+  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0','airRaid0','flyover0'];
   const encoded=clips.map(name=>{
     const uri=bank[name+'.mp3'];
     assert.match(uri,/^data:audio\/mpeg;base64,/,name);

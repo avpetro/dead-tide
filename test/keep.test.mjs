@@ -19,6 +19,7 @@ const {keepSites,keepChoices,nearKeep,keepCatalog}=await import('tide/keep-sites
 const {keepState,tickKeep,keepTarget}=await import('tide/keep.js');
 const {posts,nearPost,postAim,resetPosts,tickPosts}=await import('tide/holdouts.js');
 const {stats,prices}=await import('tide/shared.js');
+const {airliftPose}=await import('tide/airlift-path.js');
 hook.deregister();
 
 const sites=keepSites();
@@ -43,7 +44,7 @@ const mount=(g,p)=>g.act(p,{item:'post',yaw:p.yaw,pitch:p.pitch});
 
 test('Keep stations have stable IDs, clear views, prices and authoritative reach checks',()=>{
   const {g,p,friend}=setup();
-  assert.equal(sites.length,28);
+  assert.equal(sites.length,27);
   assert.equal(keepState(g).units.length,24);
   assert.equal(posts('fortress').length,8);
   for(const q of sites.slice(0,25)){
@@ -154,8 +155,8 @@ test('A radio order survives the prep transition and one collection refills the 
   assert.ok(!keepState(g).drop&&keepState(g).ordered);
   use(g,friend,24,'order');assert.equal(keepState(g).eta,0);
   g.phase='break';use(g,friend,24,'order');
-  assert.equal(keepState(g).eta,12);assert.equal(keepState(g).weapon,'Ranger');
-  g.age=24;tickKeep(g);p.inventory.ranger={id:'ranger'};
+  assert.equal(keepState(g).eta,17);assert.equal(keepState(g).weapon,'Ranger');
+  g.age=29;tickKeep(g);p.inventory.ranger={id:'ranger'};
   use(g,p,25,'collect');assert.equal(p.bag.rocket,1);assert.equal(p.loadout[2].id,'rocket');
 });
 
@@ -195,18 +196,18 @@ test('Two shoppers share a roof landing zone, with individual timed orders and n
   assert.ok(!p.inventory.breaker&&!p.bag.med);assert.equal(p.loadout[1].mag,0);
   assert.deepEqual(keepState(g).deliveries[0].items,['breaker','med','ammo']);
   g.age=2;buy(g,friend,'rocket');
-  stand(p,24);use(g,p,24,'order');
-  stand(p,26);stand(friend,26);
-  g.age=9.9;tickKeep(g);use(g,p,26,'claim');assert.equal(p.bag.med,0);
-  g.age=10;tickKeep(g);use(g,friend,26,'claim');assert.equal(friend.bag.rocket,0);
-  p.hp=0;use(g,p,26,'claim');assert.equal(p.bag.med,0);
-  p.hp=60;use(g,p,26,'claim');use(g,p,26,'claim');
+  stand(p,25);stand(friend,25);
+  g.age=9.9;tickKeep(g);use(g,p,25,'collect');assert.equal(p.bag.med,0);
+  g.age=11.9;tickKeep(g);use(g,friend,25,'collect');assert.equal(friend.bag.rocket,0);
+  g.age=12;tickKeep(g);
+  p.hp=0;use(g,p,25,'collect');assert.equal(p.bag.med,0);
+  p.hp=60;use(g,p,25,'collect');use(g,p,25,'collect');
   assert.ok(p.inventory.breaker);assert.equal(p.bag.med,1);assert.equal(p.points,balance);
   assert.equal(p.loadout[1].mag,stats(p.loadout[1]).mag);
   assert.equal(keepState(g).deliveries.length,1);
-  g.age=12;tickKeep(g);use(g,friend,26,'claim');
+  g.age=12;tickKeep(g);use(g,friend,25,'collect');
   assert.equal(friend.bag.rocket,1);assert.equal(keepState(g).deliveries.length,0);
-  g.age=14;tickKeep(g);assert.ok(keepState(g).drop);
+  assert.equal(g.keep.flight.at,12);assert.equal(keepState(g).drop,false);
 });
 
 test('Radio and emergency refills reconcile with paid orders. Pending stock respects inventory caps',()=>{
@@ -216,13 +217,13 @@ test('Radio and emergency refills reconcile with paid orders. Pending stock resp
   assert.equal(p.buys,3);
   const station=g.arena.stations.find(s=>s.id==='ammo'&&!s.floor);
   Object.assign(p,{x:station.x,z:station.z});
-  g.use(p);assert.equal(p.loadout[0].mag,stats(p.loadout[0]).mag);
+  p.loadout[0].stock=0;g.use(p);assert.equal(p.loadout[0].stock,stats(p.loadout[0]).mag);
+  g.use(p);assert.equal(p.loadout[0].stock,stats(p.loadout[0]).mag,'one emergency case per wave');
   stand(p,24);use(g,p,24,'order');
   g.age=12;tickKeep(g);
   stand(p,25);use(g,p,25,'collect');
   assert.equal(p.bag.med,3);assert.ok(p.inventory.breaker);
-  stand(p,26);use(g,p,26,'claim');
-  assert.equal(p.bag.med,3);assert.equal(p.points,10000-prices.ammo);
+  assert.equal(p.bag.med,3);assert.equal(p.points,10000,'team crate supplied the whole paid order');
   assert.ok(!keepState(g).deliveries.length);
 });
 
@@ -230,15 +231,15 @@ test('Abandoned paid orders survive a disconnect without giving another player a
   const {g,p,friend}=setup();counter(g,p);
   buy(g,p,'deal:1:0');buy(g,p,'wire');
   assert.equal(p.bag.med,0);assert.equal(p.bag.plate,0);
-  stand(friend,26);use(g,friend,26,'claim');assert.equal(friend.bag.med,0);
+  stand(friend,25);use(g,friend,25,'collect');assert.equal(friend.bag.med,0);
   const cash=friend.points;
   g.remove(p.id);
   assert.equal(keepState(g).deliveries[0].id,null);
-  g.age=10;tickKeep(g);friend.bag.wire=8;
-  use(g,friend,26,'claim');
+  g.age=12;tickKeep(g);friend.bag.wire=8;
+  use(g,friend,25,'collect');
   assert.equal(friend.bag.med,1);assert.equal(friend.bag.plate,50);
   assert.equal(friend.points,cash);
-  const back=g.add('new-id','p');stand(back,26);use(g,back,26,'claim');
+  const back=g.add('new-id','p');stand(back,25);use(g,back,25,'collect');
   assert.equal(back.bag.wire,1);
   assert.equal(keepState(g).deliveries.length,0);
 });
@@ -299,21 +300,21 @@ test('A full wave can breach the roof, destroy a station and hurt both defenders
   assert.ok(g.keep.pads.length<8,'roof station destroyed');
 });
 
-test('Two squad patrols share the central helipad without shadowing either drop',()=>{
+test('Two squad patrols share the central helipad without shadowing the shared drop',()=>{
   const {g,p,friend}=setup();
-  assert.deepEqual(sites.slice(25).map(q=>[q.type,q.x,q.z]),[['drop',4,0],['delivery',-4,0],['helipad',0,0]]);
+  assert.deepEqual(sites.slice(25).map(q=>[q.type,q.x,q.z]),[['drop',4,0],['helipad',0,0]]);
   const base=JSON.parse(JSON.stringify({...g.state(),frame:1,round:1}));
-  p.points=4499;stand(p,27);use(g,p,27,'patrol1');
+  p.points=4499;stand(p,26);use(g,p,26,'patrol1');
   assert.equal(g.keep.drones.length,0);
-  p.points=9000;stand(p,25);use(g,p,27,'patrol1');
+  p.points=9000;stand(p,25);use(g,p,26,'patrol1');
   assert.equal(p.points,9000);
-  stand(p,27);stand(friend,27);friend.points=9000;
-  use(g,p,27,'patrol1');use(g,friend,27,'patrol1');
+  stand(p,26);stand(friend,26);friend.points=9000;
+  use(g,p,26,'patrol1');use(g,friend,26,'patrol1');
   assert.equal(friend.points,9000);assert.equal(p.points,4500);
-  use(g,friend,27,'patrol2');use(g,p,27,'patrol2');use(g,p,27,'patrol3');
+  use(g,friend,26,'patrol2');use(g,p,26,'patrol2');use(g,p,26,'patrol3');
   assert.equal(friend.points,4500);assert.equal(p.points,4500);
   assert.deepEqual(g.events.filter(e=>e.type==='patrol').map(e=>e.slot),[0,1]);
-  assert.deepEqual(keepChoices(sites[27],keepState(g)),[]);
+  assert.deepEqual(keepChoices(sites[26],keepState(g)),[]);
   const frame=JSON.parse(JSON.stringify({...g.state(),frame:2,round:1}));
   const delta=directFrame(base,frame);
   assert.equal(delta.type,'delta');
@@ -332,7 +333,7 @@ test('Two squad patrols share the central helipad without shadowing either drop'
 
 test('Drone routes reach every quadrant and pulses respect launch, phase, cover and quiet Wretches',()=>{
   const {g,p,friend}=setup();
-  p.points=4500;stand(p,27);use(g,p,27,'patrol1');
+  p.points=4500;stand(p,26);use(g,p,26,'patrol1');
   const drone=g.keep.drones[0];
   for(const slot of [0,1]){
     const quadrants=new Set();
@@ -358,7 +359,7 @@ test('Drone routes reach every quadrant and pulses respect launch, phase, cover 
   assert.equal(walker.hp,2000);
   g.age=4.2;tickKeep(g);
   assert.equal(walker.hp,1898);assert.equal(wretch.hp,2000);
-  assert.ok(g.events.some(e=>e.type==='assist'&&e.post===27&&e.drone===0));
+  assert.ok(g.events.some(e=>e.type==='assist'&&e.post===26&&e.drone===0));
   g.age=4.4;tickKeep(g);assert.equal(walker.hp,1898);
   g.remove(p.id);walker.hp=1;
   g.age=4.6;tickKeep(g);
@@ -421,10 +422,10 @@ test('Tier three boosts automatic, mounted and field defense effects in play',()
 
 test('The Frost patrol slows a bounded group without piercing cover or waking a Wretch',()=>{
   const {g,p}=setup();
-  stand(p,27);p.points=9000;
-  const opts=keepChoices(sites[27],keepState(g),p);
+  stand(p,26);p.points=9000;
+  const opts=keepChoices(sites[26],keepState(g),p);
   assert.deepEqual(opts.map(q=>[q.id,q.cost]),[['patrol1',4500],['frost1',4500]]);
-  use(g,p,27,'frost1');use(g,p,27,'frost1');
+  use(g,p,26,'frost1');use(g,p,26,'frost1');
   assert.equal(p.points,4500);
   const [d]=g.keep.drones;
   assert.deepEqual(keepState(g).drones,[{slot:0,launched:0,frost:true}]);
@@ -445,4 +446,95 @@ test('The Frost patrol slows a bounded group without piercing cover or waking a 
   assert.equal(frozen.chillUntil,9);
   assert.equal(group.filter(e=>e.chillUntil>4).length,5);
   assert.ok(group.every(e=>e.hp===2000));
+});
+
+test('A single flight carries radio orders and team supplies, preserving the actual weapon on pickup',()=>{
+  const {g,p,friend}=setup();
+  buy(g,p,'airdrop');buy(g,p,'armor');
+  assert.equal(g.keep.cargo,null);assert.equal(p.armor,0);
+  counter(g,p);counter(g,friend);
+  g.solo=true;g.shop(p,true);
+  buy(g,p,'airdrop');buy(g,p,'airdrop');
+  for(const item of ['forge','forge','armor','armor','speed','fit:spark:sight:dot','fit:spark:sight:prism',
+    'fit:spark:magType:quick','med','med','salvage','medic','cache'])buy(g,p,item);
+  assert.equal(p.buys,10);
+  assert.equal(p.armor,0);assert.equal(p.mobility,0);
+  assert.equal(p.inventory.spark.level,0);assert.ok(!p.inventory.spark.sight);
+  assert.equal(p.cargo,'');assert.deepEqual(p.perks,[]);
+  const manifest=keepState(g).deliveries[0],balance=p.points;
+  assert.deepEqual(manifest.items,['forge','armor','speed','fit:spark:sight:dot','fit:spark:magType:quick','med','med','salvage','medic','cache']);
+  assert.deepEqual(manifest.goods,{med:2});
+  assert.equal(manifest.targets[0],'spark');
+  assert.equal(manifest.eta,12);
+  g.step();assert.equal(g.age,0);g.shop(p,false);g.solo=false;
+  g.age=4;buy(g,friend,'armor');
+  assert.equal(g.keep.flight.at,12);
+  assert.equal(keepState(g).deliveries[1].eta,8);
+  assert.equal(friend.armor,0);
+  buy(g,p,'ripper');
+  assert.equal(p.gun,'ripper');
+  g.age=12;tickKeep(g);
+  stand(p,25);use(g,p,25,'collect');
+  assert.equal(g.keep.cargo,null);assert.equal(p.shipment,null);
+  assert.equal(p.inventory.spark.level,1);assert.equal(p.inventory.ripper.level,0);
+  assert.equal(p.inventory.spark.sight,'dot');assert.equal(p.inventory.spark.magType,'quick');
+  assert.equal(p.armor,1);assert.equal(p.mobility,1);assert.equal(p.points,balance);
+  assert.equal(p.bag.med,3);assert.equal(p.cargo,'cache');
+  assert.deepEqual(p.perks,['salvage','medic']);
+  use(g,p,25,'collect');assert.equal(p.armor,1);assert.equal(friend.armor,0);
+  assert.ok(friend.shipment);
+  stand(friend,25);use(g,friend,25,'collect');assert.equal(friend.armor,1);
+  assert.equal(keepState(g).deliveries.length,0);
+  assert.ok(keepState(g).flight,'the helicopter departs even when the crate has been opened');
+  g.age=17;tickKeep(g);assert.equal(keepState(g).flight,undefined);
+});
+
+test('Saved kits settle on pickup, without duplicating a returned support or cash',()=>{
+  const {g,p}=setup();counter(g,p);
+  buy(g,p,'cache');g.age=12;tickKeep(g);stand(p,25);use(g,p,25,'collect');
+  assert.equal(p.cargo,'cache');
+  stand(p,24);buy(g,p,'kit:breaker,ripper,cache,medic');
+  assert.equal(p.cargo,'');assert.ok(!p.inventory.breaker);
+  assert.equal(p.points,10000-200-prices.breaker-250);
+  const cash=p.points;
+  buy(g,p,'cache');buy(g,p,'medic');buy(g,p,'breaker');
+  assert.equal(p.points,cash);assert.equal(p.shipment.lines.length,1);
+  assert.equal(p.shipment.at,29);
+  assert.equal(g.keep.flight.at,12);
+  g.age=17;tickKeep(g);assert.equal(g.keep.flight.at,29);
+  g.age=29;tickKeep(g);stand(p,25);use(g,p,25,'collect');
+  assert.equal(p.cargo,'cache');assert.equal(p.points,cash);assert.equal(p.gun,'breaker');
+  assert.deepEqual(p.perks,['medic']);assert.equal(p.buys,2);
+});
+
+test('The emergency cases share a per-survivor allowance across prep and combat',()=>{
+  const {g,p,friend}=setup();
+  const cache=(player,index)=>{
+    const {x,z,floor}=g.arena.stations.filter(q=>q.id==='ammo')[index];
+    Object.assign(player,{x,z,floor});
+    player.loadout[0].stock=0;
+    g.use(player);
+    return player.loadout[0].stock;
+  };
+  const mag=stats(p.loadout[0]).mag,balance=p.points;
+  assert.equal(cache(p,0),mag);
+  assert.equal(cache(p,1),0);
+  assert.equal(cache(friend,0),mag);
+  Object.assign(g,{phase:'wave',wave:1});
+  assert.equal(cache(p,0),0);
+  g.phase='break';assert.equal(cache(p,1),mag);
+  assert.equal(p.points,balance);assert.equal(p.buys,0);
+});
+
+test('The airlift path stays continuous in hover and ends after fly-out',()=>{
+  const flight={at:42};
+  assert.equal(airliftPose(29,flight),null);
+  assert.ok(airliftPose(30,flight).x<0);
+  for(let time=37;time<=42;time+=.25){
+    const pos=airliftPose(time,flight);
+    assert.equal(pos.x,sites[25].x);assert.ok(Math.abs(pos.z-sites[25].z)<1e-8);
+    assert.ok(pos.y>sites[25].floor+12);
+  }
+  assert.ok(airliftPose(46.5,flight).x>30);
+  assert.equal(airliftPose(47,flight),null);
 });

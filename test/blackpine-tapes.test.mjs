@@ -78,13 +78,13 @@ test('the recorder meshes are pooled, and picking up a tape extinguishes only it
   drawTapes(scene,{},p,()=>{});
   assert.ok(scene.children.every(q=>!q.visible));
 });
-test('station guidance prioritizes emergencies, filters out other buyers and identifies both landings',()=>{
+test('station guidance prioritizes emergencies, filters out other buyers and shows one marker for all incoming supplies',()=>{
   const {g}=start(),s=g.state(),p=s.players[0];
   const guide=()=>stationGuide(s,p,a);
   assert.match(guide().info,/Signal room/);
   s.keep.deliveries=[{id:'b',eta:0}];assert.deepEqual(guide().markers,[]);
   s.keep.deliveries.push({id:p.id,eta:2});s.keep.drop=true;
-  assert.deepEqual(guide().markers.map(m=>m.q.type),['delivery','drop']);
+  assert.deepEqual(guide().markers.map(m=>m.q.type),['drop']);
   s.keep.units[8]={kind:'wire',hp:450,max:500,attacked:true};
   assert.ok(!guide().markers.some(m=>m.q.type==='field'));
   s.keep.units[8].hp=75;
@@ -115,7 +115,7 @@ test('the floor selector and tactical map show station rooms, four open bridges 
       assert.ok(labels.includes(level));
       for(const r of a.hall.rooms.filter(q=>q.floor===p.floor))assert.ok(labels.includes(r.name));
       for(const name of ['NORTH','EAST','SOUTH','WEST'])assert.ok(labels.includes(name+' OPEN'));
-      if(level==='Roof')assert.ok(labels.includes('D')&&labels.includes('$')&&labels.includes('H')&&labels.includes('DRONES  0/2'));
+      if(level==='Roof')assert.ok(labels.includes('D')&&!labels.includes('$')&&!labels.includes('TRADER')&&labels.includes('H')&&labels.includes('DRONES  0/2'));
       assert.ok(labels.includes('THE FIFTH VOICE   0/3'));
       if(level==='Roof'){
         labels.length=0;s.tapes=7;s.bars[0]=100;

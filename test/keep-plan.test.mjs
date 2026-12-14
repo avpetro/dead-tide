@@ -32,7 +32,7 @@ test('Blackpine Station has two open bays and a clear gallery perimeter',()=>{
   assert.ok(hall.passages.every(q=>q.floor===0&&q.width>5));
   assert.ok(!hall.pieces.some(b=>b.bottom===storey&&['partition','furniture'].includes(b.kind)));
   const furnishings=hall.pieces.filter(b=>b.kind==='furniture');
-  assert.deepEqual(furnishings.map(b=>b.detail).sort(),['desk','rack','radio']);
+  assert.deepEqual(furnishings.map(b=>b.detail).sort(),['desk','rack','storage']);
   assert.ok(furnishings.every(b=>Math.abs(b.z)>11));
   assert.equal(arena.ramps.length,0);
   assert.ok(!arena.mission);
@@ -57,10 +57,11 @@ test('Blackpine Station has two open bays and a clear gallery perimeter',()=>{
   assert.ok(atStore({...shop,hp:100},arena));
   assert.deepEqual(ammo.map(q=>q.floor).sort(),[0,storey]);
   const sills=hall.windows.map(w=>({...w,x:w.x-w.dx,z:w.z-w.dz}));
-  // The upgrade machine has a solid body. Check the space in front.
-  const forge=arena.stations.find(s=>s.id==='forge');
-  const access={...forge,x:forge.x+1.6};
-  for(const q of [...starts,...ammo,access,...sills,shop,hall.stair.low,hall.hatch,...hall.passages]){
+  assert.ok(!arena.stations.some(s=>s.id==='forge'));
+  assert.ok(!arena.blocks.some(b=>b.kind==='vendor'));
+  assert.equal(atStore({hp:100,x:7,z:6.5},arena),false);
+  assert.ok(clear({x:9,z:6.5},{x:9,z:6.5},R,solid));
+  for(const q of [...starts,...ammo,...sills,shop,hall.stair.low,hall.hatch,...hall.passages]){
     const length=q.floor?upper.get(hall).distance(hall.stair.high,q):ground.distance(starts[0],q);
     assert.ok(Number.isFinite(length),'blocked at '+[q.x,q.z]);
   }

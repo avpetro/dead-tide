@@ -57,14 +57,14 @@ test('A landed shared order can be collected while a personal order is airborne'
   const {g,host,guest}=setup();
   stand(host,storeFor(g.arena));stand(guest,storeFor(g.arena));
   apply(g,guest,{type:'buy',item:'med'});g.remove(guest.id);
-  g.age=6;apply(g,host,{type:'buy',item:'wire'});
-  g.age=10;g.step();stand(host,keepSites()[26]);
+  g.age=12;g.step();g.age=13;apply(g,host,{type:'buy',item:'wire'});
+  g.age=14;g.step();stand(host,keepSites()[25]);
   const cash=host.points;
   assert.equal(deliveryFor(g.state().keep,host).id,null);
-  interact(g,host,26,'claim');
+  interact(g,host,25,'collect');
   assert.equal(host.bag.med,1);assert.equal(host.bag.wire,0);
   assert.equal(deliveryFor(g.state().keep,host).id,host.id);
-  g.age=16;g.step();interact(g,host,26,'claim');
+  g.age=29;g.step();interact(g,host,25,'collect');
   assert.equal(host.bag.wire,1);assert.equal(host.points,cash);
   assert.equal(g.state().keep.deliveries.length,0);
 });

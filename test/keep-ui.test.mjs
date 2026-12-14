@@ -73,7 +73,7 @@ test('An open build menu captures combat keys and closes on interruptions or fre
 
 test('Private and abandoned deliveries share a roof pad and use E directly',()=>{
   const {p,keep,key,walk,hint,messages}=setup();
-  walk(26);keep.deliveries=[{id:'other',eta:0,names:['Ammo']}];
+  walk(25);keep.deliveries=[{id:'other',eta:0,names:['Ammo']}];
   assert.equal(hint(),null);
   keep.deliveries.push({id:p.id,eta:2.4,names:['Timber','Ammo']});
   assert.match(hint(),/3s/);key('KeyE');assert.deepEqual(messages,[]);
@@ -81,19 +81,19 @@ test('Private and abandoned deliveries share a roof pad and use E directly',()=>
   assert.match(hint(),/Timber/);key('KeyE');
   keep.deliveries=[{id:null,eta:0,names:['Ammo']}];
   assert.match(hint(),/shared order/);key('KeyE');
-  assert.deepEqual(messages,['keep:26:claim','keep:26:claim']);
+  assert.deepEqual(messages,['keep:25:collect','keep:25:collect']);
 });
 
-test('Radio and cargo use E directly while revives take precedence',()=>{
+test('The radio lets E open the shop and roof pickup uses E directly after revives',()=>{
   const {s,p,keep,key,walk,messages,hint}=setup();
   walk(24);
   s.players.push({...p,id:'ally',hp:0});
   assert.equal(key('KeyE'),false);
-  s.players.pop();key('KeyE');
-  keep.ordered=true;keep.eta=8.6;assert.match(hint(),/9s/);
-  key('KeyE');walk(25);assert.equal(hint(),null);
+  s.players.pop();assert.equal(key('KeyE'),false);assert.equal(hint(),null);
+  keep.ordered=true;keep.eta=8.6;assert.equal(key('KeyE'),false);
+  walk(25);assert.match(hint(),/9s/);key('KeyE');assert.deepEqual(messages,[]);
   keep.eta=0;keep.drop=true;assert.match(hint(),/Timber/);
-  key('KeyE');assert.deepEqual(messages,['keep:24:order','keep:25:collect']);
+  key('KeyE');assert.deepEqual(messages,['keep:25:collect']);
 });
 
 test('Empty pads hide mounts and rebuilds swap only the active models',()=>{
@@ -125,7 +125,7 @@ test('Empty pads hide mounts and rebuilds swap only the active models',()=>{
 
 test('Helipad launch and upgrades work by click or key and reject a changed tier or squad slot',()=>{
   const {p,walk,keep,key,click,hint,messages}=setup();
-  walk(27);assert.match(hint(),/\$4,500/);
+  walk(26);assert.match(hint(),/\$4,500/);
   key('KeyE');click('patrol1');assert.ok(keepOpen());
   p.points=9000;key('Digit1');
   key('KeyE');keep.drones=[{slot:0,launched:0}];click('patrol1');
@@ -140,13 +140,13 @@ test('Helipad launch and upgrades work by click or key and reject a changed tier
   u.hp=10;key('KeyE');key('Digit2');
   u.level=2;u.hp=u.max;key('KeyE');key('Digit1');
   assert.ok(keepOpen(),'no accidental dismantle on key 1');key('Digit3');
-  assert.deepEqual(messages,['keep:27:patrol1','keep:27:frost2','keep:0:upgrade1-sentry','keep:0:upgrade2-sentry','keep:0:remove']);
+  assert.deepEqual(messages,['keep:26:patrol1','keep:26:frost2','keep:0:upgrade1-sentry','keep:0:upgrade2-sentry','keep:0:remove']);
 });
 
 test('The two patrol models and their animated rotors are reused as snapshots change',()=>{
   const {s,p,keep,walk}=setup();
   const scene=new Scene(),cam=new PerspectiveCamera(62,1,.01,130),posts=makePosts(scene,arena);
-  walk(27);keep.drones=[{slot:0,launched:0},{slot:1,launched:2}];
+  walk(26);keep.drones=[{slot:0,launched:0},{slot:1,launched:2}];
   const rigs=[];
   scene.traverse(o=>{if(o.name==='Forest patrol')rigs.push(o)});
   const draw=age=>{
@@ -158,7 +158,7 @@ test('The two patrol models and their animated rotors are reused as snapshots ch
   const first=rigs[0],pos=first.position.clone(),angle=first.children[2].rotation.y;
   assert.equal(draw(5),2);assert.ok(first.position.distanceTo(pos)>25);
   assert.notEqual(first.children[2].rotation.y,angle);
-  posts.cue({type:'assist',post:27,drone:0});draw(5.05);
+  posts.cue({type:'assist',post:26,drone:0});draw(5.05);
   assert.ok(first.children.at(-1).visible);
   keep.drones=[];assert.equal(draw(6),0);
 });
