@@ -21,7 +21,7 @@ import {DT,LIMIT,R,clamp,guns,clear,dist,intersect,move,slide,nearby,arenaFor,so
 import {buildGraph,roofGoal} from 'tide/paths.js';
 import {advanceActions,useActions,actionState} from 'tide/action-clock.js';
 import {actionEdge} from 'tide/controls.js';
-import {mutations,headroom,stagger,escapeHold,mutationStep,bossStep,onSlain,spawnCue} from 'tide/strains.js';
+import {mutations,stalk,wakeWretch,headroom,stagger,escapeHold,mutationStep,bossStep,onSlain,spawnCue} from 'tide/strains.js';
 import {campaign,bossType,mutationSlot,draw,waveSize as countWave,waveCard,twistAt,pressureState,roleAt,difficultyFor,opening,hordeLimit as capacityFor,spawnBeat,scaleQueue} from 'tide/campaign.js';
 export function waveSize(n,squad){return countWave(n,squad)}
 // Only the final step onto freight differs from a normal ground pursuit.
@@ -203,6 +203,12 @@ export class Match{
     this.flying=this.flying.filter(s=>s.owner!==id);
     this.lures=this.lures.filter(s=>s.owner!==id);
     if(this.signals)this.signals=this.signals.filter(q=>q.slot!==this.players.get(id)?.slot);
+    // Remember the actual spot, never the slot a new player could inherit.
+    const leaving=this.players.get(id);
+    if(leaving)for(const e of this.foes)if(e.kind==='wretch'&&e.lock===id){
+      e.abandoned={x:leaving.x,z:leaving.z,floor:leaving.floor,hp:0};
+      e.victim=null;e.repath=0;
+    }
     this.players.delete(id);if(this.host===id)this.host=this.players.keys().next().value??null;
     if(this.phase==='wave'&&![...this.players.values()].some(p=>p.hp>0||p.bag.life))this.phase='over';
   }
@@ -350,9 +356,9 @@ export class Match{
       e.contributors??=new Map();
       e.contributors.set(p.id,this.age);
     }
-    if(e.kind==='wretch'&&!e.awake)e.provoked=p.id;
     if(e.strain==='breaker'&&e.rest>0)raw*=1.42;
     e.hp-=raw*(head?(e.kind==='warden'?1.75:2.45):1)*(this.buffs.surge>0?2:1);e.hurt=.18;
+    if(e.kind==='wretch'&&raw>0)wakeWretch(this,e,p);
     if(e.hp<=0){
       onSlain(this,e,p);
       p.kills++;
@@ -544,29 +550,39 @@ export class Match{
       e.rise=Math.max(0,e.rise-DT/1.1);e.hurt=Math.max(0,e.hurt-DT);
       e.yaw=Math.atan2(alive[0].x-e.x,alive[0].z-e.z);return;
     }
+    const wretch=e.kind==='wretch';
+    const pace=this.buffs.freeze>0?.22:e.chillUntil>this.age?(e.kind==='warden'?.8:.48):1;
+    if(wretch&&e.awake&&e.wind<1){stalk(this,e,DT*pace);return}
     if(e.strain)headroom(this,e);
     if(e.gate&&Math.max(Math.abs(e.x),Math.abs(e.z))<=LIMIT)e.gate=null;
     if(e.gate){
       const x=e.gate.x-e.x,z=e.gate.z-e.z,d=Math.hypot(x,z);
-      e.speed=Math.min(6,3.85+this.wave*.24);e.hurt=Math.max(0,e.hurt-DT);
+      e.speed=wretch&&!e.awake?.94:Math.min(6,3.85+this.wave*.24);e.hurt=Math.max(0,e.hurt-DT);
       if(d>DT*e.speed){e.x+=x*DT*e.speed/d;e.z+=z*DT*e.speed/d;return}
       e.x=e.gate.x;e.z=e.gate.z;e.gate=null;
     }
-    let t=alive[0],d=Infinity;for(const q of alive){const l=dist(q,e)+(sameLevel(q,e)?0:20);if(l<d){d=l;t=q}}
-    // A pack fans out toward its assigned survivor. Switch immediately
-    // for close targets, a major detour, a downed player or a new floor.
-    if(d>6&&e.focus!==t.id){
-      const q=alive.find(p=>p.id===e.focus);
-      if(q&&sameLevel(q,e)&&dist(q,e)<d+8){t=q;d=dist(q,e)}
-    }
-    // A provoked Wretch pursues the player who woke it until they go down.
-    const locked=e.lock!=null&&this.players.get(e.lock);
-    if(locked?.hp>0){t=locked;d=dist(e,t)+(sameLevel(e,t)?0:20)}
-    // Bosses and enraged Wretches ignore distractions.
-    const beacon=!locked?.hp&&this.lures.length&&d>2.2&&attractor(this,e);
-    if(beacon){t=beacon;d=dist(t,e)}
-    else if(!locked?.hp&&this.alarm>0&&e.kind!=='warden'&&d>2.2){
-      t=this.arena.alarm.target;d=dist(t,e)+(sameLevel(t,e)?0:20);
+    let t,d;
+    if(wretch){
+      if(stalk(this,e,DT*pace))return;
+      // Keep the same target through a down and revive. If the owner leaves,
+      // haunt the last known position instead of choosing another survivor.
+      t=e.abandoned||this.players.get(e.lock);
+      if(!t){e.speed=0;return}
+      d=dist(e,t)+(sameLevel(e,t)?0:20);
+    }else{
+      t=alive[0];d=Infinity;for(const q of alive){const l=dist(q,e)+(sameLevel(q,e)?0:20);if(l<d){d=l;t=q}}
+      // A pack fans out toward its assigned survivor. Switch immediately
+      // for close targets, a major detour, a downed player or a new floor.
+      if(d>6&&e.focus!==t.id){
+        const q=alive.find(p=>p.id===e.focus);
+        if(q&&sameLevel(q,e)&&dist(q,e)<d+8){t=q;d=dist(q,e)}
+      }
+      // Bosses ignore alarms.
+      const beacon=this.lures.length&&d>2.2&&attractor(this,e);
+      if(beacon){t=beacon;d=dist(t,e)}
+      else if(this.alarm>0&&e.kind!=='warden'&&d>2.2){
+        t=this.arena.alarm.target;d=dist(t,e)+(sameLevel(t,e)?0:20);
+      }
     }
     if(e.distracted!==!!t.attractor){e.distracted=!!t.attractor;e.repath=0}
     e.attack=Math.max(0,e.attack-DT);e.hurt=Math.max(0,e.hurt-DT);e.cool-=DT;e.repath-=DT;
@@ -579,7 +595,6 @@ export class Match{
         this.damageBar(j,impact*(twistAt(this)==='Brittle timber'?2:1));
       }
     }
-    const pace=this.buffs.freeze>0?.22:e.chillUntil>this.age?(e.kind==='warden'?.8:.48):1;
     if(mutationStep(this,e,t,d,DT*pace))return;
     const climbTime=DT*pace;
     if(facadeStep(this,e,t,climbTime))return;
@@ -650,7 +665,7 @@ export class Match{
     }
     if(home===goal&&!mount&&d<reach&&clear(e,t,0,this.solid)){
       e.speed=0;e.yaw=Math.atan2(t.x-e.x,t.z-e.z);
-      if(!t.attractor&&e.cool<=0&&t.grace<=0){e.cool=1.3;e.attack=.42;e.victim=t.id}
+      if((!wretch||t.hp>0)&&!t.attractor&&e.cool<=0&&t.grace<=0){e.cool=1.3;e.attack=.42;e.victim=t.id}
     }else{
       const a=e.goal;e.yaw=Math.atan2(a.x-e.x,a.z-e.z);
       // Close the long gaps on the larger streets, ease back into melee range.
@@ -666,7 +681,7 @@ export class Match{
     }
     if(e.attack>0&&e.attack<.21&&e.victim){
       const p=this.players.get(e.victim);e.victim=null;
-      if(p&&home===deck(p,this.arena)&&sameLevel(p,e)&&p.y<1.1&&dist(p,e)<reach+.34&&clear(e,p,0,this.solid))this.hit(p,e,e.kind==='warden'?42:e.kind==='brute'?39:e.kind==='wretch'?33:21);
+      if(p&&(!wretch||!e.abandoned&&p.id===e.lock)&&home===deck(p,this.arena)&&sameLevel(p,e)&&p.y<1.1&&dist(p,e)<reach+.34&&clear(e,p,0,this.solid))this.hit(p,e,e.kind==='warden'?42:e.kind==='brute'?39:e.kind==='wretch'?33:21);
     }
     let dx=Math.sin(e.yaw)*e.speed,dz=Math.cos(e.yaw)*e.speed;
     for(const other of this.foes){

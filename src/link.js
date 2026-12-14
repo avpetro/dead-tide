@@ -7,7 +7,7 @@ import {clamp,DT,arenaFor,guns,tiers} from 'tide/shared.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomKey=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b%32]).join('');
 const name=s=>String(s||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
-const address=c=>'deadtide-v17-'+c;
+const address=c=>'deadtide-v18-'+c;
 function siteKey(){
   const {protocol,origin,pathname}=window.location;
   if(protocol!=='https:'&&protocol!=='http:')return '';
