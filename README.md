@@ -1,4 +1,4 @@
-# Dead Tide v23.0
+# Dead Tide v24.0
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -18,7 +18,7 @@ Enemies approach from 24 directions. Some head for the generator, others climb a
 | --- | --- |
 | Generator hall | Cross the open hall to the workshop and stores to the west or the radio and trading post to the east. Press **E** at the radio once per wave for a free team drop. Collect it on the east roof after 12 seconds. |
 | Four drawbridges | Clear the deck, stand beside a handwheel and hold **E** for 2.5 seconds. The $150 charge applies when the bridge closes. Release early to cancel. Each bridge blocks its entire doorway until infected pull it down. |
-| Bridge repairs | Hold **E** for 1.5 seconds at a damaged bridge. Pay $15 per damaged quarter. Press **K** at full health to reinforce to double strength ($400), then triple strength ($700). A breach preserves the reinforcement for the next raise. |
+| Bridge repairs | Hold **E** for 1.5 seconds at a damaged bridge. Pay $15 per damaged quarter. During sustained attacks, one $15 patch restores up to 25%. Normal repairs resume after four seconds without a hit. Press **K** to reinforce a raised bridge, even when damaged. |
 | Trader | New primary weapons, ammo, consumables and wave bundles arrive on the west roof after 10 seconds of game time. Combine orders before your delivery lands. Press **E** at the pod to collect. Upgrades, support trade-ins and walk-up refills apply immediately. |
 | Upstairs gallery | Patrol the open floor and restock in the southeast corner. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
 | Twelve windows | Press **K** to cover an opening with four boards for $100 or one kit. Replace damaged planks for $15 each or brace an intact window for $250. Braces double durability until the last board falls. |
@@ -26,7 +26,23 @@ Enemies approach from 24 directions. Some head for the generator, others climb a
 | Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
 
-Open a built defense with **E** to buy tier II or III. Each tier restores full health and adds half its original durability. Posts gain damage and capacity, wire slows enemies for longer, and fences absorb more damage. Use the workshop to upgrade your own gear.
+### Perimeter upgrades
+
+Use **E** at a field circle or **K** at a handwheel. Each purchase restores full durability. The table shows the price of each step and how long a full defense holds against a group of ordinary infected. Brutes and bosses can break through faster. Wire slows infected by 60% and wears once per crossing. It deals no damage.
+
+| Tier | Drawbridge | Fence | Wire |
+| --- | --- | --- | --- |
+| I | $150 · 20 seconds | $225 · 16 seconds | $125 · 45 crossings |
+| II | $600 · 40 seconds | $425 · 32 seconds | $250 · 100 crossings |
+| III | $1,200 · 75 seconds | $850 · 60 seconds | $500 · 180 crossings |
+| IV | $2,300 · 125 seconds | $1,650 · 100 seconds | $1,000 · 300 crossings |
+| V | $4,000 · 180 seconds | $3,000 · 150 seconds | $1,900 · 500 crossings |
+
+Each wave clear restores a quarter of maximum durability to surviving perimeter defenses for free. Listen for heavier cracks when a drawbridge falls to 45% or below. If it falls, raise it for $150 at its previous tier. Rebuilding the same destroyed fence or wire at the same site also keeps its tier for the base price. Switching types or deliberately dismantling a defense forfeits its upgrades. At the end of a wave the final two stragglers can vault a fence after three seconds.
+
+Rooftop posts still have three tiers. Press **E** at a post to upgrade its durability, damage and capacity. Use the workshop to upgrade your own gear.
+
+### The moat and late waves
 
 The four lit approaches lead across an eight-meter moat. Survivors wade across. Infected can enter anywhere, swim through the deep channel at 76% of their normal pursuit speed, then stand up on the opposite bank. Watch for wakes and listen for splashes on either side of you. Aim at the head and shoulders above the water. The four wooden crossings are still faster. Place equipment on dry ground. Raised drawbridges block boss shockwaves, but swimmers can still reach the upper windows. The tactical map shows each bridge, the helipad and both patrols. Press **B** for directions to the trader.
 
@@ -34,7 +50,7 @@ The map also tracks an optional mystery, **The Fifth Voice**. Search the woods f
 
 The first four waves keep their original sizes. Four players face 870 enemies in wave 24 and 1,018 per wave from wave 52 onward. Enemy health keeps rising. Late waves allow up to 48, 54, 60 or 64 simultaneous infected with one, two, three or four standing players. Reinforcements wait for an open slot. The director reduces pressure when the team is in trouble.
 
-Run `node test/profile-station.mjs --fortified` after a build to time wave 24 with four simulated players and a fully equipped perimeter. This measures simulation and shared packet assembly. Measure frame rate separately on the device running the game.
+Run `node test/profile-station.mjs --fortified` after a build to time wave 24 with four simulated players and a fully equipped perimeter. Run `node test/profile-station.mjs --endurance` for wave 52 with alternating tier V wire and fences. It simulates kills to keep enemies coming and protects the generator and players for the test. This measures simulation and shared packet assembly. Measure frame rate separately on the device running the game.
 
 ## Hits, kills and melee
 
@@ -127,9 +143,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v23 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v24 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **23.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **24.0** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -188,7 +204,7 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | 1, 2, 3 | Select a primary slot or equip the Comet with 3 |
 | X or mouse 4 | Quick melee strike |
 | Hold U | Pick a gesture with the mouse or 1–8. Right-click to cancel. Friendly mode hides the two rude gestures |
-| G, H, K, Z | Grenade, medkit, board a window or reinforce an intact window or drawbridge, lure |
+| G, H, K, Z | Grenade, medkit, board a window or reinforce an intact window or a raised drawbridge, lure |
 | P | Mount or leave a defense post. Moving also disengages |
 | Mouse, R, wheel or Q | Aim and fire, reload, swap slots |
 | M, B, E | Hold to see the map, locate trader, interact. Hold E to crank a drawbridge, free a pinned teammate, repair or revive |
