@@ -9,6 +9,13 @@ function open(map,size=1,settings={}){
   for(let i=0;i<size;i++)g.add('slot'+i,'Player '+i,['repair','flare','battery','rescue'][i]);
   g.begin('slot0');return g;
 }
+// Weekly rooms retain landmark contracts. Pin the calendar to the matching
+// district so this always exercises the server's real preset validator.
+function openWeekly(t,map){
+  const event=[0,-1,-2,-3,-4].map(i=>weekly(i)).find(w=>w.map===map);
+  t.mock.timers.enable({apis:['Date'],now:Date.parse(event.id)});
+  return open(map,2,{weekly:event.id});
+}
 function step(g,t){for(let i=0;i<Math.ceil(t/DT);i++)g.step()}
 function prepare(g,n){
   g.phase='break';g.timer=9;g.wave=n-1;g.step();
@@ -17,8 +24,8 @@ function prepare(g,n){
   assert.equal(g.state().operation.status,'active');
 }
 for(const id of ['ashfield','vesper','town','pier','blackwater']){
-  test(id+' contracts reward the squad once and the final transport can be boarded',()=>{
-    const g=open(id,2),p=g.players.get('slot0'),other=g.players.get('slot1');
+  test(id+' weekly contracts reward the squad once and the final transport can be boarded',t=>{
+    const g=openWeekly(t,id),p=g.players.get('slot0'),other=g.players.get('slot1');
     const mission=g.arena.mission;
     for(let i=0;i<3;i++){
       prepare(g,i*2+2);
@@ -61,8 +68,8 @@ test('a lone early vote never ends a multiplayer run',()=>{
   g.op.deadline=g.age;g.step();
   assert.equal(g.phase,'over');assert.equal(g.op.stranded,true);
 });
-test('a dropped case can be recovered and a downed player may only mark their own location',()=>{
-  const g=open('town',2),[a,b]=g.players.values();
+test('a dropped case can be recovered and a downed player may only mark their own location',t=>{
+  const g=openWeekly(t,'town'),[a,b]=g.players.values();
   prepare(g,2);Object.assign(a,g.arena.mission.nodes[0]);g.step();
   a.hp=0;g.step();assert.equal(g.op.carrier,'');
   apply(g,a,{type:'mark',x:800,z:800,label:'Danger'});
