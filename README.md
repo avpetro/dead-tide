@@ -1,4 +1,4 @@
-# Dead Tide v25.0
+# Dead Tide v25.1
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -10,7 +10,7 @@ Choose **Play solo → Blackpine Station → Start solo**. To defend with friend
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
-The run ends only if the generator reaches zero or the whole squad dies without a recovery available. Stay in the fight with even one survivor left. A short air-raid siren marks the start of a wave. A separate alarm warns the squad when the generator takes damage. Use **E** beside it to restore up to 18% for $100.
+The run ends only if the generator reaches zero or the whole squad dies without a recovery available. Stay in the fight with even one survivor left. The foghorn starts 2.4 seconds before each wave and winds down over the opening seconds. Skipping the countdown plays the same full 9.8-second warning. Generator damage sounds a separate building evacuation horn. It repeats only on further damage after five seconds. Use **E** beside it to restore up to 18% for $100.
 
 Enemies approach from 24 directions. Some head for the generator, others climb after your equipment, and the rest pursue players. Nearby survivors can draw attackers away. Losing rooftop equipment, a drawbridge or the perimeter never ends a run.
 
@@ -151,9 +151,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v25 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v25.1 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **25.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **25.1** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
