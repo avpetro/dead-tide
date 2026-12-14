@@ -1,4 +1,4 @@
-import {packFrame,unpackInput} from '../src/tide/wire.js';
+import {packFrame,unpackInput,roomSnapshot} from '../src/tide/wire.js';
 import {DurableObject} from 'cloudflare:workers';
 import {Match,apply,DT,encodeHorde,directFrame} from './simulation.mjs';
 
@@ -16,7 +16,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'22.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'23.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -208,8 +208,7 @@ export class SquadRoom extends DurableObject {
     s.dedicated=true;
     s.round=this.round;
     s.frame=++this.frame;
-    s.enemies=encodeHorde(s.enemies);
-    const world=JSON.parse(JSON.stringify(s));
+    const world=roomSnapshot(s,encodeHorde(s.enemies));
     const packets=new Map();
     for(const link of this.links.values()){
       if(!link.p)continue;
@@ -225,7 +224,7 @@ export class SquadRoom extends DurableObject {
       // coalescing old positions until this guest acknowledges another frame.
       if(active(this.game)&&link.base&&link.base.frame-link.seen>=16&&
          link.base.round===this.round&&this.frame-link.base.frame<8){
-        link.backlog.push(...s.events);
+        link.backlog.push(...world.events);
         if(link.backlog.length>350)link.backlog.splice(0,link.backlog.length-350);
         continue;
       }
