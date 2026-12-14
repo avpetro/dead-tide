@@ -7,7 +7,7 @@ import {clamp,DT,arenaFor,guns,tiers} from 'tide/shared.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomKey=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b%32]).join('');
 const name=s=>String(s||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
-const address=c=>'deadtide-v16-'+c;
+const address=c=>'deadtide-v17-'+c;
 function siteKey(){
   const {protocol,origin,pathname}=window.location;
   if(protocol!=='https:'&&protocol!=='http:')return '';
@@ -33,7 +33,7 @@ export function apply(room,p,m,bufferSize=5){
   if(m.type!=='input'||room.shopping||room.paused||p.hp<=0||!['wave','break'].includes(room.phase))return;
   const i={seq:Math.floor(clamp(num(m.seq),0,1e9)),yaw:clamp(num(m.yaw),-1e5,1e5),pitch:clamp(num(m.pitch),-1.42,1.42),r:clamp(num(m.r),-1,1),f:clamp(num(m.f),-1,1)};
   i.slot=m.slot===1||m.slot===2||m.slot===3?m.slot:0;
-  if(['grenade','lure','wire','med','kit'].includes(m.item))i.item=m.item;
+  if(['grenade','lure','wire','med','kit','post'].includes(m.item))i.item=m.item;
   for(const key of ['deploy','jump','crouch','sprint','aim','fire','use','buy','switch','load'])i[key]=m[key]===true;
   // Older peers send only fire. Preserve the leading edge, not every tick
   // of a held button. A tap cannot manufacture a fire command on its own.
