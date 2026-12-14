@@ -1,4 +1,4 @@
-# Dead Tide v21.0
+# Dead Tide v22.0
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -6,26 +6,35 @@ A first-person survival game for one to four players. Defend Blackpine Station, 
 
 ## Blackpine Station
 
-Choose **Play solo → Blackpine Station → Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $1,100 each and 30 seconds to prepare. Hold **M** to check gates, stairways, the roof hatch and defense sites.
+Choose **Play solo → Blackpine Station → Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $1,100 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
 The run ends only if the generator reaches zero or the whole squad dies without a recovery available. Stay in the fight with even one survivor left. A two-tone industrial alarm warns the squad when the generator takes damage. Use **E** beside it to restore up to 18% for $100.
 
-Enemies approach from 24 directions. Some head for the generator, others climb after your equipment, and the rest pursue players. Nearby survivors can draw attackers away. Losing rooftop equipment, a gate or the perimeter never ends a run.
+Enemies approach from 24 directions. Some head for the generator, others climb after your equipment, and the rest pursue players. Nearby survivors can draw attackers away. Losing rooftop equipment, a drawbridge or the perimeter never ends a run.
 
 | Location | Interaction |
 | --- | --- |
-| Ground floor | Find the workshop, stores, trading post and signal room. Use **E** at the radio to order one free drop per wave. Collect it at roof center after 12 seconds for squad supplies and a rotating primary or Comet charge for the collector. |
+| Generator hall | Cross the open hall to the workshop and stores to the west or the radio and trading post to the east. Press **E** at the radio once per wave for a free team drop. Collect it on the east roof after 12 seconds. |
+| Four drawbridges | Clear the deck, stand beside a handwheel and hold **E** for 2.5 seconds. The $150 charge applies when the bridge closes. Release early to cancel. Each bridge blocks its entire doorway until infected pull it down. |
+| Bridge repairs | Hold **E** for 1.5 seconds at a damaged bridge. Pay $15 per damaged quarter. Press **K** at full health to reinforce to double strength ($400), then triple strength ($700). A breach preserves the reinforcement for the next raise. |
 | Trader | New primary weapons, ammo, consumables and wave bundles arrive on the west roof after 10 seconds of game time. Combine orders before your delivery lands. Press **E** at the pod to collect. Upgrades, support trade-ins and walk-up refills apply immediately. |
-| Four gates and twelve upper windows | Press **K** to board a clear opening with a prepaid kit or $100. Press again to replace missing boards for $15 each while any remain. All gates start open. |
-| Second floor | Check the infirmary, barracks, mess hall and roof access room. Walk into a ladder to climb. Use **Space** at the hatch to descend. |
+| Upstairs gallery | Patrol the open floor and restock in the southeast corner. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
+| Twelve windows | Press **K** to cover an opening with four boards for $100 or one kit. Replace damaged planks for $15 each or brace an intact window for $250. Braces double durability until the last board falls. |
+| Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. The squad can own two. They circle the tree line in opposite directions and engage enemies each wave for the rest of the run. |
 | Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
 
+Open a built defense with **E** to buy tier II or III. Each tier restores full health and adds half its original durability. Posts gain damage and capacity, wire slows enemies for longer, and fences absorb more damage. Use the workshop to upgrade your own gear.
+
+The four lit approaches lead across an eight-meter moat. Survivors and infected can also wade across. Listen for water and watch the upper windows even after securing every bridge. The tactical map shows each bridge, the helipad and both patrols. Press **B** for directions to the trader.
+
 The map also tracks an optional mystery, **The Fifth Voice**. Search the woods for three ranger tapes. Look for blue lights and listen for the playback deck. The squad earns $450 each for completing the set once per run.
 
-Fortress has no extraction. The queue grows to 679 enemies per wave for four players by wave 24. The director limits simultaneous infected to 32 and reduces pressure when the team is in trouble. Additional enemies wait until a slot opens.
+The first four waves keep their original sizes. Four players face 870 enemies in wave 24 and 1,018 per wave from wave 52 onward. Enemy health keeps rising. Late waves allow up to 48, 54, 60 or 64 simultaneous infected with one, two, three or four standing players. Reinforcements wait for an open slot. The director reduces pressure when the team is in trouble.
+
+Run `node test/profile-station.mjs --fortified` after a build to time wave 24 with four simulated players and a fully equipped perimeter. This measures simulation and shared packet assembly. Measure frame rate separately on the device running the game.
 
 ## Hits, kills and melee
 
@@ -118,9 +127,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v21 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v22 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **21.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **22.0** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -131,6 +140,8 @@ In the lobby, preview your squad and choose one of five survivors, a kit and a f
 Cloudflare runs the online simulation at 40 Hz. The room leader can leave without ending a match. When the last person leaves the room closes. A person who rejoins takes a new seat. Deployment or service restarts can interrupt active matches. Turn on **Show FPS, connection and co-op delay** in Settings to see the time from input to server confirmation.
 
 ## Graphics and responsiveness
+
+Blackpine uses [Poly Haven surfaces](CREDITS.md), a moonlit sky, local lamps and low mist. Its [water shader](src/tide/keep-river.js) estimates reflections of the moon, building and lamps in one pass to avoid rendering every enemy a second time. During a crowd the renderer simplifies distant models and updates their poses less often, with detail restored as you aim in.
 
 Under **Settings → Graphics**, choose **Ultra · cinematic** for fine surface relief, higher resolution shadows, depth-aware contact shading and highlight bloom. The extra detail runs on each player's graphics hardware. The game caps the render buffer at about 8.3 million pixels. Enable **Adjust resolution to keep gameplay smooth** on High or Ultra for a steadier frame rate during a rush. Adaptive remains the default.
 
@@ -177,10 +188,10 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | 1, 2, 3 | Select a primary slot or equip the Comet with 3 |
 | X or mouse 4 | Quick melee strike |
 | Hold U | Pick a gesture with the mouse or 1–8. Right-click to cancel. Friendly mode hides the two rude gestures |
-| G, H, K, Z | Grenade, medkit, board or repair a window or Station gate, lure |
+| G, H, K, Z | Grenade, medkit, board a window or reinforce an intact window or drawbridge, lure |
 | P | Mount or leave a defense post. Moving also disengages |
 | Mouse, R, wheel or Q | Aim and fire, reload, swap slots |
-| M, B, E | Hold to see the map, locate trader, interact. Hold E to free a pinned teammate, repair or revive |
+| M, B, E | Hold to see the map, locate trader, interact. Hold E to crank a drawbridge, free a pinned teammate, repair or revive |
 | Y or middle click | Mark an enemy, supplies, a downed survivor or a regroup point |
 | T, V | Use the chosen kit during a wave, deploy purchased support |
 | 7 or 8 | Pick one temporary perk during eligible breaks |

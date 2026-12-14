@@ -37,7 +37,7 @@ The [Level Design Book](https://book.leveldesignbook.com/process/layout/flow/cir
 
 ## Surface materials
 
-[Poly Haven](https://polyhaven.com/license) distributes the following materials under CC0. The game uses the 1K color and OpenGL normal maps encoded as WebP. Runtime tint and repeat scales adapt them to each location.
+[Poly Haven](https://polyhaven.com/license) distributes the following materials under CC0. The game uses the 1K color and OpenGL normal maps encoded as WebP or JPEG. Runtime tint and repeat scales adapt them to each location.
 
 | Material | Creator | Surface key |
 | --- | --- | --- |
@@ -45,6 +45,9 @@ The [Level Design Book](https://book.leveldesignbook.com/process/layout/flow/cir
 | [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dimitrios Savva, photography, and Dario Barresi, processing | `planks` |
 | [Concrete Floor Worn 02](https://polyhaven.com/a/concrete_floor_worn_02) | Dimitrios Savva | `warehouse` |
 | [Floor Tiles 04](https://polyhaven.com/a/floor_tiles_04) | Rob Tuytel | `limestone` |
+| [Castle Brick 07](https://polyhaven.com/a/castle_brick_07) | Rob Tuytel | `castle_brick_07` |
+| [Mud Forest](https://polyhaven.com/a/mud_forest) | eye-candy.xyz | `mud_forest` |
+| [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel and Rico Cilliers | `river_small_rocks` |
 
 ## Environmental audio
 
