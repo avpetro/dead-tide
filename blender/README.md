@@ -7,7 +7,10 @@ Open a scene in Blender 4.3.2 or a compatible release. Use Material Preview for 
 | [infected.blend](infected.blend) | Walker, Runner, Sprinter, Brute, Wretch, Blister, Skitter and Reel | Eight weighted bodies with articulated jaws. Clothing dyes and face proportions vary in the horde. |
 | [bosses.blend](bosses.blend) | Breaker, Broodmother and Maw | Three separate skeletons with their own secondary movement |
 | [survivors.blend](survivors.blend) | Coastguard, firefighter, dockworker, medic and salvage crew | Five 21-joint rigs use the same motion controls and seven cosmetic finishes |
-| [architecture.blend](architecture.blend) | All 23 two-story buildings and 33 reusable modules | Shared geometry for façades, openings, towers, rooftop plant and other details |
+| [architecture.blend](architecture.blend) | All 23 two-story buildings and 68 reusable modules | Shared geometry for façades, openings, towers, rooftop plant and other details |
+| [botany.blend](botany.blend) | Trees, hedges and shoreline plants | 18 meshes, including lighter distant silhouettes |
+| [streets.blend](streets.blend) | Streetlights, pedestrian surfaces and distant houses | 22 shared modules |
+| [holdouts.blend](holdouts.blend) | Arc relay and Storm bell | Two models used by 20 playable defense posts |
 
 ![Bell Court in Old Town, rendered with the game camera and demolition layer](../docs/bell-court.jpg)
 
@@ -20,7 +23,7 @@ Open a scene in Blender 4.3.2 or a compatible release. Use Material Preview for 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P blender/export.py -- infected
 npm run build
-node --test test/sculpts.test.mjs test/district-kit.test.mjs test/mutations.test.mjs
+node --test test/sculpts.test.mjs test/district-kit.test.mjs test/mutations.test.mjs test/botany.test.mjs test/street-kit.test.mjs test/holdouts.test.mjs
 ```
 
 The browser reads the checked-in mesh packs. Regular game builds need only Node.js and Python. Blender is required when changing the models.
@@ -35,7 +38,7 @@ For architecture, edit the master module mesh in Edit Mode. The building collect
 
 ## Recreate a scene from code
 
-The four generator scripts overwrite the corresponding Blender scenes. Save any hand edits first. To recreate the building library, first run `npm run build` so the generator can read the current simulation. Then run the appropriate generator, export the changed scene and rebuild.
+The seven generator scripts overwrite the corresponding Blender scenes. Save any hand edits first. To recreate the building library, first run `npm run build` so the generator can read the current simulation. Then run the appropriate generator, export the changed scene and rebuild.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P blender/architecture.py

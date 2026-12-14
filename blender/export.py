@@ -10,7 +10,7 @@ import bpy
 from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
-SCENES = ('survivors', 'infected', 'bosses', 'architecture')
+SCENES = ('survivors', 'infected', 'bosses', 'architecture', 'botany', 'streets', 'holdouts')
 
 def game(vec):
     return (vec.x, vec.z, -vec.y)

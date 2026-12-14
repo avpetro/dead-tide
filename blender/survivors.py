@@ -144,7 +144,21 @@ class Piece:
         self.tint=1
     def vert(self,p,tag,ao=1,blend=0,col=None):
         x,y,z=p
-        self.points.append(to_blender(p))
+        # Tailor the soft layers rather than scaling joints or attached
+        # equipment. A lean medic and heavier fire crew share the same rig.
+        if self.name.startswith(('Parka','Tunic','Thigh','Gaiters')):
+            build=(0,.095,.025,-.092,.045)[identity]
+            if self.name.startswith('Parka'):
+                mid=233 if x>0 else -233
+                x+=(x-mid)*build
+                z*=1+.9*build
+            elif self.name.startswith('Tunic'):
+                x*=1+build*ramp(1490,1180,y)
+            else:
+                mid=102 if x>0 else -102
+                x+=(x-mid)*build*ramp(185,425,y)
+                z*=1+build*ramp(185,425,y)
+        self.points.append(to_blender((x,y,z)))
         self.tags.append(tag)
         self.weights.append(clamp(blend))
         v=colors[tag].copy() if col is None else col.copy()
@@ -154,6 +168,19 @@ class Piece:
             wear=ramp(370,5,y)*(.17+.34*ramp(-.84,.5,soil))
             v=v.lerp(srgb('625340'),wear)
             ao*=rng(.932,1.057)*(1+.107*soil)
+            if tag in ('field','combat','plate','hide','seam','binding','webbing','cloth','twill'):
+                # Soot runs with rain. Mud and salt collect on the working
+                # side of the coat, at the knees and under the collar.
+                a=identity*1.69
+                grime=.44*sin(.046*x+.019*y+a+1.27*cos(.028*z))+.35*cos(.014*y-.044*z+3.2*a)+.26*sin(.071*y+.049*x+.033*z)
+                rub=ramp(.17,.78,grime)*(.27+.38*ramp(1,-1,sin(a+.031*x)))
+                v=v.lerp(srgb('5d4231'),rub*.56)
+                ao*=1-.56*rub-.12*ramp(.35,.86,-grime)
+                stain=exp(-((x-95*(-1)**identity)/62)**2-((y-1472+z*.2)/92)**2)
+                v=v.lerp(srgb('47241f'),clamp(stain*(.42+.25*grime)))
+                if tag=='cloth':
+                    ao*=.84+.25*sin(.21*y+.04*x+sin(.064*z+a))
+                    v=v.lerp(srgb('5b382b'),.36*ramp(1575,1534,y))
         self.paint.append(tuple(v*(ao*self.tint)))
         return len(self.points)-1
     def face(self,inds,smooth=True):
@@ -240,6 +267,9 @@ class Piece:
         colour.data.foreach_set('color',np.array([(*rgb,1.) for rgb in self.paint],dtype=np.float32).ravel())
         slot=mesh.attributes.new('panel','INT','POINT')
         slot.data.foreach_set('value',np.array([palette[t][1] for t in self.tags],dtype=np.int32))
+        wet=mesh.attributes.new('wet','FLOAT','POINT')
+        moisture={'eye':.82,'iris':.85,'skin':.28,'hair':.12,'cloth':.13,'field':.09}
+        wet.data.foreach_set('value',np.array([moisture.get(t,0) for t in self.tags],dtype=np.float32))
         for f,s in zip(mesh.polygons,self.smooth):
             f.use_smooth=s
             f.material_index=channels.index(self.tags[f.vertices[0]])
@@ -267,9 +297,10 @@ def face(number):
     count=int.from_bytes(raw[:4],'little')
     coords=np.frombuffer(raw,dtype='<i2',count=count*3,offset=4).reshape(-1,3)*.001
     tris=np.frombuffer(raw,dtype='<u2',offset=count*6+4).reshape(-1,3)
-    keep=(coords[:,1]>6.7)&(coords[:,1]<8.04)
+    revealed=number in (2,3)
+    keep=(coords[:,1]>(6.00 if revealed else 6.66))&(coords[:,1]<8.04)
     tris=tris[keep[tris].any(1)]
-    f=Piece('Face · temples and eye sockets','head')
+    f=Piece('Face · living portrait','head')
     ids={}
     for idx in np.unique(tris):
         x,y,z=coords[idx]
@@ -290,28 +321,78 @@ def face(number):
         skin=skin.lerp(srgb('573631'),clamp(.92*socket+.58*dent+crease*.32+.7*iris_shadow))
         skin=skin.lerp(srgb('211917'),clamp(brow*1.21))
         ao=.9+.13*rng(-1,1)-.31*ramp(7.449,7.778,y)-.57*ramp(1.224,.81,z)
+        # Cheek planes and lip volume are still visible above a lowered wrap.
+        corner=g(.278,6.585,.052,.041)*front
+        seam=g(.052,6.56-.007*cos(x*23),.231,.024)*front
+        mouth=g(.047,6.572,.228,.092)*front
+        shade=g(.087,6.824,.052,.032)*front
+        jawline=g(.402,6.442,.354,.31)*front
+        smile=g(.217+.45*(6.809-y),6.692,.053,.19)*front
+        scrape=exp(-((x-.399+.67*(y-7.087))/.061)**2-((y-7.015)/.18)**2)*front
+        skin=skin.lerp(srgb('9c504a' if number==3 else '8d4941'),clamp(.8*mouth+.47*scrape))
+        skin=skin.lerp(srgb('371a19'),clamp(1.45*seam+.9*corner+1.4*shade+.21*smile))
+        if number==2:
+            # Weathered stubble, soft moustache and a shadow below the lip.
+            beard=1.06*ramp(6.58,6.34,y)+.82*jawline+.81*g(.102,6.71,.211,.076)*front
+            beard*=1-.91*mouth
+            skin=skin.lerp(srgb('3b2821'),clamp(beard*(1+.19*sin(x*97+sin(y*251)))))
+            ao*=1-.16*dirt-.21*smile
+        if number==3:
+            skin=skin.lerp(srgb('a85e4f'),.32*lower)
+        ao*=1-.18*scrape-.2*dent-.27*ramp(6.33,6.09,y)
         # Narrow the eyes beneath the brim. Preserve the inner and outer canthi.
         lid=front*(1.55*g(.295,7.332,.113,.047)-.48*g(.323,7.24,.135,.042))
         width=(0,6,-3,-5,4)[number]*ramp(.35,.65,q)
         tilt=(0,.15,-.14,.29,.1)[number]*front
-        ids[idx]=f.vert(((107+width)*x,1678+100*(y-7.28)-brow*3-lid+tilt*(q-.3)*26,
-            103*z-31-1.8*dent+3.4*brow+1.2*flush+.49*lid), 'skin',ao,col=skin)
+        jaw=(.125 if number==2 else -.12 if number==3 else 0)*jawline
+        nose=(2,1,4,-3,-2)[number]*flush
+        ids[idx]=f.vert(((107+width)*x*(1+jaw)+1.56*mouth,
+            1678+100*(y-7.28)-brow*3-lid+tilt*(q-.3)*26+3*x*mouth-2*corner,
+            103*z-31-1.8*dent+3.4*brow+1.2*flush+.49*lid+nose-1.3*smile-1.6*seam),
+            'skin',ao,col=skin)
     for tri in tris:f.face([ids[i] for i in tri])
     f.complete()
     f=Piece('Gaze · eyes, dark brows and catchlights','head')
     for s in both:
         x=s*32
         f.dome('eye',(x,1678,98.2),(15.3,13.4,14.9),14,9)
-        f.dome('iris',(x,1678,112.28),(6,5.8,1.27),12,4)
-        f.dome('carbon',(x,1678,113.19),(3.35,3.22,.72),8,4)
-        f.dome('ivory',(x+1.5,1679.2,114),(.8,.8,.54),5,3)
+        f.dome('iris',(x+s*2.3,1678.2,112.32),(6.2,6.0,1.31),12,4)
+        f.dome('carbon',(x+s*2.3,1678.2,113.19),(3.35,3.22,.72),8,4)
+        f.dome('ivory',(x+s*2.3+1.5,1679.2,114),(.8,.8,.54),5,3)
         f.tube('hair',[(s*21,1677.9,112.1,.26),(s*25,1679.9,113.5,.53),
             (s*29,1680.9,114.45,.61),(s*33,1681.66,115.1,.61),
             (s*37,1681.9,114.4,.57),(s*41,1681.96,113.5,.5),
             (s*45,1680.8,111.4,.23)],.6,n=5)
         f.tube('hair',[(s*10,1689,122,2.5),(s*18,1690,122,4.3),
                        (s*30,1693,119,4.1),(s*43,1694,113,3.6),
-                       (s*53,1693,105,2.35),(s*60,1690,99,.7)],2,n=7,flat=.72,up=(0,1,0))
+                       (s*53,1693,105,2.35),(s*60,1690,99,.7)],2,n=7,flat=(.74,.82,.89,.57,.79)[number],up=(0,1,0))
+    if revealed:
+        # Shadow of the nostrils and the crease between the parted lips.
+        for s in both:
+            f.dome('hair',(s*9.2,1631.8,134.1 if number==2 else 130.4),(3.7,1.9,1.8),7,4)
+        f.tube('oxide',[(3+t*5.4,1606+sin(t*.62)*.69-.16*abs(t),130.8-.43*t*t,
+                .28+.64*cos(.23*t)) for t in range(-5,6)],.61,5)
+    if number==2:
+        # Root a rough beard along the changing surface of the jaw.
+        # Each station gives its radius, protrusion and upper growth line.
+        stations=[(0,124,1599),(12,123,1598),(22,119,1595),(32,112,1603),
+                  (42,102,1614),(53,91,1628),(60,82,1640)]
+        colors['hair']=srgb('463128')
+        for i in range(104):
+            s=1 if i%2 else -1
+            k=(i//2)%6
+            t=rng(.02,.98)
+            x,z,y=(a+(b-a)*t for a,b in zip(stations[k],stations[k+1]))
+            z+=rng(-2,2)
+            y+=rng(-5,6)
+            f.tube('hair',[(s*x,y,z-2,1.25),(s*(x+1),y-8,z+4,1.83),
+                    (s*(x-2),y-14,z+4,1.63),(s*(x-4),y-rng(16,23),z+1,.22)],1,4)
+    if number==3:
+        for s in both:
+            for i in range(7):
+                w=rng(-6,5)
+                f.tube('hair',[(s*(61+w),1715,101,2.1),(s*(67+w),1694,94,1.6),
+                    (s*(65+w),1660,84,1.42),(s*(73+w),1622+rng(-18,18),69,.3)],1,4)
     f.complete()
 
 def rescue_helmet():
@@ -349,7 +430,12 @@ def headgear(number):
         x,y,z=p
         t=(k/11)
         nose=exp(-5.2*min(a,tau-a)**2)
-        return (x,y+cos(a+1)*3+12*sin(a)*cos(t*pi)+t*t*(22*nose+cos(a)*12),z+nose*22*t)
+        low=number in (2,3)
+        crease=cos(3*a+2.2*t+number)*sin(5*t+.7*a)
+        if low:
+            y=1520+(y-1538)*.41+8*(1-cos(a))+3*sin(3*a+t*2)
+            return (x*1.09,y+2*crease,z*1.02+4*crease+nose*4)
+        return (x,y+cos(a+1)*3+12*sin(a)*cos(t*pi)+t*t*(21*nose+cos(a)*11)+4*crease,z+nose*22*t+3*crease)
     f.loft('cloth',0,[(1538,73,79,7,.62),(1549,98,94,12),
         (1555,93,92,12,.68),(1570,95,107,13,.95),(1573,85,95,14,.72),
         (1582,87,111,14,.96),(1591,83,101,16,.74),
@@ -357,7 +443,8 @@ def headgear(number):
         (1619,86,116,15),(1626,86,114,15,.9),(1630,85,114,15,.7)],n=24,fold=3.6,shape=shape)
     f.loft('twill',0,[(1626,87,116,15,.82),(1630,86,116,15,.9)],
         n=24,shape=lambda p,a,k:shape(p,a,k+10),caps=False)
-    f.tube('binding',[(0,1561,119),(1,1575,133),(2,1594,134),(1,1616,146),(2,1638,153),(1,1662,150)],1.5,n=5)
+    if number not in (2,3):
+        f.tube('binding',[(0,1561,119),(1,1575,133),(2,1594,134),(1,1616,146),(2,1638,153),(1,1662,150)],1.5,n=5)
     f.complete()
     [rescue_helmet,fire_helmet,watch_cap,medic_cap,salvage_hood][number]()
     f=Piece('Communications set · cheek strap and earpieces','head')
@@ -772,7 +859,8 @@ def uniform(number):
         f.complete()
 
 def assemble(number):
-    global crew,skeleton
+    global crew,skeleton,identity
+    identity=number
     role,offset,dyes=identities[number]
     if number:
         crew=collection(f'{3+number:02d}  /  {role}')

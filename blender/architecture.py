@@ -497,6 +497,453 @@ def gantries():
     for x in [-3.1,0,3.1]:box(x,4.823,0,.106,.114,7.817,copper)
     finish('busbar')
 
+# Architectural salvage. Flat profiles face +Z. Cut rings and bent fascia
+# use real thickness, including the exposed soffit seen from the street.
+def face_disc(x,y,r,z,d,c,n=20):
+    panel([(x+r*cos(2*pi*i/n),y+r*sin(2*pi*i/n)) for i in range(n)],z,d,c)
+
+def trim_arc(x,y,r,width,z,depth,c,start=0,end=2*pi,n=20):
+    begin=len(verts)
+    for i in range(n+1):
+        a=start+(end-start)*i/n
+        for q,t in [(-1,1),(1,1),(1,-1),(-1,-1)]:
+            radius=r+q*width/2
+            verts.append((x+radius*cos(a),y+radius*sin(a),z+t*depth/2))
+        if i==0:continue
+        base=begin+4*(i-1)
+        for j in range(4):
+            u,v=base+j,base+(j+1)%4
+            faces.append((u,v,v+4,u+4))
+            pigments.append(c)
+    if end-start<2*pi-.001:
+        faces.extend([(begin+3,begin+2,begin+1,begin),tuple(range(begin+n*4,begin+n*4+4))])
+        pigments.extend([c,c])
+
+def batten(x,y,u,v,z,w,c,d=.055):
+    beam((x,y,z),(u,v,z),w,d,c)
+
+def sill(name):
+    c=gold if name in ['sunray','lift','mirror','rose','lyre'] else sand
+    box(0,.178,.15,3.32,.311,.282,tar)
+    box(0,.188,.337,3.19,.357,.122,c)
+    box(0,.188,.395,3.083,.306,.011,green if c==sand else shadow)
+    for s in signs:
+        box(s*1.742,.191,.13,.183,.193,.248,c)
+        box(s*1.749,.191,.281,.081,.081,.064,grout if c==sand else copper)
+    finish('bay-'+name)
+
+def light(x,y,w,h,c,lintel=pearl,cross=True,z=.113):
+    box(x,y,z,w,h,.141,tar)
+    box(x,y,z+.074,w-.14,h-.132,.041,c)
+    for s in signs:
+        box(x+s*(w-.048)/2,y,z+.101,.067,h+.027,.084,lintel)
+        box(x,y+s*(h-.035)/2,z+.106,w+.014,.068,.096,lintel)
+    if cross:
+        box(x,y,z+.13,.037,h,.044,sand)
+        box(x,y+.173*h,z+.128,w,.041,.042,sand)
+
+def arch_window(x,y,r,base,c,trim,z=.144):
+    points=[(x-r,base),(x+r,base)]+[(x+r*cos(pi*i/12),y+r*sin(pi*i/12)) for i in range(13)]
+    panel(points,z,.097,c)
+    trim_arc(x,y,r,.096,z+.067,.135,trim,0,pi,12)
+    for s in signs:
+        box(x+r*s,(base+y)/2,z+.068,.099,y-base,.13,trim)
+    box(x,y,z+.073,2*r,.063,.111,trim)
+    box(x,(base+y)/2,z+.071,.048,y-base,.083,trim)
+    for a in [pi/4,pi/2,3*pi/4]:
+        batten(x,y,x+r*cos(a),y+r*sin(a),z+.092,.051,trim)
+
+def heritage():
+    # Ashfield. A canted bay, Georgian lunettes, Palladian arcade, split
+    # shutters, a loggia of half timber and a leaded round attic light.
+    for s in signs:
+        panel([(s*1.19,.444),(s*1.876,.714),(s*1.876,2.145),(s*1.19,2.428)][::s],.102,.151,green)
+        batten(s*1.242,.518,s*1.815,2.145,.211,.093,timber)
+        batten(s*1.242,2.317,s*1.815,.788,.213,.08,reed)
+    for i in [-1,0,1]:light(i*.827,1.417,.797,1.832,glass[i+2],sand,z=.209)
+    for y,w,c in [(.445,2.85,grout),(2.393,2.81,pearl),(2.48,3.08,green)]:
+        box(0,y,.197,w,.109,.404,c)
+    for i in range(7):
+        x=(i-3)*.41
+        batten(x-.139,1.648,x+.142,2.281,.354,.033,nickel)
+        batten(x+.139,1.648,x-.142,2.281,.352,.033,nickel)
+    sill('oriel')
+    arch_window(0,1.285,1.22,.477,glass[0],pearl)
+    trim_arc(0,1.285,1.379,.144,.195,.161,grout,0,pi,14)
+    for j in range(1,8):
+        a=pi*j/8
+        batten(0,1.285,1.18*cos(a),1.285+1.18*sin(a),.269,.041,pearl)
+    for s in signs:light(s*1.772,1.063,.641,1.27,glass[2],timber,False)
+    box(0,.456,.185,4.41,.118,.31,sand)
+    sill('fanlight')
+    arch_window(0,1.797,.786,.426,glass[1],sand)
+    for s in signs:
+        light(s*1.431,1.139,.967,1.421,glass[0],pearl)
+        for x in [s*.891,s*1.993]:
+            drum(x,1.152,.187,.122,1.408,sand,8,.093)
+            for y in [.476,1.786]:box(x,y,.207,.29,.19,.256,pearl)
+        box(1.442*s,1.926,.173,1.414,.114,.239,grout)
+    box(0,.438,.18,4.361,.126,.25,pearl)
+    sill('palladio')
+    for i in range(-1,2):
+        x=i*1.154
+        light(x,1.318,1.081,1.68,glass[(i+2)%3],grout,False)
+        for j in range(7):
+            if i==1 and 2<=j<=4:continue
+            slope=rng.uniform(-.061,.061)
+            batten(x-.525,.616+j*.221,x+.514,.616+j*.221+slope,.265,.17,
+                   [reed,green,slate,timber][(j+i)%4],.071)
+        batten(x-.457,.52,x+.44,2.08,.321,.104,timber)
+    for s in signs:batten(s*1.881,2.214,0,2.699,.183,.165,sand,.287)
+    sill('cedar')
+    for i in range(-1,2):
+        x=i*1.35
+        box(x,1.37,.084,1.347,1.89,.195,0xbfa685)
+        for s in signs:batten(x+s*.659,.488,x-s*.628,2.263,.198,.131,timber,.145)
+        box(x+.649,1.354,.212,.127,2.07,.176,timber)
+    light(0,1.39,1.15,1.506,glass[1],chestnut,True,.245)
+    for y in [.451,2.365]:box(0,y,.15,4.343,.166,.281,timber)
+    for i in range(-3,4):box(i*.623,2.485,.235,.248,.21,.39,grout)
+    sill('timber')
+    for s in signs:
+        for i in range(4):
+            x=s*(1.236+i*.25)
+            height=1.626-i*.213
+            box(x,1.431,.102,.218,height,.195,reed if i%2==0 else jade)
+    face_disc(0,1.5,1.046,.109,.171,glass[0],8)
+    for rad,c in [(.539,grout),(.985,pearl)]:trim_arc(0,1.5,rad,.098,.22,.154,c,n=8)
+    for i in range(8):
+        a=i*pi/4
+        batten(0,1.5,.962*cos(a),1.5+.962*sin(a),.244,.043,pearl)
+    face_disc(0,1.5,.208,.262,.063,grout,8)
+    sill('oculus')
+
+def hotel_bays():
+    # Handed Art Deco inlays. Metal ribs stand clear of the stonework.
+    for i in range(-6,7):
+        a=pi/2+i*.147
+        length=1.97 if i%2==0 else 1.74
+        batten(.218*cos(a),.51+.218*sin(a),length*cos(a),.51+length*sin(a),.171,
+               .149 if i%2 else .247,copper if i%2 else sand,.184)
+    for r in [.449,.769,1.255]:trim_arc(0,.512,r,.049,.283,.067,gold,0,pi,16)
+    face_disc(0,.778,.323,.29,.14,gold)
+    sill('sunray')
+    box(0,1.294,.067,3.86,1.715,.132,shadow)
+    for j in range(-5,6):
+        height=1.609-.129*abs(j)
+        x=j*.32
+        box(x,.453+height/2,.154,.236,height,.074,copper if j%2 else green)
+        box(x,.464+height/2,.203,.044,height-.12,.034,gold)
+    for s in signs:
+        for i in range(3):
+            for layer,c in [(0,copper),(.101,tar)]:
+                batten(s*.46,1.589+i*.249+layer,s*1.619,.989+i*.249+layer,.261,.085,c)
+        box(s*1.974,1.303,.161,.188,1.952,.183,gold)
+    face_disc(0,2.144,.431,.238,.081,gold)
+    face_disc(0,2.144,.361,.283,.048,shadow)
+    batten(-.29,2.141,.287,2.141,.337,.041,pearl)
+    batten(0,2.038,-.147,2.443,.34,.044,red)
+    sill('lift')
+    for i in [-1,0,1]:
+        x=i*1.285
+        y=1.474
+        r=.572
+        height=1.153 if not i else .91
+        for t,c,z in [(1,gold,.102),(.89,glass[1],.172),(.76,glass[0],.23)]:
+            panel([(x,y-height*t),(x+r*t,y),(x,y+height*t),(x-r*t,y)],z,.08,c)
+        for j in [-1,1]:
+            batten(x+j*r*.886,y,x,y+.892*height,.289,.038,nickel)
+        box(x,y,.268,.039,height*1.54,.036,copper)
+        face_disc(x,y,.131,.29,.067,gold,8)
+    for s in signs:box(s*2.036,1.411,.117,.095,1.976,.129,copper)
+    sill('mirror')
+    for s in signs:
+        for j in [1,2,3]:
+            x=s*(.87+j*.354)
+            h=1.196-j*.201
+            panel([(x,1.443-h),(x+.146,1.443),(x,1.443+h),(x-.146,1.443)],.173,.128,green if j%2 else gold)
+    face_disc(0,1.5,1.077,.079,.121,0x5d2633)
+    trim_arc(0,1.5,1.035,.092,.173,.101,copper)
+    for i in range(8):
+        a=pi*i/4
+        trim_arc(.593*cos(a),1.5+.593*sin(a),.313,.047,.211,.075,gold,n=9)
+    face_disc(0,1.5,.297,.265,.119,copper,12)
+    face_disc(0,1.5,.138,.351,.053,pearl,12)
+    sill('rose')
+    box(0,1.436,.034,2.13,1.963,.106,0x5b2928)
+    for s in signs:
+        for j in [0,1,2]:
+            x=s*(1.07+j*.291)
+            height=2.201-.29*j
+            box(x,.441+height*.5,.118,.204,height,.161,copper if j%2==0 else gold)
+            box(x,.579+height*.5,.206,.109,height-.487,.061,tar)
+        batten(1.055*s,.557,s*.92,2.089,.184,.13,pearl)
+    trim_arc(0,1.53,.932,.126,.206,.167,gold,pi,2*pi,16)
+    for j in range(-4,5):
+        h=1.386-abs(j)*.062
+        box(j*.154,2.19-h*.5,.146,.028,h,.065,gold)
+    box(0,2.212,.186,2.19,.119,.28,gold)
+    sill('lyre')
+
+def civic():
+    # A stopped station clock, scalloped fish-house valance, lancets and
+    # colonnade. Only the dark closed wall panels carry the glazing.
+    for s in signs:
+        for j in range(3):
+            x=s*(1.3+j*.347)
+            h=1.853-j*.293
+            box(x,1.36,.089,.29,h,.155,oxide)
+            box(x,1.36,.162,.131,h-.129,.098,sand)
+    face_disc(0,1.308,1.2,.077,.146,tar,24)
+    face_disc(0,1.308,1.025,.168,.065,pearl,24)
+    trim_arc(0,1.308,1.08,.116,.206,.118,copper,n=24)
+    for i in range(12):
+        a=i*pi/6
+        batten(.789*cos(a),1.308+.789*sin(a),.928*cos(a),1.308+.928*sin(a),.228,.061,ebony)
+    batten(0,1.308,-.611,1.844,.253,.066,ebony)
+    batten(0,1.308,.493,1.536,.289,.107,ebony)
+    face_disc(0,1.308,.131,.329,.065,tar,10)
+    finish('bay-clock')
+    for i in range(-2,3):light(i*.792,1.244,.754,1.63,glass[(i+3)%4],green,False)
+    for i in range(-5,6):
+        x=i*.379
+        c=pearl if i%2 else jade
+        beam((x,2.43,.049),(x,2.032,.469),.377,.134,c)
+        box(x,1.946,.449,.374,.187,.054,c)
+        trim_arc(x,1.86,.152,.06,.453,.059,c,pi,2*pi,6)
+    box(0,.376,.187,4.266,.15,.316,sand)
+    for s in signs:batten(s*1.989,1.498,s*1.989,2.064,.238,.087,green)
+    finish('bay-fish')
+    for j in [-1,0,1]:
+        x=j*1.297
+        h=2.589 if not j else 2.221
+        points=[(x-.456,.308),(x+.456,.308),(x+.459,h-.689),(x+.326,h-.366),(x,h),
+                (x-.326,h-.366),(x-.459,h-.689)]
+        panel(points,.088,.146,glass[(j+3)%4])
+        for a,b in zip(points,points[1:]+points[:1]):batten(*a,*b,.189,.129,sand,.113)
+        box(x,.469+(h-.973)*.5,.188,.053,h-.973,.071,pearl)
+        trim_arc(x,h-.672,.237,.059,.185,.089,gold,n=10)
+    finish('bay-lancet')
+    for j in [-1,0,1]:arch_window(j*1.355,1.76,.604,.398,glass[j+1],sand)
+    for j in range(4):
+        x=(j-1.5)*1.357
+        drum(x,1.069,.255,.13,1.56,pearl,8,.084)
+        for y in [.331,1.75]:
+            box(x,y,.227,.332,.129,.32,grout)
+            box(x,y+.09,.228,.348,.061,.36,copper)
+    box(0,2.511,.171,4.376,.139,.288,sand)
+    box(0,.226,.202,4.365,.104,.361,sand)
+    finish('bay-loggia')
+
+def marine():
+    # Winch house oculi and louvres, salt-rusted condenser fans, the signal
+    # keeper's weather vanes and three bolted portholes with brass brows.
+    for s in signs:
+        light(1.355*s,1.321,1.417,1.744,glass[1],oxide,False)
+        for j in range(5):
+            box(1.361*s,.626+j*.333,.223,1.316,.113,.104,slate)
+    face_disc(0,1.353,1.031,.122,.126,shadow)
+    for i in range(8):
+        a=i*pi/4
+        trim_arc(0,1.353,.758,.302,.223,.153,pearl if i%2 else red,a+.016,a+pi/4-.016,4)
+    trim_arc(0,1.353,1.016,.052,.251,.082,sand,n=24)
+    batten(-.323,.988,.332,1.709,.246,.09,pearl)
+    batten(.323,.988,-.332,1.709,.247,.09,pearl)
+    box(0,2.456,.147,4.43,.153,.276,oxide)
+    finish('bay-rescue')
+    box(0,1.347,.109,4.172,2.152,.228,tar)
+    for s in signs:
+        x=s*1.026
+        face_disc(x,1.337,.948,.219,.062,ebony)
+        for j in range(7):
+            a=j*2*pi/7
+            a1=a+.347
+            batten(x+.141*cos(a),1.337+.141*sin(a),x+.796*cos(a1),1.337+.796*sin(a1),.288,.222,zinc)
+        trim_arc(x,1.337,.9,.103,.304,.127,nickel)
+        face_disc(x,1.337,.21,.331,.099,oxide,12)
+        for j in range(-3,4):
+            box(x,1.337+j*.244,.396,1.946,.041,.052,slate)
+    for y in [.272,2.398]:
+        box(0,y,.211,4.276,.144,.425,zinc)
+        for j in range(-4,5):box(j*.482,y,.432,.074,.078,.031,tar)
+    finish('bay-cooling')
+    for j in range(-3,4):
+        x=j*.583
+        light(x,1.324,.517,1.526,glass[abs(j)],pearl,False)
+    for y,c in [(.433,oxide),(2.202,red),(2.37,sand)]:box(0,y,.166,4.285,.148,.267,c)
+    for s in signs:
+        batten(1.234*s,.208,s*.085,.389,.251,.087,sand)
+    # White and ochre maritime day shapes.
+    for i in range(-1,2):
+        x=1.284*i
+        for j in range(2):
+            c=[ochre,red,pearl][(i+j)%3]
+            panel([(x-.359,.923+j*.391),(x+.364,1.139+j*.391),(x-.359,1.318+j*.391)],.266,.073,c)
+    finish('bay-signal')
+    box(0,1.394,.067,4.253,1.704,.158,blue)
+    for i in [-1,0,1]:
+        x=i*1.39
+        face_disc(x,1.401,.637,.147,.138,tar)
+        face_disc(x,1.401,.473,.224,.06,glass[i+1])
+        trim_arc(x,1.401,.559,.109,.233,.131,copper,n=16)
+        trim_arc(x,1.401,.675,.067,.281,.241,nickel,.09,pi-.09,10)
+        for j in range(8):
+            a=j*pi/4
+            box(x+.568*cos(a),1.401+.568*sin(a),.319,.053,.056,.054,pearl)
+    for y in [.435,.551,2.287]:box(0,y,.128,4.359,.088,.198,nickel)
+    finish('bay-portholes')
+
+def foundry():
+    # Header pipes with inspection wheels, a worn flywheel and its casing,
+    # ceramic ribs behind a grille, twin brass sight glasses and a gauge.
+    box(0,1.3,.064,4.15,2.085,.148,shadow)
+    for i in [-1,0,1]:
+        y=1.325+i*.671
+        box(0,y,.217,4.209,.332,.267,oxide if i else copper)
+        box(0,y+.117,.353,4.146,.042,.018,chestnut)
+        for s in signs:
+            x=1.552*s
+            box(x,y,.235,.239,.491,.351,tar)
+            box(x,y,.415,.093,.242,.059,zinc)
+        x=i*.819
+        face_disc(x,y,.278,.378,.127,tar,12)
+        trim_arc(x,y,.298,.065,.474,.08,red if i else ochre,n=12)
+        for j in range(3):
+            a=j*pi*2/3
+            batten(x,y,x+.257*cos(a),y+.257*sin(a),.467,.054,zinc)
+        face_disc(x,y,.084,.483,.104,sand,8)
+    finish('bay-boiler')
+    for s in signs:
+        x=s*1.547
+        box(x,1.303,.103,1.136,1.811,.224,green)
+        for i in range(6):box(x,.574+i*.259,.221,.968,.094,.116,shadow)
+    face_disc(0,1.353,.986,.105,.197,ebony)
+    for i in range(15):
+        a=2*pi*i/15
+        batten(.798*cos(a),1.353+.798*sin(a),1.119*cos(a),1.353+1.119*sin(a),.234,.218,zinc,.132)
+    trim_arc(0,1.353,.846,.235,.245,.189,grout,n=24)
+    for i in range(5):
+        a=2*pi*i/5
+        batten(0,1.353,.811*cos(a),1.353+.811*sin(a),.216,.118,oxide,.116)
+    face_disc(0,1.353,.394,.274,.127,tar,10)
+    face_disc(0,1.353,.27,.324,.131,copper,12)
+    face_disc(0,1.353,.14,.396,.043,grout,6)
+    finish('bay-machine')
+    box(0,1.316,.054,4.074,2.212,.177,shadow)
+    for i in [-1,0,1]:
+        x=1.27*i
+        drum(x,1.317,.182,.112,2.134,copper,8)
+        for j in range(6):
+            y=.606+j*.27
+            drum(x,y,.202,.227,.159,nickel if j%2 else jade,8,.167)
+        for y in [.318,2.328]:box(x,y,.201,.789,.208,.312,slate)
+    for y in [.193,2.406]:
+        box(0,y,.219,4.24,.127,.427,zinc)
+        for j in range(-5,6):batten(j*.36-.109,y-.057,j*.36+.013,y+.057,.44,.075,ochre)
+    for i in range(-6,7):box(.327*i,1.312,.432,.036,2.144,.049,tar)
+    finish('bay-grid')
+    box(0,1.313,.073,4.109,1.751,.168,green)
+    for s in signs:
+        x=s*1.379
+        box(x,1.292,.198,.566,1.936,.221,tar)
+        box(x,1.292,.317,.338,1.68,.076,glass[1])
+        height=.869+.334*s
+        box(x,.427+height*.5,.359,.308,height,.031,0x71c4bc)
+        for i in range(8):box(x-.102,.5+i*.221,.381,.132,.036,.023,sand)
+        for y in [.378,2.258]:box(x,y,.23,.637,.143,.36,copper)
+    face_disc(0,1.314,1.021,.181,.23,tar,24)
+    trim_arc(0,1.314,.948,.134,.332,.131,copper)
+    face_disc(0,1.314,.829,.334,.064,nickel,24)
+    for i in range(17):
+        a=pi*(i*.076-.11)
+        batten(.597*cos(a),1.314+.597*sin(a),.77*cos(a),1.314+.77*sin(a),.39,.048,
+               red if i<=4 else tar)
+    batten(.138,1.188,-.536,1.702,.415,.093,oxide)
+    face_disc(0,1.314,.174,.439,.068,tar,8)
+    finish('bay-aqua')
+
+def bases():
+    # These little courses are repeated at street level. Worn lower edges,
+    # offset joints and ironwork cast shadow without creating false cover.
+    box(0,.25,.018,1,.496,.066,tar)
+    for row in range(2):
+        widths=[.206,.315,.253,.226] if row else [.352,.306,.342]
+        x=-.5
+        for i,w in enumerate(widths):
+            box(x+w*.5,.128+row*.242,.049,w-.009,.223,.088+rng.random()*.036,
+                [grout,zinc,sand,slate][(i+row)%4])
+            x+=w
+    box(0,.535,.057,1,.085,.177,grout)
+    finish('fieldstone')
+    for y,h,d,c in [(.108,.215,.125,tar),(.293,.157,.091,grout),(.401,.089,.121,sand),(.473,.058,.088,zinc)]:
+        box(0,y,.034,1,h,d,c)
+    finish('plinth')
+    box(0,.268,.017,1,.504,.072,ebony)
+    for i in range(4):
+        x=(i-1.5)*.244
+        for s in signs:batten(x+s*.119,.047,x-s*.119,.489,.068,.037,reed)
+    for y in [.07,.49]:box(0,y,.067,1,.08,.111,grout)
+    finish('lattice')
+    box(0,.165,.024,1,.298,.101,shadow)
+    for y,c in [(.097,copper),(.296,gold)]:box(0,y,.087,1,.042,.061,c)
+    for j in range(-2,3):box(j*.189,.186,.109,.014,.128,.061,copper)
+    finish('flute')
+    box(0,.241,.063,1,.308,.146,timber)
+    for y in [.126,.334]:box(0,y,.132,1,.02,.026,chestnut)
+    for j in [-1,0,1]:
+        box(j*.398,.241,.082,.049,.383,.204,tar)
+        box(j*.398,.241,.193,.022,.081,.029,nickel)
+    finish('bumper')
+    box(0,.263,.023,1,.444,.077,slate)
+    for y in [.059,.463]:box(0,y,.052,1,.087,.159,tar)
+    for i in range(-2,3):
+        box(i*.204,.249,.086,.02,.337,.101,grout)
+        box(i*.204,.253,.139,.014,.057,.022,tar)
+    finish('girder')
+
+def pediments():
+    # Detached fronts outside the roof line. The key distinguishes the six
+    # houses from across a street even in silhouette or low visibility.
+    for name,side,c,fascia in [
+        ('kingpost',[(4,.12),(0,2.77)],0xbac1aa,green),
+        ('gambrel',[(4,.11),(3.021,1.697),(0,2.598)],0xd1c3b2,tar),
+        ('eyebrow',[(4*cos(i*pi/16),2.013*sin(i*pi/16)+.11) for i in range(9)],sand,oxide),
+        ('sawtooth',[(4,.093),(2.197,1.722),(.409,.851),(0,1.205)],0x9caea9,green),
+        ('alpine',[(4,.706),(3.171,1.129),(0,3.195)],timber,chestnut),
+        ('step',[(4,.392),(3.236,.392),(3.236,.942),(2.287,.942),(2.287,1.525),
+                 (1.323,1.525),(1.323,2.056),(.549,2.056),(.549,2.622),(0,2.622)],grout,reed)]:
+        outline=side+[(-x,y) for x,y in side[-2::-1]]
+        panel([(-4,-.038),(4,-.038)]+outline,.089,.177,c)
+        for (x,y),(u,v) in zip(outline,outline[1:]):
+            batten(x,y,u,v,.169,.172,fascia,.417)
+            batten(x,y-.056,u,v-.056,.395,.114,pearl,.058)
+        box(0,.046,.262,8.207,.191,.31,fascia)
+        box(0,.141,.357,8.09,.052,.183,sand)
+        if name in ['kingpost','alpine']:
+            for i in range(-3,4):
+                x=i*.85
+                h=(side[-1][1]-.084)*(1-abs(x)/(5.12 if name=='alpine' else 4))
+                box(x,h/2,.218,.107,h,.144,timber if name=='kingpost' else sand)
+            for s in signs:
+                batten(.009,.222,1.65*s,1.548,.291,.137,fascia,.109)
+                if name=='alpine':batten(s*2.689,.167,s*.869,2.373,.273,.141,sand,.089)
+        elif name=='sawtooth':
+            for s in signs:
+                light(s*2.143,.643,.792,.778,glass[1],sand,False,z=.211)
+        else:
+            for s in signs:
+                box(1.824*s,.553,.193,1.396,.673,.112,shadow)
+                for i in range(4):
+                    box(1.824*s,.291+i*.163,.281,1.33,.087,.128,nickel)
+        if name!='sawtooth':
+            center=1.036 if name=='eyebrow' else 1.236
+            face_disc(0,center,.625,.268,.172,ebony)
+            trim_arc(0,center,.567,.104,.368,.132,pearl)
+            for j in range(-3,4):
+                box(0,center+j*.139,.37,2*math.sqrt(.514**2-(j*.139)**2),.073,.116,grout)
+        finish('gable-'+name)
+
+
 details()
 sashes()
 skylights()
@@ -506,6 +953,13 @@ condenser('freezer',13.585,2.06,4.39,1,4)
 towers()
 gantries()
 stackwork()
+heritage()
+hotel_bays()
+civic()
+marine()
+foundry()
+bases()
+pediments()
 print('Created',len(templates),'modules,',sum(len(p.vertices)-2 for t in templates.values() for p in t.data.polygons),'triangles')
 # Build linked examples from the actual, deterministic level surveys. Execute
 # only districtPlan; its runtime dependency on the Three.js loader is removed.

@@ -101,6 +101,18 @@ class Body:
         if R>=G*1.03 and R>.39 and not panel:
             mottled=sin(x*58+z*117+2.8*sin(y*34+x*32))+cos(78*z+y*17+sin(221*x))+.72*sin(218*z+131*x+y*49)
             c=tint(c,'472628',.57*sat((mottled-1.03)*.93))
+        # Dry dust at abraded edges, rain streaks and blotches of old blood.
+        # Keep the pattern in actor space across seams and split garment pieces.
+        v=sin(32*y+7*x+sin(26*z+self.phase))
+        grime=.49*sin(31*x+3*v+self.phase)+.26*sin(53*z+14*y)+.34*sin(23*y-17*x+v)
+        if panel:
+            run=exp(-((x+.102*self.side+.013*sin(21*y))/.055)**2-((y-1.304)/.171)**2)
+            stain=sat(.76*run+.32*grime+.18*frequency)
+            c=tint(c,'451f1c',stain*.79)
+            shade*=.94+.14*grime-.28*stain
+        elif y<.84 and not self.special:
+            shade*=.98+.15*grime
+            c=tint(c,'625141',sat(grime-.27)*.48)
         if y<.36:
             c=tint(c,'483327',.49*sat((.31-y)/.26)*(.94+.5*frequency))
         self.p.append(vec(p))
@@ -243,6 +255,11 @@ class Body:
             def wrinkled(p,c,a,j,i):
                 u,y,z=p
                 groove=sin(a*6+y*13+self.phase)*.003
+                # Oblique folds compress behind the knee.
+                bend=exp(-((y-.484)/.105)**2)
+                groove+=bend*.0053*sin(107*y+s*3.1*a+self.phase)
+                shade_line=sin(8*a+y*11)
+                c=gain(c,.97+.086*shade_line+12*groove)
                 rip=self.r()**3 if j==0 else 0
                 y+=(.009+.004*cos(y*32))*sin(2*a+y*8*s)+(.006*self.r())+(.13 if bare else .024)*rip
                 shade=.94+.08*sin(a*6+y*13)+.17*(self.r()-.5)
@@ -413,7 +430,7 @@ class Body:
 
     def define_torso(self):
         w,b,sk,r=self.wretch,self.blister,self.skitter,self.reel
-        width=.84 if w else 1.14 if self.brute else 1.22 if sk else .98 if r else 1.
+        width=.84 if w else 1.16 if self.brute else 1.22 if sk else .98 if r else .93 if self.slender else 1.
         self.width=width
         if b:
             self.torso=[(.815,.151,.131,-.017),(.876,.232,.186,.014),(.901,.252,.222,.053),
@@ -467,7 +484,11 @@ class Body:
             if b:
                 # Shift a recessed navel to the left of centre.
                 normal-=.043*exp(-((x+.032)/.037)**2-((y-1.15)/.052)**2)*max(front,0)
-                normal+=.005*sin(a*6+y*19)*sin(6*y)
+                normal+=.008*sin(a*6+y*19)*sin(6*y)
+                # Draw the skin inward beneath one suspender and let the
+                # lower abdomen droop below the waistband on the other side.
+                normal-=.018*exp(-((x-.25)/.022)**2)*sat(front)
+                y-=.038*exp(-((y-.957)/.162)**2)*sat(front)*sat(1.-2.1*x)
                 normal-=.018*exp(-((y-1.309)/.026)**2)*max(front,0)
                 c=tint(c,MEAT,.49*sat(-normal/.026))
                 c=tint(c,'615139',.25*sat(.4+.47*sin(a*8+y*13)+self.r()))
@@ -475,6 +496,10 @@ class Body:
                 if 1.181<y<1.458:
                     normal+=.007*cos(163*(y-1.17)+sx*2.8)*max(0,front)
                     normal+=.018*sin(sx*pi)*exp(-((y-1.38)/.047)**2)*front
+                if y>1.23:
+                    hollow=exp(-((x-.074*self.side)/.057)**2-((y-1.349)/.085)**2)*sat(front)
+                    normal-=.012*hollow
+                    c=tint(c,VEIN,.72*hollow)
                 if 1.27<y<1.487:
                     normal+=back*(.018*(1-sin(2.12*pi*sx)))*(.89 if not sk else 1.42)
                 if 1.04<y<1.21:
@@ -556,7 +581,13 @@ class Body:
             return gap(y)+.068,tau-gap(y)+.067
         def wrinkles(p,col,a,j,i):
             x,y,z=p
-            wrinkle=.0048*cos(9*a+sin(y*25))+.0047*sin(4*a+y*27)
+            pinch=exp(-((y-1.121)/.144)**2)*sat(.25+abs(sin(a)))
+            wrinkle=.0051*cos(9*a+sin(y*25))+.0057*sin(4*a+y*27)
+            wrinkle+=pinch*.0073*cos(74*y+sin(a*3.4)+a*4.3)
+            if runner:
+                y+=.032*sin(a-.54)-.038
+                col=tint(col,'302827',.22*sat(.93*cos(6*a+5*y)))
+            if vest:y+=.029*sin(2*a)*sat((1.43-y)/.27)
             rip=.13*self.r()**2 if j==0 else 0
             y+=.013*sin(a*3+y*18)+.009*self.r()-rip
             soil=sat(.75*sin(2*a-1)+.12*self.r())*.5
@@ -591,6 +622,40 @@ class Body:
                 a=s*(.09+.072*i); y=1.42-self.r()*.06
                 d=.084+.206*self.r()
                 self.strand([(*self.surface(a+s*.04*sin(j*1.58),y-d*j/5,.016),.0039*(1-j/5.9)) for j in range(6)],CLOT,weight,4,'642e2c')
+        if not vest:
+            # Only one breast pocket survived. The curved patch, top flap
+            # and frayed lower seam follow the same chest sections as the shirt.
+            side=-1 if runner else 1
+            def pocket(a,y,out):
+                return self.surface(side*(.91+a),y+.059*a*side,out)
+            for rows2 in [[(1.205,.14,.039),(1.227,.254,.042),(1.291,.259,.054),
+                           (1.342,.242,.044)],[(1.284,.178,.065),(1.302,.256,.062),
+                           (1.333,.26,.058),(1.348,.255,.047)]]:
+                previous=[]
+                for k,(y,wd,out) in enumerate(rows2):
+                    line=[]
+                    for i in range(7):
+                        d=side*(i/3-1)*wd
+                        fold=cos(i*2.4+k*.3)*.003
+                        pos=pocket(d,y+fold,out+fold)
+                        col=tint(outer,LEATHER,.21*sin(i+.38*k)+.14)
+                        line.append(self.point(pos,gain(col,.76+fold*45+.18*k),weight,1))
+                    if previous:self.join(previous,line,False)
+                    previous=line
+            self.strand([(*pocket(d,y,.051),.0022) for d,y in
+                [(-.241,1.314),(-.24,1.231),(-.12,1.209),(.133,1.209),(.234,1.231),(.234,1.309)]],
+                tint(outer,TRIM,.44),weight,4)
+            self.strand([(*pocket(0,1.304,t),r) for t,r in
+                [(.06,.008),(.068,.008),(.071,.004)]],TRIM,weight,6,LEATHER)
+            # Torn strips pulled free of the left hem.
+            for i in range(4):
+                a=side*(.544+i*.128)
+                y=.951+self.r()*.026
+                x,_,z=self.surface(a,y,.037)
+                length=.121+.083*self.r()
+                self.strand([(x,y,z,.008),(x+.009,y-.065,z+.013,.006),
+                    (x+.021,y-.104,z+.012,.004),
+                    (x+.014,y-length,z+.013,.0007)],outer,weight,4,CLOT)
         # Rough diagonal tears in linen reveal raised pink tissue.
         for i in range(3 if not vest else 2):
             x=(-.024+i*.02)*self.side
@@ -708,15 +773,16 @@ class Body:
                     (.104,.229,'94525a'),(.083,.228,'863242'),(.072,.213,'562230'),(.064,.168,BLACK),(.004,.142,'100d10')]):
             ring=[]
             for i in range(42):
-                a=tau*i/42; wiggle=1+.086*sin(a*14+j*.28)+.038*self.r()
-                ring.append(self.point((cos(a)*r*wiggle,1.282+sin(a)*r*.966*wiggle,z+.005*sin(13*a)),c,'siphon'))
+                a=tau*i/42; wiggle=1+.092*sin(a*14+j*.28)+.047*self.r()+.093*sin(a*3+.77)
+                ring.append(self.point((cos(a)*r*.916*wiggle,1.282+sin(a)*r*1.061*wiggle,z+.005*sin(13*a)),c,'siphon'))
             if prev:self.join(prev,ring)
             prev=ring
         for j in range(21):
-            a=tau*j/21
+            a=tau*j/21+.045*sin(2.47*j)
             points=[]
-            for z,rad,t in [(.207,.081,.012),(.224,.079,.012),(.243,.068,.006),(.241,.037+.02*self.r(),.0006)]:
-                points.append((cos(a)*rad,1.282+sin(a)*rad,z,t))
+            for z,rad,t in [(.207,.081,.012),(.224,.079,.012),(.243,.068,.006),(.235,.039+.029*self.r(),.0006)]:
+                bend=.058*sin(3*j+1.4) if t<.01 else 0
+                points.append((cos(a+bend)*rad*.916,1.282+sin(a+bend)*rad*1.061,z,t))
             self.strand(points,['64272c','978473','d3bf9a',BONE],'siphon',5)
         for j in range(7):
             a=-.25+.088*j
@@ -742,9 +808,9 @@ class Body:
                              (s*.114,y+.028,z+.026,.018*size),(s*.161,y+.041,z+.082,.003)],VEIN,'chest',5,RAW)
         for s in BOTH:
             for i in range(3):
-                x=s*(.122+.049*i);y=1.421-i*.023
+                x=s*(.122+.049*i);y=1.421-i*.023+.014*sin(i+s)
                 self.strand([(x,y,.012,.061),(x,y+.077,-.053,.046),
-                     (x*1.13,y+.137,-.139,.029),(x*1.31,y+.138,-.213,.018),
+                     (x*1.13,y+.103+.037*sin(i+s),-.139,.029),(x*1.31,y+.127+.038*sin(i+s),-.213,.018),
                      (x*1.45,y+.114,-.249,.0015)],MEAT,'chest',7,BLACK,.28)
 
     def brute_wraps(self):
