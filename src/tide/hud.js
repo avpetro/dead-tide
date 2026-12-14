@@ -21,7 +21,7 @@ function set(i,v){
 const bossName=id=>id==='brood'?'Broodmother':id==='maw'?'The Maw':'The Breaker';
 const pigment={reel:'#98ecff',blister:'#ffd246',skitter:'#ff8671',wretch:'#e5bae8'};
 const dots=$('map').getContext('2d'),tau=2*Math.PI;
-let rumbleCycle=-1,noticeUntil=0,bannerUntil=0,bonusUntil=0,markerUntil=0,red=0,step=0,growl=1;
+let rumbleCycle=-1,noticeUntil=0,bannerUntil=0,bonusUntil=0,markerUntil=0,red=0,step=0;
 let reloadKey=null,reloadFill=0,heel=1;
 [...$('cross').querySelectorAll('i')].forEach((el,i)=>el.style.setProperty('--a',i*90+'deg'));
 function radar(p,s,yaw,locate){
@@ -187,7 +187,7 @@ function danger(s,p,yaw,solid){
     if(e.act==='pin'||e.act==='pull')choose(e,6,e.act==='pin'?'Pinned':'Snared','Space  ·  Break free');
     if(e.act==='cast')choose(e,3,'Reel','Dodge the tether');
     if(e.act==='crouch')choose(e,3,'Skitter','Sidestep');
-    if(e.act==='rage'&&e.wind<1)choose(e,2,'Wretch','Run');
+    if(e.act==='rage')choose(e,2,'Wretch',e.wind<1?'Run':'Hunting you');
   }
   bar.hidden=!picked;
   if(!picked)return;
@@ -226,6 +226,10 @@ const signature=(p,e)=>p.loadout?.find(q=>q.id===(e.gun||p.gun))?.finish||p.fini
 export function feedback(e,p,s,me=p){
   const pan=q=>clamp(((q.x-p.x)*Math.cos(p.yaw)-(q.z-p.z)*Math.sin(p.yaw))/Math.max(1,dist(p,q)),-1,1);
   if(e.type==='start'){rumbleCycle=-1;red=step=0;markerUntil=noticeUntil=bonusUntil=bannerUntil=0;reloadKey=null}
+  if(e.type==='horror'&&e.kind==='wretch'&&e.act==='rage'){
+    const who=s.players.find(q=>q.id===e.prey);
+    notice(e.prey===me.id?'You startled the Wretch':(who?.name||'A survivor')+' startled the Wretch',3100);
+  }
   if(e.type==='seatPost'&&e.id===p.id)sound('beacon',.45);
   if(e.type==='postPulse'||e.type==='storm'){
     const near=dist(p,e),echo=e.type==='storm';
@@ -448,9 +452,9 @@ export function hud(dt,s,p,i,solo,code,collisions){
     !boss&&dir?.warning?'Next wave   /   '+dir.warning:'';
   if(!evac&&!boss&&s.phase==='wave'&&s.left===1&&s.enemies.length===1){
     const last=s.enemies[0],d=dist(p,last);
-    if(d>8||!sameLevel(last,p)){
+    if(d>8||!sameLevel(last,p)||last.act==='roam'){
       const place=last.floor<-.1?'B1':last.floor>8?'Roof':last.floor>1.9&&houseAt(last,a)?'2F':last.floor>1?'High ground':'Street';
-      $('hint').textContent='Last infected  '+wayTo(p,last,i.yaw)+'  •  '+place+'  •  '+Math.round(d)+' m';
+      $('hint').textContent=(last.act==='roam'?'Roaming Wretch  ':'Last infected  ')+wayTo(p,last,i.yaw)+'  •  '+place+'  •  '+Math.round(d)+' m';
     }
   }
   $('cross').hidden=p.hp<=0;$('cross').style.setProperty('--gap',(i.aim?4:p.gun==='breaker'?14:7)+p.speed*.55+'px');
@@ -611,9 +615,5 @@ export function hud(dt,s,p,i,solo,code,collisions){
       sound(material==='water'?'wade':'step',level,heel*.065,material);step%=length;
     }
   }
-  growl-=dt;if(growl<=0){
-    const close=s.enemies.filter(e=>['walker','runner','sprinter','brute'].includes(e.kind)&&dist(p,e)<14).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-    if(!close)growl=.3;
-    if(close){const d=dist(p,close);sound('growl',clamp(1-d/17,.1,.9),clamp(((close.x-p.x)*Math.cos(i.yaw)-(close.z-p.z)*Math.sin(i.yaw))/Math.max(1,d),-1,1));growl=.83+Math.random()*2.35}
-  }
+
 }

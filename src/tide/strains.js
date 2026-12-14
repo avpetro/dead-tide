@@ -1,3 +1,4 @@
+import {roam,intruder} from 'tide/stalking.js';
 // Actions are simulated here for solo, peer rooms and the dedicated host.
 // Windups lock their line at the first cue. A dodge must work at any ping.
 import {DT,LIMIT,clamp,clear,dist,sameLevel,displace,slamRadius,toBox,inside,storey} from 'tide/shared.js';
@@ -89,28 +90,32 @@ function burst(g,e,owner){
 export function onSlain(g,e,p){
   release(g,e);
   if(e.kind==='blister')burst(g,e,p);
+  if(e.kind==='wretch')cue(g,e,'hush');
 }
 export function spawnCue(g,e){
+  if(e.kind==='wretch'){e.act='roam';e.wind=0;e.focus=undefined}
   if(mutations[e.kind]||e.strain)cue(g,e,'spawn');
 }
-function wretch(g,e,t,d,dt){
-  const living=g.players.get(t.id)===t;
-  const near=living&&sameLevel(e,t)&&d<5.6&&clear(e,t,0,g.solid);
-  const last=!g.left&&g.foes.length<=2;
-  if(!e.awake&&(e.hp<e.max||near||last||e.act==='sleep'&&e.timer>=8)){
-    const instigator=g.players.get(e.provoked);
-    const victim=instigator?.hp?instigator:living?t:null;
-    e.awake=true;e.lock=victim?.id;e.focus=e.lock;
-    action(g,e,'rage',.57,victim);
+// Resolve this at the first hit, before the next player input is processed.
+// Repeated hits, lures and a change of nearest player cannot steal the lock.
+export function wakeWretch(g,e,p){
+  if(e.awake||e.hp<=0||!p)return;
+  e.awake=true;e.lock=e.focus=p.id;
+  e.walkTo=e.previous=null;
+  action(g,e,'rage',.78,p);
+}
+export function stalk(g,e,dt){
+  if(!e.awake)wakeWretch(g,e,intruder(g,e));
+  if(!e.awake){
+    e.hurt=Math.max(0,e.hurt-DT);e.repath-=DT;
+    roam(g,e,dt);
+    return true;
   }
-  if(e.act==='rage'){
-    if(e.wind<1){advance(e,dt);return true}
-    return false;
+  if(e.wind<1){
+    e.hurt=Math.max(0,e.hurt-DT);
+    advance(e,DT);
+    return true;
   }
-  if(!e.act&&living&&d<13&&sameLevel(e,t)&&clear(e,t,0,g.solid)){
-    action(g,e,'sleep',8,t);
-  }
-  if(e.act==='sleep'){advance(e,dt);return true}
   return false;
 }
 function landing(g,e,q){
@@ -143,7 +148,7 @@ function launch(g,e,p){
 }
 export function mutationStep(g,e,t,d,dt){
   if(e.crossing||!mutations[e.kind])return false;
-  if(e.kind==='wretch')return wretch(g,e,t,d,dt);
+  if(e.kind==='wretch')return false; // handled before target selection
   const p=g.players.get(e.prey);
   switch(e.act){
     case 'rest':

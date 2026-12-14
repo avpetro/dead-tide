@@ -317,9 +317,9 @@ export function createActor(kind,seed=0){
       b.jaw.rotation.z=sign*(.023+.014*sin(t*3.12)+.034*strike);
     }
     if(motion.stance){
-      const {hunch,brace,fury,latch,air}=motion.stance;
+      const {hunch,brace,fury,latch,air,shriek}=motion.stance;
       const gasp=.5+.5*sin(t*6.7);
-      b.jaw.rotation.x+=live*(.09*gasp+.4*fury+.13*brace+.24*latch+.155*air+.049*strike);
+      b.jaw.rotation.x+=live*(.09*gasp+.4*fury+.13*brace+.24*latch+.155*air+.049*strike+shriek*(.33+.036*sin(37*t)));
       b.jaw.rotation.z+=live*(.057+.06*hunch);
       if(b.sacs)b.sacs.scale.setScalar(1+.021*breath+brace*(.16+.059*sin(t*29)));
       if(b.siphon)b.siphon.scale.setScalar(1+.027*breath+.204*brace+.105*latch*sin(t*17));
@@ -332,14 +332,17 @@ export function createActor(kind,seed=0){
       const lift=sin(PI*swing)**2;
       const reachZ=stance<=1?.5-stance:swing-.5-.215*sin(2*PI*swing);
       const roll=mix(-.198*(1-smooth(0,.25,stance)),.49+.14*fast,smooth(.62,1,stance))*(1-smooth(.32,.93,swing))-.198*smooth(.68,.96,swing);
-      const toe=roll*move;
+      // Let one foot skim the pavement when roaming. Keep the same
+      // planted-foot travel and ankle targets as the ordinary walk.
+      const drag=kind==='wretch'&&s===sign?motion.stance.roam*(1-pull)*live:0;
+      const toe=roll*move*(1-.77*drag);
       const dz=(length*plant*reachZ+.089*s*hipTwist)*move*(1-.53*crouch)+.038*s*(1-move)+backward;
       // Hold the heel/toe pivot still during stance. Blend the source
       // ankle's height in swing only, preventing drifting planted feet.
       const j=s===1?4:12;
       const ankle=clamp(motion.step[j+5]);
       const liftHeight=player?.084+.146*fast:mix(.084+.146*fast,ankle,.39+.18*fast);
-      const clearance=liftHeight*lift*move*(1-limp*sign*s*5);
+      const clearance=liftHeight*lift*move*(1-limp*sign*s*5)*(1-.84*drag);
       const dy=hips-drop+.089*s*hipRoll-.099-clearance-(toe>0?.16:-.081)*sin(toe);
       const bend=acos(clamp(hypot(dz,dy)/.84));
       const angle=-atan2(dz,dy)-bend;

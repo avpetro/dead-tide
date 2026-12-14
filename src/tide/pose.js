@@ -23,7 +23,7 @@ export function makePose(kind,seed=0){
   // enemy ID on both peers. Never add visual-only noise to these joints.
   const stoop=player?0:.12*(rng()-.5),droop=player?0:.038+.082*rng();
   const special=shapes[kind];
-  const stance=special?{hunch:0,brace:0,air:0,latch:0,fury:0,ready:false}:null;
+  const stance=special?{hunch:0,brace:0,air:0,latch:0,fury:0,roam:0,inhale:0,shriek:0,ready:false}:null;
   return {kind,player,runner,brute,boss,sprinter,phase,tilt,stoop,stance,
     step:new Float32Array(20),other:new Float32Array(20),action:new Float32Array(20),droop,reach,stepSize,limp,sign:tilt>0?1:-1,
     scale:boss?[1.48,1.48,1.48]:special||[sx,sy,sz],cycle:boss?0:phase/(PI*2),
@@ -41,6 +41,13 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
     b.air=mix(b.air,a==='leap'?1:0,k);
     b.latch=mix(b.latch,a==='pin'||a==='pull'?1:0,k);
     b.fury=mix(b.fury,a==='rage'?1:0,k);
+    if(r.kind==='wretch'){
+      // Drive the recoil and howl from the shared windup. A returning
+      // observer sees its current phase instead of replaying the cue.
+      b.roam=mix(b.roam,a==='roam'?1:0,k);
+      b.inhale=a==='rage'?smooth(0,.14,u)*(1-smooth(.14,.32,u)):0;
+      b.shriek=a==='rage'?smooth(.12,.36,u)*(1-smooth(.65,1,u)):0;
+    }
     b.ready=true;
   }
 
@@ -132,11 +139,15 @@ export function actorPose(r,time,attack,climb,dead=0){
     const k=(1-pull)*live;
     let sink=0,lean=0;
     if(r.kind==='wretch'){
-      sink=.443*hunch+.061*fury;
-      lean=.853*hunch+.169*fury-.122;
-      head[0]+=k*(.727*hunch-.24*fury);
-      head[2]+=k*(.23*sign+.046*sin(7*t)+.042*fury*sin(19*t));
-      chest[2]+=k*.15*hunch*sin(3*t);
+      const {roam,inhale,shriek}=r.stance;
+      // Slow, uneven breathing with brief head turns between steps.
+      const tick=smooth(.78,.99,sin(2.11*t+.74*sin(3.27*t)));
+      sink=.443*hunch+.061*fury+.034*roam+.12*inhale-.075*shriek;
+      lean=.853*hunch+.169*fury-.122+.36*roam+.39*inhale-.51*shriek;
+      head[0]+=k*(.727*hunch-.24*fury+(.29-.36*tick)*roam+.27*inhale-.33*shriek);
+      head[1]+=k*(sign*.42*tick+.12*sin(1.94*t))*roam;
+      head[2]+=k*(.23*sign+.046*sin(7*t)+.042*fury*sin(19*t)+sign*(.16-.35*tick)*roam-.16*sign*shriek);
+      chest[2]+=k*(.15*hunch*sin(3*t)+roam*(.08*sign+.05*sin(2.14*t))+.037*shriek*sin(36*t));
     }else if(r.kind==='blister'){
       sink=.059+.066*brace;
       lean=-.209-.201*brace;

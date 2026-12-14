@@ -6,9 +6,9 @@ import {createWarden} from 'tide/warden.js';
 import {previewInfected} from 'tide/audio.js';
 
 const files=[
-  ['wretch','Wretch','Ambush',
-    'It goes still before a rush. Move too close or hit it and the screaming starts.',
-    'Use the quiet seconds to find a clear lane. Once it wakes, stay beyond those long arms.'],
+  ['wretch','Wretch','Stalker',
+    'Her sobs move through the streets. Hurt her or get too close and the whole map hears her shriek.',
+    'Crouch to slip past. Once startled she hunts only the survivor who woke her, even after a revive.'],
   ['blister','Blister','Rupture',
     'The sacs swell as it closes in. It bursts at close range or when it dies.',
     'Stay at least 5 m away. Let a crowd gather around it before you trigger the blast.'],
@@ -100,6 +100,9 @@ const css=`
 #dt-guide .ig-info .ig-counter{color:#94e4d4;border-top:1px solid var(--line);width:100%;padding-top:clamp(13px,2.6vh,28px);margin-top:clamp(13px,2.6vh,28px)}
 #dt-guide kbd{display:inline-block;vertical-align:2px;color:#dcf9f1;font-size:12px;padding:1px 5px}
 #dt-guide .ig-info button{border:1px solid #a5c9cd67;padding:10px 15px;margin-top:clamp(15px,4.2vh,42px)}
+#dt-guide .ig-calls{display:flex;gap:8px;flex-wrap:wrap}
+#dt-guide .ig-calls button[hidden]{display:none}
+#dt-guide .ig-calls:has(.ig-sob:not([hidden])) button{padding-inline:11px}
 #dt-guide .ig-info button:disabled{opacity:.75}
 #dt-guide .ig-info button svg{color:var(--lit);height:17px;width:21px}
 #dt-guide .ig-info button[data-playing=true]{color:#b2f6de;border-color:#8ed1c6;background:#174242}
@@ -198,8 +201,15 @@ function turntable(canvas,ruler){
     }else if(e.key==='Home'){yaw=angle;dirty=true;e.preventDefault();e.stopPropagation()}
   };
   const observer=new ResizeObserver(fit);
+  let cryAt=-Infinity;
   function animate(dt){
-    model.update(dt,time,0,0,0,0,0,0,undefined,0,pose,time);
+    // Fit the full reach first. Rehearse only when the player asks to hear it.
+    if(dt>0&&pose.kind==='wretch'){
+      const elapsed=(performance.now()-cryAt)*.001;
+      pose.act=elapsed<2.58?'rage':'roam';
+      pose.wind=pose.act==='rage'?Math.min(1,elapsed/.78):0;
+    }
+    model.update(dt,time,pose.act==='roam'?.86:0,0,0,0,0,0,undefined,0,pose,time);
   }
   function loop(stamp){
     frame=requestAnimationFrame(loop);
@@ -221,7 +231,8 @@ function turntable(canvas,ruler){
     show(id,boss,seed){
       clear();
       model=boss?createWarden(id):createActor(id,seed);
-      pose=boss?{kind:'warden',strain:id}:{kind:id,act:({wretch:'rage',blister:'prime',reel:'cast'})[id]||'',wind:id==='blister'?.63:.7};
+      pose=boss?{kind:'warden',strain:id}:{kind:id,act:({wretch:'rage',blister:'prime',reel:'cast'})[id]||'',wind:id==='blister'?.63:id==='wretch'?.51:.7};
+      cryAt=-Infinity;
       time=1.5;angle=yaw=turn=-.28;close=false;dirty=true;
       scene.add(model.root);animate(0);model.root.updateMatrixWorld(true);
       bounds.makeEmpty();radius=0;
@@ -246,6 +257,7 @@ function turntable(canvas,ruler){
       fit();observer.observe(canvas);
       if(!frame)frame=requestAnimationFrame(loop);
     },
+    call(angry){cryAt=angry?performance.now():-Infinity},
     zoom(value){close=value;fit()},
     close(){
       cancelAnimationFrame(frame);frame=null;observer.disconnect();clear();grab=null;
@@ -281,15 +293,18 @@ export function installGuide({audio,volume}){
           <small class="ig-attack"></small><h2></h2><p class="ig-description"></p>
           <small class="ig-counter">Survival tip</small><p class="ig-tip"></p>
         </div>
+        <div class="ig-calls">
+        <button type="button" class="ig-sob"><span>Sobs</span></button>
         <button type="button" class="ig-cue">
           <svg viewBox="0 0 24 18"><path d="M2 6v6m5-9v12M12 1v16m5-14v12m5-9v6"/></svg>
           <span>Listen</span>
         </button>
+        </div>
       </div>
     </div>`;
   document.body.append(guide);
   const q=selector=>guide.querySelector(selector);
-  const nav=q('nav'),select=q('select'),zoom=q('.ig-zoom'),cue=q('.ig-cue'),canvas=q('canvas');
+  const nav=q('nav'),select=q('select'),zoom=q('.ig-zoom'),cue=q('.ig-cue'),sob=q('.ig-sob'),canvas=q('canvas');
   let viewer,index=0,broken=false,timeout;
   const picks=[];
   for(const [category,start,end] of groups){
@@ -305,7 +320,9 @@ export function installGuide({audio,volume}){
   function resetCue(){
     clearTimeout(timeout);cue.dataset.playing='false';
     cue.disabled=!volume?.();
-    cue.querySelector('span').textContent=cue.disabled?'Sound muted':'Listen';
+    sob.hidden=index!==0||cue.disabled;
+    sob.dataset.playing='false';
+    cue.querySelector('span').textContent=cue.disabled?'Sound muted':index===0?'Shriek':'Listen';
   }
   function magnify(on){
     zoom.setAttribute('aria-pressed',String(on));
@@ -339,12 +356,15 @@ export function installGuide({audio,volume}){
     const on=zoom.getAttribute('aria-pressed')!=='true';
     magnify(on);viewer?.zoom(on);
   };
-  cue.onclick=()=>{
-    if(cue.dataset.playing==='true')return;
-    audio?.();previewInfected(files[index][0]);
-    cue.dataset.playing='true';cue.querySelector('span').textContent='Playing';
-    timeout=setTimeout(resetCue,index>=4&&index<7?1780:1300);
-  };
+  function hear(button,act,duration){
+    if(button.dataset.playing==='true')return;
+    resetCue();audio?.();previewInfected(files[index][0],act);
+    if(index===0)viewer?.call(act==='preview');
+    button.dataset.playing='true';
+    timeout=setTimeout(resetCue,duration);
+  }
+  cue.onclick=()=>hear(cue,'preview',index===0?3100:index>=4&&index<7?2040:1460);
+  sob.onclick=()=>hear(sob,'prowl',2840);
   guide.onkeydown=e=>{
     e.stopPropagation();
     if(e.target===select||e.altKey||e.ctrlKey||e.metaKey)return;

@@ -2,7 +2,7 @@
 // from a PeerJS host or expanded from a compact horde tuple.
 const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel']);
 const bossStrains=new Set(['breaker','brood','maw']);
-const actions={wretch:['sleep','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
+const actions={wretch:['sleep','roam','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
 export function validInfected(e){
   if(!e||!kinds.has(e.kind)||![e.id,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack].every(Number.isFinite))return false;
   if(e.kind==='warden'&&![e.hp,e.max,e.charge].every(Number.isFinite))return false;

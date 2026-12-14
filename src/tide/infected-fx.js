@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createChorus} from 'tide/chorus.js';
 import {playInfected} from 'tide/audio.js';
 import {halo} from 'tide/yard.js';
 
@@ -50,7 +51,7 @@ function warningMesh(root){
 }
 
 export function createInfectedFX(){
-  const root=new T.Group(),marks=warningMesh(root),voices=new Map(),splashes=[],glows=[];
+  const root=new T.Group(),marks=warningMesh(root),chorus=createChorus(playInfected),splashes=[],glows=[];
   // Model a flexing wet tendon as overlapping tapered sections with a
   // narrower luminous vein. The same instances carry burst debris.
   const geometry=new T.SphereGeometry(1,9,6);
@@ -68,7 +69,7 @@ export function createInfectedFX(){
   cells.frustumCulled=cells.visible=false;
   cells.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(cells);
   const pivot=new T.Object3D(),axis=new T.Vector3(0,0,1),direction=new T.Vector3(),dye=new T.Color();
-  let nextGlow=0,prowl=0;
+  let nextGlow=0;
   function glow(x,y,z,size,color,opacity){
     if(nextGlow>=10)return;
     let g=glows[nextGlow++];
@@ -154,12 +155,7 @@ export function createInfectedFX(){
   function event(ev,p){
     if(ev.type!=='horror'&&ev.type!=='windup'&&ev.type!=='shock')return;
     const act=ev.type==='horror'?ev.act:ev.type;
-    voices.get(ev.id)?.stop();voices.delete(ev.id);
-    if(act!=='shock'){
-      const stop=playInfected(ev,p,act);
-      if(stop&&act!=='burst')voices.set(ev.id,{stop,left:2.13});
-      prowl=max(prowl,1.86);
-    }
+    chorus.event(ev,p);
     if(act!=='burst'&&act!=='rage'&&act!=='shock')return;
     if(splashes.length>=6)splashes.shift();
     const burst=act==='burst',cry=act==='rage';
@@ -176,19 +172,12 @@ export function createInfectedFX(){
   function update(dt,state,p,actors,motion){
     const t=state.age||0;
     nextGlow=cells.count=0;
-    for(const [id,voice] of voices)if((voice.left-=dt)<=0||!state.enemies.some(e=>e.id===id)){
-      voice.stop();voices.delete(id);
-    }
-    let nearest,range=22;
-    if(!state.paused)prowl-=dt;
+    chorus.update(dt,state,p);
     for(const e of state.enemies){
       const color=tint[e.strain||e.kind];if(!color)continue;
       const dx=e.x-p.x,dz=e.z-p.z,d=sqrt(dx*dx+dz*dz);
       if(d>48)continue;
       const y=(e.floor||0)+.056,wind=min(1,max(0,e.wind||0));
-      if(prowl<=0&&d<range&&!e.strain&&(!e.act||e.act==='sleep')&&!voices.has(e.id)){
-        nearest=e;range=d;
-      }
       if(e.act==='pull'){
         const prey=e.prey===p.id?p:state.players.find(q=>q.id===e.prey);
         const pos=locate(e,actors.get(e.id));
@@ -210,11 +199,6 @@ export function createInfectedFX(){
           cell(e.x+r*x,y+.19+2.46*u**3,e.z+r*z,.019,.029,.12+.31*u,color,-x,.86*u*u,-z);
         }
       }
-    }
-    if(nearest){
-      const stop=playInfected(nearest,p,'prowl');
-      if(stop)voices.set(nearest.id,{stop,left:2.04});
-      prowl=2.35+Math.random()*1.42;
     }
     for(let i=splashes.length-1;i>=0;i--){
       const b=splashes[i],a=b.age+=dt;
@@ -243,8 +227,7 @@ export function createInfectedFX(){
     marks.finish();
   }
   function reset(){
-    for(const voice of voices.values())voice.stop();
-    voices.clear();splashes.length=0;prowl=1;
+    chorus.reset();splashes.length=0;
     for(const g of glows)g.visible=false;
     cells.visible=false;marks.finish();
   }

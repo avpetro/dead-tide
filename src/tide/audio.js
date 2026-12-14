@@ -1,8 +1,11 @@
 // Short recorded cues share the harbor reflections with the procedural ambience
 // and UI. Recording credits are embedded in the page's licenses section.
+import {hordeVoices} from 'tide/horde-voices.js';
+import {wretchVoices} from 'tide/wretch-voices.js';
+import {spatialVoice} from 'tide/chorus.js';
 import {recordings} from 'tide/field-audio.js';
 let airFilter, ambienceMap, ambienceZone;
-let ctx, master, mix, reflections, atmosphere, noise, voice, horn;
+let ctx, master, mix, foreground, reflections, atmosphere, noise, voice, horn;
 let playing=false, volume=1, harborTimer, breeze=[], lastGrowl=-1, lastStep=-1, feedbackVolume=1;
 const lastCue=new Map();
 const random=(a,b)=>a+(b-a)*Math.random();
@@ -30,17 +33,29 @@ async function decodeBank() {
   const decoder=Decoder?new Decoder(1,1,44100):ctx;
   if(!decoder)return;
   const queue=[];
+  // Decode the embedded MP3s first. Sharing take pools prevents back-to-back
+  // repetitions and keeps the hosted and single-file versions identical.
+  for(const [id,encoded] of Object.entries({...wretchVoices,...hordeVoices})){
+    const name=id.replace(/\d+$/,'');
+    samples[name]??={takes:[],last:-1};
+    queue.push([name,null,encoded]);
+  }
   for(const [name,count] of Object.entries(counts)) {
     samples[name]={takes:[],last:-1};
     for(let i=0;i<count;i++)queue.push([name,name+i+'.mp3']);
   }
   async function worker() {
     while(queue.length) {
-      const [name,filename]=queue.shift();
+      const [name,filename,encoded]=queue.shift();
       try {
-        const response=await fetch(window.sfx?.[filename]||'assets/sfx/'+filename+'?v=5.1');
-        if(!response.ok)continue;
-        const buffer=await decoder.decodeAudioData(await response.arrayBuffer());
+        let bytes;
+        if(encoded)bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer;
+        else{
+          const response=await fetch(window.sfx?.[filename]||'assets/sfx/'+filename+'?v=5.1');
+          if(!response.ok)continue;
+          bytes=await response.arrayBuffer();
+        }
+        const buffer=await decoder.decodeAudioData(bytes);
         // Include the dry crack's recorded lead-in as well as MP3 padding.
         // Keep a sliver of audio ahead of the first transient.
         const data=buffer.getChannelData(0);
@@ -126,9 +141,11 @@ function sample(name,bus,amount,rate,distance=0,delay=0) {
     // Prefer retiring a distant tail to interrupting a nearby impact.
     let oldest;
     for(const v of active) {
+      if(v.priority)continue;
       if(!oldest)oldest=v;
       if(v.distant){oldest=v;break;}
     }
+    if(!oldest)return false;
     oldest.amp.gain.setTargetAtTime(0,now,.004);
     oldest.source.stop(now+.022);
     active.delete(oldest);
@@ -136,7 +153,7 @@ function sample(name,bus,amount,rate,distance=0,delay=0) {
   const dest=distance>.04?filter(bus,'lowpass',1700+13600*(1-distance)**2,.65):bus;
   const amp=gain(dest,name==='hit'?amount:amount*random(.962,1.02));
   const source=ctx.createBufferSource();
-  const v={source,amp,distant:distance>.48};
+  const v={source,amp,distant:distance>.48,priority:name==='shriek'};
   source.buffer=buffer;
   source.playbackRate.value=rate;
   source.connect(amp);
@@ -185,7 +202,8 @@ function boot() {
   });
   guard.connect(master);
   limiter.connect(gain(guard,.5));
-  mix=filter(limiter,'highpass',27,.58);
+  foreground=filter(limiter,'highpass',27,.58);
+  mix=gain(foreground);
   airFilter=filter(mix,'lowpass',11200,.52);
   atmosphere=gain(airFilter,0);
   // Three diffuse reflections from the cranes, stacked freight and sea wall.
@@ -917,12 +935,20 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
   }
 }
 
-// Localised creature voices. Formants and irregular pitch bends sit over
-// the same short source recordings as the regular infected. Gameplay and
-// the field guide share this synthesis, including the attack rhythms.
+// The field guide and world share the same recorded calls. Retain a live
+// formant layer for the attack tells and as a fallback during decoding.
 let infectedPreview;
 function infectedVoice(kind,act,level,stereo,distance){
-  const {bus,now,air,tone,boom}=play(mix,.26+.52*distance,level,stereo);
+  const alarm=kind==='wretch'&&act==='rage';
+  const {bus,now,air,tone,boom}=play(alarm?foreground:mix,.26+.52*distance,level,stereo);
+  if(alarm){
+    // Briefly duck the world under the scream. Both paths share the master
+    // volume and limiter. Never change the user's volume or unmute them.
+    const f=mix.gain;
+    f.cancelScheduledValues(now);
+    f.setTargetAtTime(.47,now,.022);
+    f.setTargetAtTime(1,now+1.12,.33);
+  }
   const pitch=random(.94,1.04);
   const idle=act==='spawn'||act==='sleep'||act==='prowl';
   const tail=1-.64*distance;
@@ -961,7 +987,16 @@ function infectedVoice(kind,act,level,stereo,distance){
     }
   }
   if(kind==='wretch'){
-    if(idle){
+    const call=idle?'mourn':act==='pursuit'||act==='hush'?act:'shriek';
+    if(sample(call,bus,1,call==='shriek'?random(.983,1.016):pitch,distance)){
+      if(call==='shriek'){
+        // A lower breath underneath the attack and a receding reflection.
+        air(.018,.48,.14,380,1670,.83,.02,'bandpass',.08);
+        sample('shriek',bus,.14,.939,.64,.184);
+      }
+      return bus;
+    }
+    if(idle||call!=='shriek'){
       // Two airy, uneven intakes are the only sound before it wakes.
       cry(0,.58,209,258,135,496,.22,6);
       cry(.68,.98,187,242,112,543,.27,5.42);
@@ -973,6 +1008,10 @@ function infectedVoice(kind,act,level,stereo,distance){
       air(0,.44,.42*tail,360,2960,.63,.071);
     }
   }else if(kind==='blister'){
+    if(act!=='burst'&&sample('blister',bus,.95,idle?pitch*.92:pitch*1.17,distance)){
+      gurgle(.09,idle?.24:.105,idle?3:8,.88);
+      return bus;
+    }
     if(act==='burst'){
       boom(0,.88,.8);
       air(.014,.69,.92*tail,3420,275,.64,.018,'bandpass',.121);
@@ -984,6 +1023,10 @@ function infectedVoice(kind,act,level,stereo,distance){
       if(!idle)air(.1,.85,.32*tail,442,3170,.89,.48,'bandpass',.17);
     }
   }else if(kind==='skitter'){
+    if(act!=='pin'&&sample('skitter',bus,1,pitch*(act==='leap'?1.28:idle?.89:1),distance)){
+      if(act==='leap')air(0,.42,.43,831,3225,.94,.06,'bandpass',.064);
+      return bus;
+    }
     if(act==='pin'){
       boom(0,1.53,.5);sample('growl',bus,.56,pitch*1.16,distance);
       cry(0,.72,182,152,86,509,.37,31);
@@ -1000,6 +1043,10 @@ function infectedVoice(kind,act,level,stereo,distance){
       if(!idle)air(.12,.45,.4*tail,980,3216,.71,.28);
     }
   }else if(kind==='reel'){
+    if(act!=='pull'&&sample('reel',bus,.98,pitch*(idle?.88:1.08),distance)){
+      if(!idle)air(.07,.65,.24*tail,377,2416,1.89,.32,'bandpass',.1);
+      return bus;
+    }
     if(act==='pull'){
       air(0,.28,.66*tail,3228,297,.72);
       tone(.018,.51,.33,371,53,'triangle');
@@ -1013,45 +1060,48 @@ function infectedVoice(kind,act,level,stereo,distance){
       air(0,n,.26*tail,314,1643,1.95,.34,'bandpass',n*.26);
     }
   }else if(kind==='breaker'){
+    sample('boss',bus,.77,pitch*.88,distance);
     for(const at of [0,.31,.56]){
       boom(at,1.29,.45);
       air(at,.31,.36*tail,2511,178,.86);
     }
     cry(.012,1.42,56,87,34,236,.52,24);
   }else if(kind==='brood'){
+    sample('boss',bus,.77,pitch*1.19,distance);
     cry(.006,1.26,169,353,178,614,.36,12);
     cry(.14,1.46,126,268,75,481,.29,17);
     gurgle(.16,.174,9,.61);
   }else if(kind==='maw'){
+    sample('boss',bus,.77,pitch*.78,distance);
     // Deep suction with a rasp that climbs as the ground closes in.
     air(0,1.62,.71*tail,210,1786,1.24,.88,'bandpass',.37);
     tone(0,1.64,.26,48,101,'sine',.51,.52);
     cry(.043,1.67,54,62,193,382,.54,20);
   }else{
     const rate=kind==='brute'?.64:kind==='runner'?1.19:kind==='sprinter'?1.4:1;
+    const call=kind==='brute'?'brute':kind==='walker'?(act==='snarl'?'snarl':'moan'):'runner';
+    const speed=pitch*(kind==='sprinter'?1.22:act==='snarl'?1.08:1);
+    if((act==='preview'||Math.random()<.79)&&sample(call,bus,1,speed,distance))return bus;
     if(!sample('growl',bus,.88,pitch*rate,distance))cry(0,1.07,76*rate,109*rate,52*rate,479,.44,19);
   }
   return bus;
 }
 
-export function previewInfected(kind){
+export function previewInfected(kind,act='preview'){
   if(infectedPreview){
     infectedPreview.gain.setTargetAtTime(0,ctx.currentTime,.007);infectedPreview=null;
   }
   if(!kind||!ctx||!volume||ctx.state==='closed')return false;
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
-  infectedPreview=infectedVoice(kind,'preview',.89,0,0);
+  infectedPreview=infectedVoice(kind,act,.89,0,0);
   return true;
 }
 
 export function playInfected(e,p,act=e.act){
-  if(!ctx||!playing||!volume||!p||ctx.state==='closed')return;
-  const x=e.x-p.x,z=e.z-p.z,y=(e.floor||0)-(p.floor||0)-(p.y||0);
-  const d=Math.hypot(x,y,z),boss=e.strain||e.kind==='warden',range=boss?84:act==='prowl'?22:49;
-  if(!Number.isFinite(d)||d>=range)return;
-  const yaw=p.yaw||0;
-  const pan=(x*Math.cos(yaw)-z*Math.sin(yaw))/Math.max(1,d);
-  const level=(act==='prowl'?.63:act==='spawn'?.66:boss?.78:1.14)*(1-clamp(d-3,0,range)/range)**1.33;
-  const voice=infectedVoice(e.strain||e.kind,act,level*(Math.abs(y)>2.1?.67:1),pan*.89,d/range);
+  if(!ctx||!volume||!p||ctx.state==='closed')return;
+  const spatial=spatialVoice(e,p,act);
+  if(!spatial||!playing&&!spatial.alert)return;
+  const {level,stereo,distance}=spatial;
+  const voice=infectedVoice(e.strain||e.kind,act,level,stereo,distance);
   return ()=>voice.gain.setTargetAtTime(0,ctx.currentTime,.015);
 }
