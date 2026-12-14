@@ -23,6 +23,9 @@ export function stationGuide(s,p,a){
   for(const [i,u] of k.units.entries()){
     if(!u)continue;
     if(sites[i].type==='roof')active++;
+    // A crossing is expected traffic. Reserve repair directions for
+    // perimeter segments too worn to be restored by the free service.
+    else if(u.hp/u.max>.4)continue;
     const danger=(u.attacked?2:0)+1-u.hp/u.max;
     if(danger>.6&&danger>priority){worst=sites[i];priority=danger}
   }

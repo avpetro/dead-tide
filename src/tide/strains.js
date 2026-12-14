@@ -279,7 +279,7 @@ export function bossStep(g,e,alive,t,d){
     e.charge=0;e.shock=e.echo?.36:stage===1?5.6:4.15;e.rest=e.echo?.36:.91;e.cool=1.12;
     g.emit('shock',event);
     if(brood&&first)hatch(g,e,alive);
-    g.arena.bars.forEach((b,i)=>{if(sameLevel(e,b)&&toBox(e,b)<slamRadius&&clear(e,b,0,g.arena.fixed))g.damageBar(i,100)});
+    g.arena.bars.forEach((b,i)=>{if(sameLevel(e,b)&&toBox(e,b)<slamRadius&&clear(e,b,0,g.arena.fixed))g.damageBar(i,100,'shock')});
     // Blackpine's full-height decks shield survivors until the deck lands.
     // A shock can still damage the deck itself and pass over low barricades.
     const cover=g.drawbridges?g.solid:g.arena.fixed;

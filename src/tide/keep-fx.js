@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {pine} from 'tide/razor.js';
 import {dronePose} from 'tide/drone-flight.js';
 import {dist,clear} from 'tide/shared.js';
 import {keepSites,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
@@ -12,10 +13,12 @@ const library=new Map();
 
 // Bake shared geometry once. A complete prop uses one mesh for the shell
 // and one for the illuminated details, even on a fully upgraded perimeter.
-function prop(name,make){
+function prop(name,make,material=shell){
   if(!library.has(name)){
     const pieces=[[],[]],group=new T.Group();
-    function add(g,c,x=0,y=0,z=0,luminous=false){
+    function add(g,c,x=0,y=0,z=0,luminous=false,grain=false){
+      // The last texel of the shared pine texture is reserved for hardware.
+      if(material.map&&!luminous&&!grain)g.attributes.uv.array.fill(1);
       g.translate(x,y,z);
       const rgb=new T.Color(c),data=new Float32Array(g.attributes.position.count*3);
       for(let j=0;j<data.length;j+=3)rgb.toArray(data,j);
@@ -31,7 +34,7 @@ function prop(name,make){
     make(add,box,disc);
     pieces.forEach((part,j)=>{
       if(!part.length)return;
-      const m=new T.Mesh(mergeGeometries(part),j?lamp:shell);
+      const m=new T.Mesh(mergeGeometries(part),j?lamp:material);
       m.receiveShadow=!j;group.add(m);
     });
     library.set(name,group);
@@ -177,32 +180,75 @@ function fly(m,d,age,dt,steady,cam){
   m.flash=Math.max(0,m.flash-dt);
 }
 
-function barrier(q,wire,level){
-  return prop('barrier-'+q.width+wire+level,(add,box)=>{
+// Share all copies of each tier and wear state. The field still draws
+// one solid mesh and one lamp mesh per section, even at tier V.
+let fenceMaterial;
+function barrier(q,wire,level,wear){
+  if(!wire&&!fenceMaterial){
+    fenceMaterial=shell.clone();fenceMaterial.map=pine();fenceMaterial.metalness=.14;
+  }
+  return prop('barrier-'+q.width+wire+level+'-'+wear,(add,box)=>{
     const span=q.width/8,h=wire?.81:1.54;
+    function board(color,x,y,width,height,pitch=0){
+      const plank=new T.BoxGeometry(width,height,.105),uv=plank.attributes.uv;
+      const phase=.16*Math.sin(x*2+y*8);
+      for(let i=0;i<uv.count;i++)uv.setXY(i,.08+uv.getX(i)*.79,.197+phase+uv.getY(i)*.61);
+      add(plank.rotateZ(pitch),color,x,y,0,false,true);
+    }
+    const light=[amber,0xffa34d,0xff7129,0xff3b14][wear];
     for(let j=0;j<=8;j++){
       const x=(j-4)*span;
-      box(iron,x,h/2,0,.14,h,.16);box(steel,x,.125,0,.23,.25,.22);
-      box(paint,x,h-.076,0,.16,.165,.18);box(amber,x,h-.012,0,.17,.033,.19,true);
+      box(iron,x,h/2,0,.14,h,.16);box(steel,x,.125,0,j===0||j===8?.192:.23,.25,.22);
+      box(paint,x,h-.083,0,.16,.165,.18);box(light,x,h-.017,0,.17,.033,.19,true);
       for(let k=0;k<level;k++){
-        box(teal,x,h*.46+k*.21,0,.204,.168,.227);
-        box(mint,x,h*.46+k*.21,0,.214,.034,.237,true);
+        const y=wire?.3+.098*k:.51+.194*k;
+        box(teal,x,y,0,.204,wire?.075:.145,.227);
+        box(j%4?trim:mint,x,y,0,.214,wire?.018:.027,.237,j%4===0);
       }
-      if(wire||j===8)continue;
+      // Upper tiers have gusseted post bases and a continuous steel cap.
+      if(level>=3){
+        for(const s of [-1,1]){
+          if((!j&&s<0)||(j===8&&s>0))continue;
+          box(steel,x+s*.128,.139,0,.069,.313,.127,false,-s*.48);
+          box(iron,x+s*.203,.037,0,.193,.074,.24);
+        }
+      }
+      if(j===8)continue;
+      if(level>=4){
+        box(steel,x+span/2,h-.112,0,span-.162,.104,.137);
+        box(trim,x+span/2,h-.057,0,span-.162,.019,.139);
+      }
+      if(wire)continue;
       for(let i=0;i<4;i++){
-        const shade=[0x624c39,0x816247,0x876c52,0x745740][(i+j)%4];
-        box(shade,x+span/2,.235+i*.327,0,span-.143,.296,.105);
+        const shade=[0xd8bd9f,0xf0e5cc,0xffeed7,0xe3c8a9][(i+j)%4];
+        const hit=wear&&i===(j*3)%4&&((j+1)%3<wear);
+        const y=.235+i*.327;
+        if(hit){
+          // Split a plank at the brace. Keep both ends attached, with
+          // a splintered edge and a slight drop towards the break.
+          for(const side of [-1,1]){
+            const pitch=side*(.045+.047*wear);
+            board(shade,x+span*(.5+.239*side),y-.022*wear,span*.424,.269,pitch);
+            box(0xba8d62,x+span*(.5+.03*side),y-.048*wear+.061*side,0,.183,.044,.091,false,pitch);
+          }
+        }else board(shade,x+span/2,y,span-.143,.296);
       }
       box(steel,x+span/2,.71,-.103,span*1.16,.093,.068,false,(j%2?1:-1)*.63);
       for(const y of [.24,1.19])box(iron,x+span/2,y,.09,span,.1,.064);
     }
     if(!wire)return;
     for(const y of [.19,.43,.65])box(trim,0,y,0,q.width,.027,.034);
+    // Worn loops flatten between intact posts as the strip wears out.
+    const sag=t=>wear*.084*Math.sin(8*PI*t)**2;
     const spiral=new T.Curve();
-    spiral.getPoint=t=>new T.Vector3((t-.5)*q.width,.415+.32*Math.cos(t*TAU*28),.32*Math.sin(t*TAU*28));
+    spiral.getPoint=t=>{
+      const dent=sag(t),a=t*TAU*28;
+      return new T.Vector3((t-.5)*q.width,.415-dent+(.32-dent)*Math.cos(a),.32*Math.sin(a));
+    };
     add(new T.TubeGeometry(spiral,280,.022,4,false),trim);
-    for(let j=-13;j<=13;j++)for(const s of [-1,1])box(steel,j*q.width/28,.74,0,.035,.17,.037,false,s*.69);
-  });
+    for(let j=-13;j<=13;j++)for(const s of [-1,1])
+      box(steel,j*q.width/28,.726-2*sag(j/28+.5),0,.035,.17,.037,false,s*.69);
+  },wire?shell:fenceMaterial);
 }
 function radio(){
   return prop('radio',(add,box)=>{
@@ -395,9 +441,10 @@ export function makeKeepFX(scene){
         continue;
       }
       const level=u?.level||0;
-      if(m.kind!==kind||m.level!==level){
+      const wear=q.type==='field'&&u?(u.hp<=.2*u.max?3:u.hp<=.45*u.max?2:u.hp<=.75*u.max?1:0):0;
+      if(m.kind!==kind||m.level!==level||m.wear!==wear){
         if(m.bands)base.remove(m.bands);
-        m.bands=null;m.level=level;
+        m.bands=null;m.level=level;m.wear=wear;
         if(q.type==='roof'&&level){
           m.bands=prop('tier-'+level,(add)=>{
             for(let j=0;j<level;j++){
@@ -410,7 +457,7 @@ export function makeKeepFX(scene){
         if(m.model)base.remove(m.model);
         m.kind=kind;m.model=null;m.flash=0;
         if(kind==='sentry')m.model=sentry();
-        if(kind==='fence'||kind==='wire')m.model=barrier(q,kind==='wire',level);
+        if(kind==='fence'||kind==='wire')m.model=barrier(q,kind==='wire',level,wear);
         if(m.model)base.add(m.model);
         cross.visible=!kind;
       }

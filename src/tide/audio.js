@@ -11,7 +11,7 @@ const lastCue=new Map();
 const random=(a,b)=>a+(b-a)*Math.random();
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const counts={spark:2,ripper:2,breaker:1,volt:1,ranger:2,tempest:2,ember:2,frost:1,sentry:1,explosion:1,
-  rubble:1,hit:1,land:3,vault:3,head:3,load:2,blast:2,boss:2,plank:4,collapse:3,mend:2,release:3,seat:3,lock:3,kill:2,step:4,gasp:6,growl:14};
+  gateHit:3,gateStress:2,gateBreach:1,rubble:1,hit:1,land:3,vault:3,head:3,load:2,blast:2,boss:2,plank:4,collapse:3,mend:2,release:3,seat:3,lock:3,kill:2,step:4,gasp:6,growl:14};
 // The recordings already include a short natural decay. Avoid routing them
 // back through the game's repeating harbor echo, especially on rapid bursts.
 const reports={
@@ -672,7 +672,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     lastStep=now;
   }
   const rate=random(.961,1.046);
-  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,mend:.18})[type]??.78;
+  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,gateHit:.11,gateStress:.12,gateBreach:.21,mend:.18})[type]??.78;
   const trim=({growl:.61,down:.72,wave:.86,clear:.74})[type]??1;
   const {bus,tone,air,latch,bell,boom,foghorn}=play(mix,send,clamp(level,0,1.65)*trim,stereo);
   // The caller computes attenuation and pan from world positions. Dull the
@@ -970,6 +970,18 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       latch(0,.6,.7);air(.01,.54,.43,430,3400,1.35,.27);
       for(const [i,f] of [330,440,554,660,880].entries())bell(.21+i*.058,.54,f,.79);
       break;
+    case 'gateHit':
+    case 'gateStress':
+    case 'gateBreach':{
+      const broken=type==='gateBreach';
+      // The original recording already includes a stone room tail.
+      // Never schedule later impacts during a lull or after a repair.
+      if(sample(type,bus,broken?1.1:.88,random(.932,1.047),distance))break;
+      if(sample(broken?'collapse':'plank',bus,.87,.81,distance))break;
+      tone(0,.31,.46,132,43,'triangle');
+      air(.022,.245,.33,1170,216,.74,.007);
+      break;
+    }
     case 'plank':
     case 'collapse':
     case 'mend':

@@ -472,7 +472,7 @@ export function buildStations(scene,blocks,stations,alarm,dressProp){
     return {s,prop,obj}
   });
   const contacts=shadows.finish();root.add(contacts);
-  return (t,dt,state={},viewer)=>{
+  return (t,dt,state={},viewer,steady=false)=>{
     const active=state.ruins?.length?district(state.map,state.ruins):null;
     contacts.visible=!active?.rubble.length;
     if(lamp)lamp.material.opacity=state.alarm>0?.5+.46*Math.sin(t*14):state.alarmUsed?.09:.31+.14*Math.sin(t*3);
@@ -484,7 +484,7 @@ export function buildStations(scene,blocks,stations,alarm,dressProp){
     }
     for(let i=0;i<walls.length;i++){
       const w=walls[i],health=Math.min(100,Math.max(0,state.bars?.[i]??(w.b.openInitially?0:100))),level=Math.ceil(health/25);
-      if(w.update){w.update(t,dt,state,i);continue}
+      if(w.update){w.update(t,dt,state,i,steady);continue}
       w.holder.visible=!active?.bars[i]?.disabled;
       if(!w.holder.visible)continue;
       if(health!==w.health){

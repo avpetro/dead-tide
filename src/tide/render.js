@@ -496,7 +496,7 @@ export async function graphics(){
     fxMotion=reduced?.matches?0:body.motion;
     postArt(t,state,p,ctrl,label,arena,solid,cam);
     trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
-    yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
+    yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p,!!ctrl.steady||!fxMotion);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
     const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);
     gear.update(dt,{time:t,player:p,stateAge:state.age,flip,inside,map:state.map,floor:p.floor||0,
       bob:body.bob,motion:body.motion,crouch:body.crouch,landing:body.landing,

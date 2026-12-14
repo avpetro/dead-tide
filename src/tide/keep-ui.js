@@ -20,7 +20,8 @@ const price=n=>'$'+n.toLocaleString('en-US');
 const unitAt=(s,q)=>s.keep.units[q.index];
 const find=(s,p,solid)=>s?.keep&&p?.hp>0&&p.post==null&&!p.held&&!p.vault&&nearKeep(p,s.keep,solid);
 const occupied=(s,q)=>s.players.some(o=>o.post===q.index);
-const status=u=>(u.attacked?'Under attack  ·  ':'')+keepCatalog[u.kind].name+'  T'+(1+(u.level||0))+'  ·  '+Math.ceil(100*u.hp/u.max)+'% intact';
+const status=u=>(u.attacked?'Under attack  ·  ':'')+keepCatalog[u.kind].name+'  T'+(1+(u.level||0))+'  ·  '+
+  (u.kind==='wire'?u.hp+(u.hp===1?' crossing':' crossings'):(u.hp===u.max?100:Math.min(99,Math.ceil(100*u.hp/u.max)))+'% intact');
 // A disappearing repair or upgrade should never move dismantle onto key 1.
 const shortcut=(c,i)=>c.id==='remove'?3:i+1;
 function icon(id){
@@ -42,7 +43,7 @@ export function closeKeep(resume=false){
   ui?.close(resume);
 }
 function signature(s,q,choices){
-  return [q.index,unitAt(s,q)?.kind,...choices.map(c=>c.id)].join('/');
+  return [q.index,unitAt(s,q)?.kind,unitAt(s,q)?.level,...choices.map(c=>c.id+(c.level||0))].join('/');
 }
 function choose(send,q,c){send({type:'interact',choice:'keep:'+q.index+':'+c.id})}
 function available(s,p,solid){
@@ -124,7 +125,9 @@ export function bindKeep({open,resume,choose}){
     balance.textContent=price(p.points);
     footer.classList.toggle('keep-threat',!!u?.attacked);
     footer.textContent=u?status(u):choices[0]?.id.startsWith('patrol')?
-      'Choose one · '+(choices[0].id==='patrol1'?'First':'Second')+' of two patrols':'Click a defense or press its number';
+      'Choose one · '+(choices[0].id==='patrol1'?'First':'Second')+' of two patrols':
+      choices.some(c=>c.level)?'Changing type loses the saved tier':
+      choices[0]?.id==='wire'?'Surviving defenses recover 25% after each wave':'Click a defense or press its number';
     choices.forEach((c,i)=>{
       const b=rows[i],need=c.cost-p.points;
       b.disabled=need>0;
@@ -184,9 +187,13 @@ export function keepHint(s,p,solid,blocked){
     return key('E')+(radio?'Request free airdrop  ·  Roof in 12s':'Collect supplies')+
       '<small>'+k.weapon+' or Comet ammo  ·  Squad ammo, medkits and boards</small>';
   }
+  const saved=k.rebuild?.[q.index];
+  if(!u&&saved)return key('E')+'Rebuild  /  '+title(q)+'<small>'+
+    keepCatalog[saved.kind].name+'  T'+(saved.level+1)+' saved  ·  '+price(keepCatalog[saved.kind].cost)+'</small>';
   if(!u)return key('E')+'Build  /  '+title(q)+'<small>'+(q.type==='field'?'Wire  ·  Fence':'Sentry  ·  Minigun  ·  Comet')+'</small>';
   if(busy)return (choices.length?key('E')+'Repair  ·  ':'')+status(u)+'  /  In use';
-  const manage=key('E')+(u.hp<u.max?'Repair / manage':u.level===2?'Manage':'Upgrade');
+  const upgrade=keepCatalog[u.kind].upgrades[u.level||0];
+  const manage=key('E')+(u.hp<u.max?'Repair / manage':upgrade?'Upgrade':'Manage');
   const left=s.banks?.[q.index]?.[0]||0;
   if(u.kind==='sentry')return manage+'  /  '+status(u)+'<small>'+
     (left?left+' pulses remaining':'Recharges next wave')+'</small>';

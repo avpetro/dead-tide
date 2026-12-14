@@ -259,6 +259,19 @@ export function rows(state,id,score=false){
   return state.players.map(p=>'<div class="person"><strong class="crew-id" style="--ally:'+colors[p.slot]+'">'+(p.slot+1)+'</strong><span>'+displayName(p.name)+(p.id===id?'  (you)':'')+'</span><small>'+(score?p.kills+' KILLS   ·   $'+p.points:p.id===state.host?'HOST':'READY')+'</small></div>').join('')
 }
 const signature=(p,e)=>p.loadout?.find(q=>q.id===(e.gun||p.gun))?.finish||p.finish;
+// Keep separate clocks for simultaneous attacks on opposite sides. The
+// first hit is immediate. Clustered hits share one of the recorded blows.
+const lastGateSound=[];
+function gateFeedback(e,b,p,s,pan){
+  const d=dist(p,b),now=s.age||0,last=lastGateSound[e.bar]??-Infinity;
+  const hp=s.bars?.[e.bar]??100,stressed=hp<=45;
+  const side=b.dx?b.dx>0?'East':'West':b.dz>0?'South':'North';
+  if(e.broken)notice(side+' drawbridge down',1500);
+  if(d>=50||(!e.broken&&now>=last&&now-last<(stressed?.76:.57)))return;
+  lastGateSound[e.bar]=now;
+  const level=Math.min(1.12,(e.broken?1.4:1.12)*(1-d/50));
+  sound(e.broken?'gateBreach':stressed?'gateStress':'gateHit',level,pan(b)*.85);
+}
 export function feedback(e,p,s,me=p){
   if(e.type==='tape'){notice(playTape(e),6000);return}
   impactFeedback(e,p,s,me);
@@ -280,7 +293,7 @@ export function feedback(e,p,s,me=p){
   if(e.type==='mendedCore'){notice('Generator repaired  ·  '+Math.ceil(e.hp/10)+'%');sound('mend')}
   if(e.type==='blackout')sound('shock');
   const pan=q=>clamp(((q.x-p.x)*Math.cos(p.yaw)-(q.z-p.z)*Math.sin(p.yaw))/Math.max(1,dist(p,q)),-1,1);
-  if(e.type==='start'){rumbleCycle=-1;red=step=0;noticeUntil=bannerUntil=0;reloadKey=null}
+  if(e.type==='start'){lastGateSound.length=0;rumbleCycle=-1;red=step=0;noticeUntil=bannerUntil=0;reloadKey=null}
   if(e.type==='horror'&&e.kind==='wretch'&&e.act==='rage'){
     const who=s.players.find(q=>q.id===e.prey);
     notice(e.prey===me.id?'You startled the Wretch':(who?.name||'A survivor')+' startled the Wretch',3100);
@@ -365,8 +378,8 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='wood'){
     const b=district(s.map,s.ruins).bars[e.bar];
-    if(b?.openInitially&&e.broken)notice((b.dx?b.dx>0?'East':'West':b.dz>0?'South':'North')+' drawbridge down',1500);
-    if(b&&dist(p,b)<24)sound(e.broken?'collapse':'plank',clamp(1-dist(p,b)/26,.12,1)*(e.broken?1:.87),pan(b))
+    if(b?.openInitially&&s.map==='fortress')gateFeedback(e,b,p,s,pan);
+    else if(b&&dist(p,b)<24)sound(e.broken?'collapse':'plank',clamp(1-dist(p,b)/26,.12,1)*(e.broken?1:.87),pan(b))
   }
   if(e.type==='wave'&&!s.hunt){
     banner(e.title||'Wave '+String(e.wave).padStart(2,'0'),1720);

@@ -1,6 +1,7 @@
 // The hinge is on the outer face of the wall. In this local frame +Z runs
 // out across the moat, +Y is up, and the right-hand winch sits at -X.
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {crankOffset} from 'tide/shared.js';
 import {pine} from 'tide/razor.js';
 
@@ -38,8 +39,42 @@ function hardware(Assembly,m,width,height){
   }
   return {frame:jamb.finish(),crank:wheel.finish()};
 }
+// A layer is just a longer draw range on shared vertex buffers. Gates can
+// have different damage and upgrade levels without adding a draw per tier.
+function layers(mesh,extras){
+  const parts=[mesh.geometry,...extras.map(a=>a.finish().children[0].geometry)];
+  const joined=mergeGeometries(parts);
+  let end=0;
+  const stages=parts.map(g=>{
+    end+=g.attributes.position.count;
+    const geometry=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(joined.attributes))geometry.setAttribute(name,attr);
+    geometry.setDrawRange(0,end);
+    return geometry;
+  });
+  mesh.geometry=stages[0];
+  return stages;
+}
+
+// A fresh, exposed edge along each split in the timber. Both sides remain
+// closed until the deck actually drops, in sync with the collision model.
+function splits(assembly,face,x,z,w,h){
+  const profile=new T.Shape();
+  profile.moveTo(-.5,0);profile.lineTo(-.18,-.29);profile.lineTo(-.21,-.48);
+  profile.lineTo(.13,-.21);profile.lineTo(.06,-.37);profile.lineTo(.5,.12);
+  profile.lineTo(.24,.01);profile.lineTo(.29,.19);profile.lineTo(-.09,.13);
+  profile.closePath();
+  for(const edge of [1,0]){
+    const flip=Math.sin(x*13+z*3)<0?Math.PI:0;
+    const geo=new T.ShapeGeometry(profile).scale(w,h*(edge?1.42:1),1)
+      .rotateZ(flip+.046*Math.cos(z*3.7));
+    assembly.add(geo,x,face*(edge?.072:.074)-.028,z,edge?0xffc487:0x241812,'plank',-face*H);
+  }
+}
 function panel(Assembly,m,width,length){
   const deck=new Assembly(m),brace=new Assembly(m),plate=new Assembly(m);
+  const bands=new Assembly(m),ribs=new Assembly(m);
+  const scars=[new Assembly(m),new Assembly(m),new Assembly(m)];
   const rows=15,gap=length/rows;
   // Each timber receives a different UV phase, including the exposed
   // underside, which becomes the outside of the raised drawbridge.
@@ -67,10 +102,40 @@ function panel(Assembly,m,width,length){
       for(let k=0;k<7;k++)plate.add(new T.CylinderGeometry(.04,.046,.029,6),
         side*.77,y+face*.098,.273+k*.5,brass);
     }
+    // Through-bolted crossbeams, then a pair of edge channels with
+    // gusset plates. Keep them low enough to clear the lintel and hinge.
+    for(const side of [-1,1]){
+      const z=length*(side>0?.74:.26),x=side*(width/2-.267);
+      bands.box(0,y+face*.114,z,width-.26,.046,.235,black);
+      bands.box(0,y+face*.138,z,width-.26,.016,.16,iron);
+      for(const pad of [-.77,.77]){
+        bands.box(pad,y+face*.144,z,.298,.026,.32,brass);
+        for(const u of [-.088,.088])bands.add(new T.CylinderGeometry(.031,.031,.024,6),
+          pad+u,y+face*.162,z,zinc);
+      }
+      ribs.box(x,y+face*.158,length/2,.255,.05,length-.074,iron);
+      for(const offset of [-.102,.102])
+        ribs.box(x+offset,y+face*.19,length/2,.032,.031,length-.074,zinc);
+      for(const joint of [.26,.74]){
+        ribs.box(x,y+face*.204,length*joint,.335,.036,.384,brass);
+        for(const v of [-.101,.101])ribs.add(new T.CylinderGeometry(.045,.045,.035,6),
+          x,y+face*.231,length*joint+v,black);
+      }
+    }
+    const fractures=[[6,-.06],[8,1.21],[4,-1.14],[9,.08],[5,.93],[2,.17],
+      [10,-.96],[7,-1.02],[12,.12],[1,1.14],[11,1.19],[13,-.12]];
+    for(const [i,[row,x]] of fractures.entries()){
+      const size=.57+.61*Math.cos(i*4.13)**2;
+      splits(scars[Math.floor(i/4)],face,x,(row+.5)*gap,size,.087+.034*Math.cos(i*2.3));
+    }
     brace.add(new T.CylinderGeometry(.243,.243,.068,8),0,y+face*.05,length/2,brass);
     brace.add(new T.CylinderGeometry(.11,.115,.08,8),0,y+face*.065,length/2,iron);
   }
-  return {deck:deck.finish(),brace:brace.finish(),plate:plate.finish()};
+  const panel=deck.finish(),wood=panel.children.find(o=>o.material===m.plank);
+  const hardware=brace.finish().children[0];
+  wood.name='Timber';hardware.name='Reinforcement';
+  panel.add(hardware);
+  return {deck:panel,damage:layers(wood,scars),upgrades:layers(hardware,[plate,bands,ribs])};
 }
 
 // Only the number of exposed links changes. An instanced chain keeps
@@ -109,28 +174,35 @@ export function makeDrawbridges(root,Assembly,materials,dressProp){
       parts={...hardware(Assembly,m,width,height),...panel(Assembly,m,width,height)};
     }
     const frame=parts.frame.clone(),crank=parts.crank.clone(),deck=parts.deck.clone();
-    const brace=parts.brace.clone(),plate=parts.plate.clone();
+    const timber=deck.getObjectByName('Timber'),fittings=deck.getObjectByName('Reinforcement');
     frame.name='Drawbridge';deck.name='Deck';crank.name='Winch';
     frame.position.set(b.x+.17*b.dx,0,b.z+.17*b.dz);
     frame.rotation.y=Math.atan2(b.dx,b.dz);
     crank.position.set(-crankOffset,wheelHeight,-.17);
-    frame.add(crank,deck);deck.add(brace,plate);root.add(frame);
+    frame.add(crank,deck);root.add(frame);
     const wind=chains(frame,width,height);
-    let lastAngle,previous=0,kick=0;
-    function update(t,dt,state,j){
+    let lastAngle,previous=0,lastHit=-1,lastAge;
+    function update(t,dt,state,j,steady=false){
       const hp=state.bars?.[j]||0,{tier=1,work=0,fall}=state.drawbridges?.[j]||{};
-      brace.visible=tier>=2;plate.visible=tier>=3;
-      if(hp&&previous>hp)kick=.027;
-      previous=hp;
+      fittings.visible=tier>=2;
+      if(fittings.visible)fittings.geometry=parts.upgrades[tier-2];
+      const wear=fall!=null?3:!hp||hp>75?0:hp>45?1:hp>20?2:3;
+      timber.geometry=parts.damage[wear];
+      // A high-tier blow can be smaller than a percentage point. Pick up
+      // those hits from the same coalesced wood events as the audio.
+      if(steady||!hp||fall!=null||state.age<lastAge)lastHit=-1;
+      else if(previous>hp||state.age!==lastAge&&state.events?.some(e=>e.type==='wood'&&e.bar===j&&!e.broken))lastHit=t;
+      previous=hp;lastAge=state.age;
+      const since=t-lastHit;
+      const kick=lastHit>=0&&since>=0&&since<.32?(.012+.003*wear)*Math.exp(-12*since):0;
       const lift=work*.01;
       // Let the chain take up slack first, drop under gravity on breach.
       const raised=fall!=null?1-fall*fall:hp?1:lift*(.65+.35*lift);
-      const angle=raised*H-kick*Math.abs(Math.sin(t*36));
+      const angle=raised*H-kick*Math.abs(Math.cos(since*44));
       if(angle!==lastAngle){
         deck.rotation.x=-angle;wind(angle);lastAngle=angle;
       }
-      kick=hp&&kick>.0002?kick*Math.exp(-11*dt):0;
-      crank.rotation.z=Math.PI*4*(lift+(fall!=null?1-fall:0));
+      crank.rotation.z=Math.PI*4*(lift+(fall!=null?1-fall:0))+kick*2*Math.sin(since*63);
     }
     update(0,0,{},0);
     return update;

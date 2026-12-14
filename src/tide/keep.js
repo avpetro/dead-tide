@@ -21,7 +21,8 @@ const credit=(g,u)=>g.players.get(u.owner)||g.players.values().next().value;
 
 export function initKeep(g){
   g.keep=g.arena.id==='fortress'?{
-    units:stations.map(()=>null),active:[],pads:[],drones:[],next:0,orderedWave:0,cargo:null,shared:[]
+    units:stations.map(()=>null),active:[],pads:[],drones:[],next:0,orderedWave:0,cargo:null,shared:[],
+    scan:0,rebuild:new Map()
   }:null;
   if(g.keep){
     for(const p of g.players.values())p.shipment=null;
@@ -36,6 +37,18 @@ function resetBank(g,q){
 export function keepWave(g){
   if(g.keep)for(const q of stations)resetBank(g,q);
 }
+// Surviving field sites recover a quarter of their full durability on
+// wave clear. No free reinstallation and no changes to roof equipment.
+export function serviceField(g){
+  if(!g.keep)return;
+  for(const q of g.keep.active){
+    if(q.type!=='field')continue;
+    const u=g.keep.units[q.index];
+    if(u.hp<=0)continue;
+    u.hp=Math.min(u.max,u.hp+Math.round(u.max/4));
+    u.hit=u.strike=undefined;
+  }
+}
 export function keepState(g){
   const k=g.keep;
   if(!k)return;
@@ -46,7 +59,10 @@ export function keepState(g){
   });
   for(const p of g.players.values())if(p.shipment)describe(p.id,p.shipment);
   if(k.shared.length)describe(null,k.shared[0]);
+  const rebuild=k.rebuild.size?{}:null;
+  for(const [i,saved] of k.rebuild)rebuild[i]={...saved};
   return {
+    ...(rebuild?{rebuild}:{}),
     deliveries,drones:k.drones.map(({slot,launched,frost})=>frost?{slot,launched,frost}:{slot,launched}),
     units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,...(u.hit>g.age-2?{attacked:true}:{})}),
     ordered:!!k.cargo||k.orderedWave===round(g),
@@ -217,8 +233,9 @@ export function keepAction(g,p,choice){
     Object.assign(unit,next,{level,hp:next.max});
   }else{
     action='place';
-    const stats=defenseStats(id);
-    setStation(g,q,{kind:id,owner:p.id,...stats,hp:stats.max,level:0});
+    const level=option.level||0,stats=defenseStats(id,level);
+    setStation(g,q,{kind:id,owner:p.id,...stats,hp:stats.max,level});
+    g.keep.rebuild.delete(q.index);
   }
   p.points-=option.cost;
   if(option.cost)p.buys++;
@@ -305,34 +322,83 @@ function patrol(g,drone){
     point:[target.x,aimHeight(target)+(target.floor||0)+(target.air||0),target.z]});
   g.damage(owner,target,frost?damage/2:damage,false,true,'drone');
 }
-function contact(g,q,u,e){
-  if(dormant(e)||e.crossing||Math.abs((e.floor||0)+(e.air||0)-q.floor)>1.1)return;
+function destroy(g,q,u){
+  // Save only the paid tier of a destroyed segment, scoped to this run.
+  // Dismantling deliberately never comes through this path.
+  if(q.type==='field'&&u.level)g.keep.rebuild.set(q.index,{kind:u.kind,level:u.level});
+  setStation(g,q,null);
+  g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'destroy'});
+}
+function canReach(q,e){
+  return !dormant(e)&&!e.crossing&&Math.abs((e.floor||0)+(e.air||0)-q.floor)<=1.1;
+}
+function raid(g,q,u,e){
+  if(!canReach(q,e))return;
   const dx=e.x-q.x,dz=e.z-q.z;
-  if(q.type==='field'){
-    if(Math.abs(dx*q.dx+dz*q.dz)>1.16||Math.abs(dz*q.dx-dx*q.dz)>q.width*.5+.12)return;
-    if(u.kind==='wire')e.slowUntil=g.age+.45*u.power;
-    else if(e.kind!=='warden'&&!e.act)e.blockedUntil=g.age+.13;
-  }else if(dx*dx+dz*dz>2.05**2)return;
-  if(e.nextSiege>g.age)return;
+  if(dx*dx+dz*dz>2.05**2||e.nextSiege>g.age)return;
   e.nextSiege=g.age+(g.buffs.freeze>0?1.5:.76);
   if(!e.act&&!e.victim&&e.kind!=='warden')e.attack=.4;
-  const impact=e.kind==='warden'?120:e.kind==='brute'?53:24;
-  u.hp-=u.kind==='fence'?Math.round(impact*(1-.1*u.level)):impact;
-  if(q.type==='roof'){
-    if(u.hp>0&&!(u.hit>g.age-3)&&!(g.keep.warn>g.age)){
-      g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'attack'});
-      g.keep.warn=g.age+1.5;
-    }
+  u.hp-=e.kind==='warden'?120:e.kind==='brute'?53:24;
+  if(u.hp>0&&!(u.hit>g.age-3)&&!(g.keep.warn>g.age)){
+    g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'attack'});
+    g.keep.warn=g.age+1.5;
   }
   u.hit=g.age;
-  if(u.kind==='wire'){
-    const owner=credit(g,u);
-    if(owner)g.damage(owner,e,Math.round((22+Math.min(24,2*g.wave))*u.power),false,true,'wire');
+  if(u.hp<=0)destroy(g,q,u);
+}
+// Don't leave the last one or two walkers stuck outside a high-tier fence
+// for minutes. After three seconds of pressure use the ordinary vault arc.
+function climbOut(g,q,e,normal){
+  if(g.left||g.foes.length>2){e.vaultAt=undefined;return false}
+  if(!(e.blockedUntil>=g.age)||e.vaultAt==null)e.vaultAt=g.age+3;
+  if(g.age+1e-6<e.vaultAt)return false;
+  const low={x:e.x,z:e.z,floor:0},across=normal+(normal<0?-1.28:1.28);
+  const high={x:e.x-across*q.dx,z:e.z-across*q.dz,floor:0};
+  e.crossing={low,high,up:true,vault:1.54,t:0,duration:.86};
+  e.yaw=Math.atan2(high.x-low.x,high.z-low.z);
+  e.speed=e.attack=e.repath=e.blockedUntil=0;
+  e.vaultAt=e.board=e.victim=e.goal=e.edge=e.over=null;
+  return true;
+}
+function perimeter(g,q,u){
+  const scan=g.keep.scan,wire=u.kind==='wire',strike=!(u.strike>g.age+1e-6);
+  let count=0,heavy=0;
+  for(const e of g.foes){
+    if(!canReach(q,e))continue;
+    const dx=e.x-q.x,dz=e.z-q.z,normal=dx*q.dx+dz*q.dz;
+    if(Math.abs(normal)>1.16||Math.abs(dz*q.dx-dx*q.dz)>q.width*.5+.12)continue;
+    if(wire){
+      // An uninterrupted crossing spends one point even if the infected
+      // stops, turns around or touches the seam of two adjacent strips.
+      if(e.wireScan===scan)continue;
+      e.slowUntil=g.age+.45*u.power;
+      const entering=e.wireScan!==scan-1;
+      e.wireScan=scan;
+      if(entering){
+        u.hit=g.age;
+        if(--u.hp<=0){destroy(g,q,u);return}
+      }
+      continue;
+    }
+    if(e.fenceScan===scan)continue;
+    e.fenceScan=scan;
+    if(!e.act&&e.kind!=='warden'){
+      if(climbOut(g,q,e,normal))continue;
+      e.blockedUntil=g.age+.13;
+      if(strike&&!e.victim)e.attack=.4;
+    }
+    if(strike){
+      count++;
+      heavy+=e.kind==='warden'?5:e.kind==='brute'?1:0;
+    }
   }
-  if(u.hp<=0){
-    setStation(g,q,null);
-    g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'destroy'});
-  }
+  if(!count)return;
+  // A segment has room for four attackers to hit side by side. Rotating
+  // fresh infected through the crowd cannot reset its impact cadence.
+  u.strike=g.age+(g.buffs.freeze>0?1:.5);
+  u.hit=g.age;
+  u.hp-=Math.min(5,count+1)+Math.min(5,heavy);
+  if(u.hp<=0)destroy(g,q,u);
 }
 export function tickKeep(g){
   const k=g.keep;
@@ -356,13 +422,14 @@ export function tickKeep(g){
   // Run local contact checks at 10 Hz over built stations only. Even a fast
   // runner crosses a field strip in several checks. No path grid rebuilds.
   if(g.phase!=='wave'||g.age+1e-6<k.next)return;
-  k.next=g.age+.1;
+  k.next=g.age+.1;k.scan++;
   for(const drone of k.drones)patrol(g,drone);
   for(const q of k.active){
     const unit=k.units[q.index];
+    if(q.type==='field'){perimeter(g,q,unit);continue}
     if(unit.kind==='sentry')pulse(g,q,unit);
     for(const e of g.foes){
-      contact(g,q,unit,e);
+      raid(g,q,unit,e);
       if(unit.hp<=0)break;
     }
   }
