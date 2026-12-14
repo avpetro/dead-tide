@@ -9,3 +9,6 @@ vendor/** linguist-vendored
 src/tide/pack-data.js linguist-generated
 src/tide/pack-textures.js linguist-generated
 src/tide/field-audio.js linguist-generated
+
+*.dtm binary
+*.blend binary

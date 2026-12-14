@@ -4,6 +4,12 @@ A first-person survival game for one to four players. Fight through five distric
 
 ![The infected lineup from the game](docs/infected.jpg)
 
+## Inspect and edit the 3D models
+
+Open **Infected** for all 11 enemies. In **Skins → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
+
+[Open the Blender collection](blender/README.md) for the four editable scenes, export instructions and a view of the new Bell Court building. The game places 33 reusable modules across 23 buildings in all five districts.
+
 ## Edit the game on GitHub
 
 Open a file below, choose the pencil, make your change and select **Commit changes**. Use a branch to try out new balance settings before merging them into `main`.
@@ -14,7 +20,8 @@ Open a file below, choose the pencil, make your change and select **Commit chang
 | Special attacks, grabs, escape timing and boss attacks | [Strains](src/tide/strains.js) |
 | Wave composition, difficulty and boss rotation | [Campaign](src/tide/campaign.js) |
 | Climbing, vaults, roof routes and windows | [Traversal](src/tide/traversal.js) and [climbers](src/tide/climbers.js) |
-| Infected models and animation | [Specials](src/tide/mutations.js), [bosses](src/tide/warden.js) and [actors](src/tide/actors.js) |
+| Characters and buildings | [Blender scenes](blender), [mesh loader](src/tide/sculpt.js) and [district placements](src/tide/district-kit.js) |
+| Infected animation | [Specials](src/tide/mutations.js), [bosses](src/tide/warden.js) and [actors](src/tide/actors.js) |
 | Infected preview and warning calls | [Field guide](src/tide/bestiary.js), [audio](src/tide/audio.js) and [recordings](assets/sounds) |
 | Menus and HUD | [Template](source.html), [theme](theme.css), [mission styles](mission.css) and [HUD](src/tide/hud.js) |
 | Multiplayer rooms and networking | [Worker](server/worker.mjs), [link](src/link.js) and [relay](src/relay.js) |
@@ -126,7 +133,7 @@ Personal badges, run history and input timing summaries are stored in this brows
 
 ## Development
 
-The portable client and the Cloudflare simulation share one set of game rules. `npm run build` generates `public/index.html` and `server/simulation.mjs` from those sources. Both outputs are ignored by Git. Edit the original files and rebuild after changing them.
+The portable client and the Cloudflare simulation share one set of game rules. `npm run build` generates a single-file game at `public/index.html`, Cloudflare assets under `hosted/` and the simulation in `server/simulation.mjs`. The hosted build serves JPEG textures separately. All three outputs are ignored by Git. Edit the original files and rebuild after changing them.
 
 The template uses `{{assets/...}}` placeholders for binary assets. The build embeds the files from [assets](assets) and the Three.js modules from [vendor](vendor) so that solo play works offline. Keep the original file format when replacing an asset.
 

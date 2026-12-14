@@ -1,5 +1,6 @@
 """Build the single-file game and its matching Cloudflare simulation."""
 import base64
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -30,6 +31,17 @@ def modules():
         data[name] = read(SRC / f"{name}.js")
     for path in sorted((SRC / "tide").glob("*.js")):
         data[path.relative_to(SRC).as_posix()] = read(path)
+    bundles = []
+    for scene in ("survivors", "infected", "bosses", "architecture"):
+        mesh = ROOT / "blender" / (scene + ".dtm")
+        b = mesh.read_bytes()
+        if b[:4] != b"DTM1" or b[4:36] != hashlib.sha256(mesh.with_suffix(".blend").read_bytes()).digest():
+            raise ValueError(f"Stale {mesh.name}. Re-run blender/export.py for {scene}")
+        bundles.append(base64.b64encode(b[36:]).decode("ascii"))
+    key, marker = "tide/sculpt.js", "/*@DTM@*/[]"
+    if data[key].count(marker) != 1:
+        raise ValueError("Check model library placeholder")
+    data[key] = data[key].replace(marker, json.dumps(bundles))
     for module, code in data.items():
         for dep in re.findall(r"""^import .*? from ['"]([^'"]+)['"]""", code, re.M):
             if dep not in data:
@@ -40,20 +52,36 @@ def modules():
 def build():
     data = modules()
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", r"<\/")
-    base = re.sub(r"\{\{(assets/[^{}\n]+)\}\}", asset, read(ROOT / "source.html"))
-    if "{{assets/" in base or base.count("__MODULES__") != 1:
+    base = read(ROOT / "source.html")
+    if base.count("__MODULES__") != 1:
         raise ValueError("Check the asset and module placeholders in source.html")
     css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css"))
     credits = read(ROOT / "CREDITS.md").replace("</", r"<\/")
     base = base.replace("</body>", f'<script type="text/plain" id="district-credits">\n{credits}\n</script>\n</body>')
-    html = base.replace("</style>", css + "\n</style>", 1).replace("__MODULES__", raw, 1)
-    payload = html.encode("utf-8")
-    if len(payload) >= 25 * 1024 * 1024:
-        raise ValueError("Game exceeds the 25 MiB static asset budget")
-    output = ROOT / "public" / "index.html"
-    output.parent.mkdir(exist_ok=True)
-    output.write_bytes(payload)
-    print(f"Client: {len(data)} modules, {len(payload)} bytes", flush=True)
+    base = base.replace("</style>", css + "\n</style>", 1)
+    # The portable copy runs from disk. On Cloudflare serve the JPEGs separately
+    # to keep the HTML under the per-file limit and let browsers reuse textures.
+    for folder in ("public", "hosted"):
+        output = ROOT / folder / "index.html"
+        output.parent.mkdir(exist_ok=True)
+        html = base
+        if folder == "hosted":
+            (output.parent / "textures").mkdir(exist_ok=True)
+            def texture(match):
+                name = match.group(1)
+                blob = (ASSETS / "textures" / name).read_bytes()
+                dest = "textures/" + name
+                (output.parent / dest).write_bytes(blob)
+                return "./" + dest
+            html = re.sub(r"data:image/jpeg;base64,\{\{assets/textures/([\w.-]+\.jpg)\}\}", texture, html)
+        html = re.sub(r"\{\{(assets/[^{}\n]+)\}\}", asset, html)
+        if "{{assets/" in html:
+            raise ValueError("Unresolved game asset")
+        payload = html.replace("__MODULES__", raw, 1).encode("utf-8")
+        if folder == "hosted" and len(payload) >= 25 * 1024 * 1024:
+            raise ValueError("Game exceeds the 25 MiB static asset budget")
+        output.write_bytes(payload)
+        print(f"{folder}: {len(data)} modules, {len(payload)} bytes", flush=True)
     subprocess.run(["node", "server/build-simulation.mjs"], check=True, cwd=ROOT)
 
 

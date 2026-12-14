@@ -10,3 +10,6 @@ __pycache__/
 # Rebuilt together by npm run build
 /public/index.html
 /server/simulation.mjs
+/hosted/
+*.blend[0-9]*
+*.blend@
