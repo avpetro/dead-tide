@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {panelFor,crewFinish} from 'tide/crew-finish.js';
 import {activeEmote} from 'tide/emote-cards.js';
-import {makePose,stepPose,actorPose} from 'tide/pose.js';
+import {makePose,stepPose,actorPose,swimLimbs} from 'tide/pose.js';
 import {colors as palette} from 'tide/shared.js';
 import {driveMutation} from 'tide/mutations.js';
 import {actorSculpt,distantSkin} from 'tide/sculpt.js';
@@ -405,6 +405,7 @@ export function createActor(kind,seed=0){
         if(attack>0)blendArm(upper,lower,s,motion.action,.58*sin(PI*clamp(attack))*live,sign>0);
       }
       if(motion.stance)driveMutation(kind,motion.stance,b,s,upper,lower,palm,thigh,shin,boot,t,weight,lead,breath,draw,strike,live);
+      if(motion.swim)swimLimbs(motion,s,thigh,shin,boot,upper,lower,palm,live,strike,motion.stance?.shriek);
       if(pull>0){
         // Alternating grips on approach. Bring one knee over the rim
         // while the opposite arm presses down and lets the torso pass.

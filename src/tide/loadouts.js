@@ -1,3 +1,4 @@
+import {moatDepth} from 'tide/moat.js';
 // One source of prices and eligibility for the shop, local host and co-op.
 import {storeFor} from 'tide/stores.js';
 import {depth} from 'tide/underground.js';
@@ -69,6 +70,10 @@ export function footprint(p,a,solid,placed,yaw=p.yaw){
   const walls=layer(p,solid);
   for(const l of [2.2,1.7,1.2,.88]){
     const q={x:p.x-l*Math.sin(yaw),z:p.z-l*Math.cos(yaw),floor};
+    // Keep the outer edge of a deployed support off the water as well.
+    if(!floor&&a.id==='fortress'&&(moatDepth(q.x,q.z)>0||
+      moatDepth(q.x-.43,q.z)>0||moatDepth(q.x+.43,q.z)>0||
+      moatDepth(q.x,q.z-.43)>0||moatDepth(q.x,q.z+.43)>0))continue;
     // Beside a counter the support is slightly wider than the survivor.
     // Nudge it onto the clear side of that edge, then check the full
     // footprint and the line of sight as usual on both client and host.

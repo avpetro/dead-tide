@@ -57,7 +57,10 @@ export function traceEnemy(e,time,p,y0,dx,slope,dz,limit){
     (c*dx-s*dz)/sx,slope/sy,(s*dx+c*dz)/sz];
   const attack=(e.attack||0)/.42,climb=e.crossing?.up?e.crossing.t:0;
   const pose=boss?wardenPose(r,time,attack,e.charge||0,e.rest||0,0,climb):actorPose(r,time,attack,climb);
-  let torso=boss?body(ray,0,1.28,.61,.43):body(ray,0,r.stance?pose.position[1]+.075:.99,.36,.26);
+  // As the pelvis sinks, shorten the standing leg volume with it.
+  // A fully prone swimmer exposes only the actual rotated trunk and head.
+  const top=r.swim?pose.position[1]+(boss?.16:.075):boss?1.28:r.stance?pose.position[1]+.075:.99;
+  let torso=top<=0?Infinity:boss?body(ray,0,top,.61,.43):body(ray,0,top,.36,.26);
   local(ray,pose.hip,...pose.position);
   local(ray,pose.chest,0,boss?.16:.075,0);
   torso=Math.min(torso,boss?body(ray,-.28,.93,.81,.56):body(ray,-.19,.49,.366,.255));

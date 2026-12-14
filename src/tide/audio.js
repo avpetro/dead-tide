@@ -636,7 +636,7 @@ export function playSurface(material,point,listener){
 export function setFeedbackVolume(value) {
   feedbackVolume=Number.isFinite(value)?clamp(value,0,1.5):1;
 }
-const spacing={klaxon:2.4,plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
+const spacing={swim:.38,klaxon:2.4,plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
 const urgent=new Set(['klaxon','down','hurt','windup','shock','boss']);
 const handling={load:.49,release:.68,seat:.81,lock:.65};
 export function sound(type,level=1,stereo=0,character=1,device=0) {
@@ -672,7 +672,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     lastStep=now;
   }
   const rate=random(.961,1.046);
-  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,mend:.18})[type]??.78;
+  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,mend:.18})[type]??.78;
   const trim=({growl:.61,down:.72,wave:.86,clear:.74})[type]??1;
   const {bus,tone,air,latch,bell,boom,foghorn}=play(mix,send,clamp(level,0,1.65)*trim,stereo);
   // The caller computes attenuation and pan from world positions. Dull the
@@ -1002,6 +1002,17 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       }
       air(0,duration,.38,860,348,1,.088,'bandpass',duration*.17);
       air(.06,duration*.77,.13,3100,866,1.25,.06,'bandpass',duration*.13);
+      break;
+    }
+    case 'swim': {
+      const plunge=random(.86,1.13);
+      air(0,.17,.29,1160*plunge,260,.72,.006);
+      air(.053,.35,.16,3250*plunge,610,.73,.027);
+      air(.23,.22,.09,1850,380,.62,.038);
+      for(let i=0;i<5;i++){
+        const f=random(205,860);
+        tone(.058+i*.037,.063,.033,f,f*1.72);
+      }
       break;
     }
     case 'wade':

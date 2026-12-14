@@ -1,7 +1,8 @@
+import {aimHeight} from 'tide/moat.js';
 // Blackpine's authority lives on the same clock as the horde. Static site
 // geometry is shared. Clients only receive occupied slots and radio status.
 import {guns,prices,stats} from 'tide/shared.js';
-import {keepSites,nearKeep,keepChoices,defenseStats} from 'tide/keep-sites.js';
+import {keepSites,nearKeep,keepChoices,defenseStats,deliveryFor} from 'tide/keep-sites.js';
 import {dronePose} from 'tide/drone-flight.js';
 import {postVisible} from 'tide/holdouts.js';
 import {stockOrder,syncComet,supplies} from 'tide/stock.js';
@@ -121,8 +122,7 @@ export function leaveKeep(g,p){
   queue.sort((a,b)=>a.at-b.at);
   p.shipment=null;
 }
-function claim(g,p){
-  const shared=!p.shipment;
+function claim(g,p,shared){
   const pod=shared?g.keep.shared[0]:p.shipment;
   if(!pod?.landed)return;
   if(shared)g.keep.shared.shift();
@@ -191,7 +191,7 @@ export function keepAction(g,p,choice){
     return;
   }
   if(id==='collect')return collect(g,p);
-  if(id==='claim')return claim(g,p);
+  if(id==='claim')return claim(g,p,deliveryFor(state,p).id===null);
   if(q===helipad){
     const drones=g.keep.drones,slot=drones.length;
     const launched=slot?Math.max(g.age,drones[0].launched+1.75):g.age;
@@ -221,6 +221,8 @@ export function keepAction(g,p,choice){
     setStation(g,q,{kind:id,owner:p.id,...stats,hp:stats.max,level:0});
   }
   p.points-=option.cost;
+  if(option.cost)p.buys++;
+  if(action==='repair')p.repairs++;
   g.emit('build',{id:p.id,post:q.index,kind:unit?.kind||id,action});
 }
 
@@ -264,7 +266,7 @@ function pulse(g,q,u){
   if(!target||!owner)return;
   bank.left--;bank.ready=g.age+.29;
   g.emit('assist',{device:'pad'+q.index,post:q.index,x:q.x,z:q.z,floor:q.floor,
-    point:[target.x,1.08+(target.floor||0)+(target.air||0),target.z]});
+    point:[target.x,aimHeight(target)+(target.floor||0)+(target.air||0),target.z]});
   g.damage(owner,target,Math.round((27+Math.min(25,g.wave*2))*u.power),false,true,'sentry');
 }
 // Keep AI scans independent of frame rate. Ignore unspawned foes and quiet
@@ -287,7 +289,7 @@ function patrol(g,drone){
     // Reuse the existing chill effect. Spread outwards from the actual
     // impact, respecting cover, height, dormancy and longer freezes.
     const height=(target.floor||0)+(target.air||0);
-    const center={x:target.x,z:target.z,floor:height+1.08-1.6};
+    const center={x:target.x,z:target.z,floor:height+aimHeight(target)-1.6};
     const until=g.age+1.65;
     target.chillUntil=Math.max(target.chillUntil||0,until);
     let left=5;
@@ -300,7 +302,7 @@ function patrol(g,drone){
     }
   }
   g.emit('assist',{device:'drone'+drone.slot,post:helipad.index,drone:drone.slot,frost,x,z,floor:y-.44-1.08,
-    point:[target.x,1.08+(target.floor||0)+(target.air||0),target.z]});
+    point:[target.x,aimHeight(target)+(target.floor||0)+(target.air||0),target.z]});
   g.damage(owner,target,frost?damage/2:damage,false,true,'drone');
 }
 function contact(g,q,u,e){
@@ -321,8 +323,8 @@ function contact(g,q,u,e){
       g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'attack'});
       g.keep.warn=g.age+1.5;
     }
-    u.hit=g.age;
   }
+  u.hit=g.age;
   if(u.kind==='wire'){
     const owner=credit(g,u);
     if(owner)g.damage(owner,e,Math.round((22+Math.min(24,2*g.wave))*u.power),false,true,'wire');

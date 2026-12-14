@@ -4,7 +4,7 @@ import {reelStep,releaseReel} from 'tide/reel.js';
 import {roam,intruder} from 'tide/stalking.js';
 // Actions are simulated here for solo, peer rooms and the dedicated host.
 // A late sidestep can beat a committed attack. Only the host resolves a hold.
-import {DT,LIMIT,clamp,clear,dist,sameLevel,displace,slamRadius,toBox,blisterRadius} from 'tide/shared.js';
+import {DT,LIMIT,clamp,clear,dist,inside,sameLevel,displace,slamRadius,toBox,blisterRadius} from 'tide/shared.js';
 import {roofHeight} from 'tide/roofs.js';
 
 export const mutations={
@@ -280,7 +280,10 @@ export function bossStep(g,e,alive,t,d){
     g.emit('shock',event);
     if(brood&&first)hatch(g,e,alive);
     g.arena.bars.forEach((b,i)=>{if(sameLevel(e,b)&&toBox(e,b)<slamRadius&&clear(e,b,0,g.arena.fixed))g.damageBar(i,100)});
-    for(const p of alive)if(sameLevel(p,e)&&dist(p,e)<slamRadius&&p.y<.43&&clear(e,p,0,g.arena.fixed)){
+    // Blackpine's full-height decks shield survivors until the deck lands.
+    // A shock can still damage the deck itself and pass over low barricades.
+    const cover=g.drawbridges?g.solid:g.arena.fixed;
+    for(const p of alive)if(sameLevel(p,e)&&dist(p,e)<slamRadius&&p.y<.43&&clear(e,p,0,cover)){
       if(!maw&&!brood&&p.hp>0&&p.grace<=0){
         const k=13/Math.max(.01,dist(e,p));
         p.shove={x:(p.x-e.x)*k,z:(p.z-e.z)*k,life:.32};

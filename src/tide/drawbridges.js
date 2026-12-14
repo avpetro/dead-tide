@@ -1,6 +1,6 @@
 // Match-owned winches. Integrity stays on the common 0–100 scale for
 // collision, map, damage and replay. Reinforcement survives each breach.
-import {DT,solids,gateOccupied} from 'tide/shared.js';
+import {DT,solids,gateOccupied,nearbyGate} from 'tide/shared.js';
 
 const raiseTime=2.5,repairTime=1.5,fallTime=.42;
 const upgradeCosts=[0,400,700];
@@ -35,18 +35,30 @@ export function tickBridges(g){
 }
 export function crankBridge(g,p,j,held){
   const b=g.drawbridges[j],hp=g.bars[j],cost=price(hp);
-  if(held.has(j)){p.crankLatch=true;return}
+  if(held.has(j)){
+    if(hp===100)p.crankLatch=true;
+    return;
+  }
+  // The operator keeps the wheel regardless of player iteration order.
+  // A missed turn clears repair at tick end. A waiting ally can then start
+  // from zero without having to release E.
+  if(g.repair[j]&&b.operator!==p.id)return;
   if(p.crankLatch||b.breach!=null||hp>=100||p.points<cost||g.age-g.lastHit[j]<fallTime)return;
   if(!hp&&gateOccupied(g.arena.bars[j],[...g.players.values()],g.foes))return;
   // Neither overlapping operators nor packet replay can turn the crank
   // twice per simulation step. Leaving the wheel releases its tension.
   held.add(j);
-  if(!g.repair[j]||b.operator!==p.id){
+  if(!g.repair[j]){
     b.operator=p.id;g.repair[j]=0;
     g.emit('bridge',{id:p.id,bar:j,action:'turn',cost:0});
   }
   g.repair[j]+=DT;
   if(g.repair[j]+1e-6<(hp?repairTime:raiseTime))return;
+  // Also latch allies processed before the operator this tick, so no one
+  // can accidentally pay for the next repair by continuing to hold E.
+  for(const ally of g.players.values()){
+    if(ally.input?.use&&nearbyGate(ally,g.arena,g.bars)?.bar===j)ally.crankLatch=true;
+  }
   p.crankLatch=true;g.repair[j]=0;g.bars[j]=100;
   p.points-=cost;p.buys++;
   if(hp)p.repairs++;

@@ -1,3 +1,4 @@
+import {aimHeight} from 'tide/moat.js';
 // Both peers derive the same posts from the original survey. IDs stay stable when
 // a house falls. Only occupancy, spent charges and scheduled pulses are dynamic.
 import {arenaFor,dist,toBox,inside,clear,storey,windowKey} from 'tide/shared.js';
@@ -159,7 +160,7 @@ function segment(p,dx,dy,dz,blocks,end){
   return end;
 }
 export function postVisible(p,e,solid,a){
-  const dx=e.x-p.x,dz=e.z-p.z,dy=(e.floor||0)+(e.air||0)+1.08-p.floor-1.6;
+  const dx=e.x-p.x,dz=e.z-p.z,dy=(e.floor||0)+(e.air||0)+aimHeight(e)-p.floor-1.6;
   return segment(p,dx,dy,dz,solid,1)>=.997&&segment(p,dx,dy,dz,a.floors,1)>=.997;
 }
 export function postAim(p,view,foes,solid,a,bell){
@@ -173,11 +174,11 @@ export function postAim(p,view,foes,solid,a,bell){
     if(e.hp<=0)continue;
     const ox=e.x-p.x,oz=e.z-p.z,big=e.kind==='warden';
     const base=(e.floor||0)+(e.air||0);
-    const eye=base+(big?2:e.kind==='skitter'?.73:1.13),oy=eye-y;
+    const eye=base+aimHeight(e,big?2:e.kind==='skitter'?.73:1.13),oy=eye-y;
     const along=ox*dx+oz*dz+oy*dy;
     if(along<0||along>cap||along>end+(big?1.2:.65))continue;
-    const radius=along*.034+(big?1.36:.49);
-    const lateral=ox*dz-oz*dx,vertical=Math.max(0,Math.abs(oy-dy*along)-(big?1.2:.61));
+    const wet=e.swim||0,radius=along*(.034-.017*wet)+(big?1.36:.49);
+    const lateral=ox*dz-oz*dx,vertical=Math.max(0,Math.abs(oy-dy*along)-(big?1.2-.55*wet:.61-.48*wet));
     const next=(lateral*lateral+vertical*vertical)/(radius*radius)+along*.005;
     if(next>=score)continue;
     if(segment(p,ox,oy,oz,solid,1)<.997||segment(p,ox,oy,oz,a.floors,1)<.997)continue;

@@ -108,7 +108,9 @@ export function stepItems(g){
     if(q.kind!=='lure')for(const e of g.foes){
       if(e.hp<=0||e.rise||e.gate||Math.abs(q.x-e.x)>2||Math.abs(q.z-e.z)>2)continue;
       const r=e.kind==='warden'?1.04:e.kind==='blister'?.58:.35;
-      hit=fraction(q,dx,dy,dz,{x0:e.x-r,x1:e.x+r,z0:e.z-r,z1:e.z+r,bottom:e.floor+(e.air||0),h:e.kind==='warden'?4.32:e.kind==='wretch'?2.3:e.kind==='skitter'?1.47:1.82},hit);
+      const height=e.kind==='warden'?4.32:e.kind==='wretch'?2.3:e.kind==='skitter'?1.47:1.82;
+      const h=height+((e.kind==='warden'?1.8:.5)-height)*(e.swim||0);
+      hit=fraction(q,dx,dy,dz,{x0:e.x-r,x1:e.x+r,z0:e.z-r,z1:e.z+r,bottom:e.floor+(e.air||0),h},hit);
     }
     const t=clamp(hit-.012,0,1);
     q.x+=dx*t;q.z+=dz*t;q.y+=dy*t;q.life-=DT;

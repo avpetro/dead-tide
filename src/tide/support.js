@@ -1,3 +1,4 @@
+import {aimHeight} from 'tide/moat.js';
 import {devices,footprint,lifetime} from 'tide/loadouts.js';
 import {restoreAlly} from 'tide/field-actions.js';
 import {dist,sameLevel,clear,layer,stats,DT} from 'tide/shared.js';
@@ -44,7 +45,7 @@ export function tickSupport(game,all){
     if(s.kind==='sentry'){
       let victim,best=Infinity;
       for(const e of game.foes){
-        if(e.hp<=0||e.gate||e.rise||e.crossing)continue;
+        if(e.hp<=0||e.gate||e.rise||e.crossing||e.kind==='wretch'&&!e.awake)continue;
         const d=dist(s,e);
         if(d<best&&near(e)){victim=e;best=d}
       }
@@ -52,7 +53,7 @@ export function tickSupport(game,all){
       if(victim){
         s.primed=false;
         s.yaw=Math.atan2(s.x-victim.x,s.z-victim.z);
-        game.emit('assist',{device:s.id,x:s.x,z:s.z,floor:s.floor,point:[victim.x,1.08+victim.floor,victim.z]});
+        game.emit('assist',{device:s.id,x:s.x,z:s.z,floor:s.floor,point:[victim.x,aimHeight(victim)+victim.floor+(victim.air||0),victim.z]});
         game.damage(owner,victim,(s.boost>0?1.4:.75)*(32+Math.min(26,game.wave*2)),false,true);
       }
     }else if(s.kind==='rescue'){

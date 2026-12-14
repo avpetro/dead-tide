@@ -35,7 +35,10 @@ export function defenseStats(kind,level=0){
 const choices=ids=>ids.map(id=>({id,...keepCatalog[id]}));
 const roof=choices(['sentry','minigun','comet']),field=choices(['wire','fence']);
 export function deliveryFor(keep,p){
-  return keep?.deliveries?.find(d=>d.id===p?.id)||keep?.deliveries?.find(d=>d.id===null);
+  const own=keep?.deliveries?.find(d=>d.id===p?.id);
+  if(own?.eta===0)return own;
+  const shared=keep?.deliveries?.find(d=>d.id===null);
+  return shared?.eta===0?shared:own||shared;
 }
 export function keepChoices(site,keep,p){
   if(!keep||!site)return [];

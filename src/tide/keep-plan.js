@@ -1,5 +1,6 @@
 // One fortified hall, with no secondary buildings, evacuation route or
 // underground entrances. The forest is the sole source of attack waves.
+import {innerBank,outerBank,deckWidth} from 'tide/moat.js';
 import {groundPlan} from 'tide/places.js';
 import {roofHeight} from 'tide/roofs.js';
 
@@ -84,7 +85,7 @@ export function keepPlan(){
   });
   // The four drawbridges meet fixed timber decks. Water stays passable
   // between them. Give each corner to just one bank on the tactical map.
-  const inner=16.55,outer=24.5,width=4.2,depth=outer-inner,mid=(outer+inner)/2;
+  const inner=innerBank,outer=outerBank,width=deckWidth,depth=outer-inner,mid=(outer+inner)/2;
   a.strips=[{...rect(0,0,104,104),detail:'grass'}];
   for(const [dx,dz] of sides){
     for(const sign of [-1,1]){

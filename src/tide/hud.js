@@ -1,3 +1,4 @@
+import {moatDepth} from 'tide/moat.js';
 import {bridgeHint} from 'tide/drawbridges.js';
 import {impactFeedback} from 'tide/impact.js';
 import {keepHint} from 'tide/keep-ui.js';
@@ -446,6 +447,7 @@ export function stepMaterial(a,p,house,span,roof,wing,atHall){
   if(roof)return p.floor>roofHeight?'metal':'stone';
   if(span)return 'carpet';
   if(a.id==='fortress'&&p.floor===0){
+    if(moatDepth(p.x,p.z)>0)return 'water';
     if(house)return 'stone';
     if(a.bars.some(b=>toBox(p,b)<=b.h&&Math.abs((p.x-b.x)*b.dz-(p.z-b.z)*b.dx)<1.9))return 'wood';
   }
@@ -459,7 +461,7 @@ export function stepMaterial(a,p,house,span,roof,wing,atHall){
   if(atHall&&a.id!=='vesper')return a.id==='blackwater'?'wood':'stone';
   for(let i=a.strips.length-1;i>=0;i--){
     const q=a.strips[i];
-    if(inside(p,q))return floorType[q.detail]||q.detail;
+    if(inside(p,q)&&!(a.id==='fortress'&&q.kind==='moat'))return floorType[q.detail]||q.detail;
   }
   return groundType[a.id]||'stone';
 }

@@ -1,3 +1,5 @@
+import {swimDepth,aimHeight} from 'tide/moat.js';
+import {makeSwimFX} from 'tide/swim-fx.js';
 import {drawTapes} from 'tide/tapes-art.js';
 import {drawDefense} from 'tide/defense-ui.js';
 import {makePosts} from 'tide/post-fx.js';
@@ -51,7 +53,7 @@ function createStatusEffects(){
       const u=(t*(hot?1.55:.78)+phase)%1;
       const angle=phase*5+t*(hot?1.4:-1.1),radius=scale*(.34+.1*u);
       const size=scale*(.46+.54*Math.sin(Math.PI*u))*(far?.055:.038);
-      fleck.position.set(pos.x+radius*Math.cos(angle),pos.y+scale*(.38+1.6*(hot?u:1-u)),pos.z+radius*Math.sin(angle));
+      fleck.position.set(pos.x+radius*Math.cos(angle),pos.y+scale*(.38+1.6*(hot?u:1-u))*(1-.67*(e.swim||0)),pos.z+radius*Math.sin(angle));
       fleck.rotation.set(0,angle,hot?.24*Math.sin(angle):angle*1.8);
       fleck.scale.set(size,size*(hot?3.4:1.65),size);
       fleck.updateMatrix();
@@ -79,7 +81,7 @@ export async function graphics(){
   const cam=new T.PerspectiveCamera(baseFov,innerWidth/innerHeight,.052,290);
   const status=createStatusEffects(),infected=createInfectedFX();
   const gear=createGear(),levels=new Map;
-  let scene,yard,arena,updateStations,updateCases,visibility,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt,gesture=0,castKind;
+  let swims,scene,yard,arena,updateStations,updateCases,visibility,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt,gesture=0,castKind;
   const ring=new T.Group(),rings=[];
   for(const [inner,outer,opacity] of [[0,1,.09],[.977,1,.82],[.935,.948,.54],[.94,1,.92]]){
     const mesh=new T.Mesh(new T.RingGeometry(inner,outer,96),new T.MeshBasicMaterial({color:0xff4308,transparent:true,depthWrite:false,opacity,side:T.DoubleSide,toneMapped:false,blending:T.AdditiveBlending}));
@@ -207,8 +209,8 @@ export async function graphics(){
       const style=activeFinish(p);
       if(ev.type==='kill'&&!ev.assisted)shake=Math.max(shake,.007);
       if(ev.type==='kill'&&style.id!=='field'&&fxMotion>0){
-        const pos=actors.get(ev.e)?.root.position;
-        if(pos)trails.eliminate(ev.x,pos.y+(ev.head?1.53:1.13),ev.z,style,ev.head);
+        const actor=actors.get(ev.e),pos=actor?.root.position;
+        if(pos)trails.eliminate(ev.x,pos.y+aimHeight(actor,ev.head?1.53:1.13),ev.z,style,ev.head);
       }
     }
     if(ev.type==='cast'&&p.id===ev.id){gesture=.48;castKind=ev.kind}
@@ -269,6 +271,7 @@ export async function graphics(){
   }
   function removeItem(g){scene.remove(g);g.children[0].material.map.dispose();for(const s of g.children)s.material.dispose()}
   function reset(){
+    swims?.dispose();swims=null;
     gear.cancelSlash();impacts.reset();effects?.reset();infected.reset();gesture=0;updateField?.(0,{});
     status.pool.visible=false;
     squad.reset();
@@ -373,7 +376,8 @@ export async function graphics(){
       let a=actors.get(e.id);
       const y=(e.floor||0)+(e.y||0);
       const giant=e.kind==='warden';
-      bounds.center.set(e.x,y+(giant?2.2:1),e.z);
+      if(!player&&state.keep)e.swim=swimDepth(e);
+      bounds.center.set(e.x,y+aimHeight(e,giant?2.2:1),e.z);
       bounds.radius=giant?4.5:e.kind==='wretch'?2.78:e.kind==='blister'?2.24:1.85;
       const visible=frustum.intersectsSphere(bounds);
       if(!a&&!visible)return;
@@ -398,6 +402,10 @@ export async function graphics(){
         a.remote=null;
         pos.x=lerp(pos.x,e.x,k);pos.z=lerp(pos.z,e.z,k);pos.y=lerp(pos.y,y,k);
       }
+      // The guest may already have crossed the bank between snapshots.
+      // Attach the visual pose, splashes and status effects to the displayed
+      // body. Hit tests independently use the host simulation's position.
+      if(!player&&state.keep)e.swim=swimDepth(e,pos.x,pos.z);
       if(!player&&(e.burning||e.chilled))status.add(e,pos,t,far);
       // Show the survivor on their back, feet toward the Skitter. The
       // attacker's yaw is the same authoritative axis as the camera.
@@ -406,12 +414,13 @@ export async function graphics(){
       const turn=a.remote?.snap?1:1-Math.exp(-(online?21:13)*dt);
       a.root.rotation.y+=Math.atan2(Math.sin(da),Math.cos(da))*turn;
       const climb=e.vault?.climb?e.vault.t/e.vault.len:e.climb||0;
-      if(climb||e.act==='leap')a.shade.visible=false;
+      if(climb||e.act==='leap'||e.swim>.035)a.shade.visible=false;
       a.shade.position.set(pos.x,(e.floor||0)+.019,pos.z);
       a.dead=T.MathUtils.damp(a.dead,player&&e.hp<=0?1:0,5,dt);
       a.delta=(a.delta||0)+dt;
       const interval=crowded&&e.kind==='walker'?.075:busy||distance2>=576?.05:.033;
-      if(!far||!wasVisible||a.lastPoseAge==null||a.delta>=interval){
+      if(!far||!wasVisible||a.lastPoseAge==null||a.delta>=interval||Math.abs((a.swim||0)-(e.swim||0))>.09){
+        a.swim=e.swim;a.kind=e.kind;
         // Keep the local walk cycle advancing between guest snapshots. Pulling
         // it back toward the same old foot position every frame causes stutter.
         const gait=guest&&a.lastPoseAge===state.age?undefined:e.gait;
@@ -421,6 +430,8 @@ export async function graphics(){
       }
     }
     for(const e of state.enemies)actor(e,false);
+    if(state.keep&&!swims)swims=makeSwimFX(scene);
+    swims?.update(dt,state,actors,cam,mode,fxMotion);
     status.finish();
     for(const q of state.players)if(q.id!==p.id)actor(q,true);
     infected.update(dt,state,p,actors,fxMotion);

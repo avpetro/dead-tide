@@ -1,3 +1,4 @@
+import {contour,bankSteps} from 'tide/moat.js';
 // A continuous mountain rim behind the tree line. Vertex heights and
 // colours meet at the seam, even when looking back from outside the keep.
 import * as T from 'three';
@@ -98,16 +99,8 @@ function woodline(scene,mats,k,random,arena,light){
   }
 }
 
-// Vary the waterline gently but meet the fixed, flat decks and corner
-// seams exactly. The same contour places the pebbles and reed clusters.
-function contour(side,t,outer){
-  const x=t*23+side*54+(outer?17:0);
-  const wave=.18*Math.sin(.96*x)+.092*Math.sin(2.59*x)+.042*Math.cos(5.71*x);
-  return wave*clamp(9*Math.abs(t)-1.62)*clamp(18*(1-Math.abs(t)));
-}
-
 function banks(k,wall,crossing){
-  const {z0:inner,z1:outer}=crossing,steps=120;
+  const {z0:inner,z1:outer}=crossing,steps=bankSteps;
   for(let side=0;side<4;side++)k.at(0,0,0,side*H,()=>{
     // Rows are [distance, elevation, inner/outer contour weight, colour].
     // Each strip shares its edge vertices with the next. World-space UVs

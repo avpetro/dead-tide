@@ -2,7 +2,7 @@
 // The rest-space skin attributes move with one skinned draw per creature.
 import * as T from 'three';
 import {bossSculpt} from 'tide/sculpt.js';
-import {makePose,stepPose,wardenPose} from 'tide/pose.js';
+import {makePose,stepPose,wardenPose,swimLimbs} from 'tide/pose.js';
 const {sin,cos,hypot,min,max,PI,acos,atan2}=Math;
 const unit=x=>min(1,max(0,x)),mix=(a,b,t)=>a+(b-a)*t;
 const templates=new Map();
@@ -156,6 +156,7 @@ export function createWarden(strain='breaker'){
       upper.rotation.set(mix(mix(armX,-lean-.12,slam),.15,fall),-s*(.12+.1*strike),slant,'YXZ');
       fore.rotation.set(mix(mix(-.49-.082*sin(t*2.08+s)-.24*lifted,-.09,slam),.07,fall),-s*.046,-s*.074);
       palm.rotation.set(.08+.052*sin(2*t),s*.1,s*.051);
+      if(motion.swim)swimLimbs(motion,s,thigh,shin,boot,upper,fore,palm,alive,strike,lifted);
       if(pull){
         const grip=.5+.5*s*cos(8*PI*unit(climb/.74));
         thigh.rotation.x=mix(thigh.rotation.x,-1.49+grip*.81,pull)-.29*tuck;

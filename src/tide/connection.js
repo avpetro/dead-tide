@@ -5,7 +5,7 @@ import {decodeHorde} from 'relay';
 // Cloudflare runs the game. Keep its baseline separate from decoded actors.
 // The game consumes packets directly; serialized socket adapters remain usable.
 export function serverLink(){
-  let ws,base,heartbeat,closed=false,seen=0,round=0,nonce=0,sentAt=0,wire=1;
+  let ws,base,heartbeat,closed=false,seen=0,acknowledged=0,round=0,nonce=0,sentAt=0,wire=1;
   const emit=message=>{
     if(closed)return;
     if(link.onpacket)link.onpacket(message);
@@ -15,6 +15,7 @@ export function serverLink(){
     if(ws?.readyState!==1)return;
     const packet={...msg,round,seen};
     ws.send(JSON.stringify(wire===2&&msg.type==='input'?packInput(packet):packet));
+    acknowledged=seen;
   }
   function ping(){
     sentAt=performance.now();
@@ -64,8 +65,9 @@ export function serverLink(){
       base=next;
       round=next.round;seen=next.frame;
       emit({...next,enemies:decodeHorde(next.enemies)});
-      // Keep spectating responsive without sending movement from a downed seat.
-      if(seen%6===0&&!next.players.find(p=>p.id===link.playerId)?.hp)send({type:'seen'});
+      // Under load the room coalesces frames in steps of eight. Advance
+      // from the last acknowledgment even when frame numbers skip.
+      if(seen-acknowledged>=6&&!next.players.find(p=>p.id===link.playerId)?.hp)send({type:'seen'});
     };
   }
   const link={readyState:0,transport:'Cloudflare',close,

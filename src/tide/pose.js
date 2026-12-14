@@ -27,7 +27,7 @@ export function makePose(kind,seed=0){
   return {kind,player,runner,brute,boss,sprinter,phase,tilt,stoop,stance,
     step:new Float32Array(20),other:new Float32Array(20),action:new Float32Array(20),droop,reach,stepSize,limp,sign:tilt>0?1:-1,
     scale:boss?[1.48,1.48,1.48]:special||[sx,sy,sz],cycle:boss?0:phase/(PI*2),
-    move:0,rate:0,shock:0,fast:0,length:0,synced:false};
+    move:0,rate:0,shock:0,fast:0,length:0,swim:0,synced:false};
 }
 
 export function stepPose(r,dt,speed,hurt,cycle,state){
@@ -70,6 +70,14 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
     r.length=(1.26+.79*r.fast+(r.sprinter?.42:0)*smooth(3.6,6.5,r.rate))*r.stepSize;
     frequency=min(r.kind==='skitter'?3.56:2.73,r.rate/(r.length*r.scale[2]));
   }
+  // Keep a swimmer's phase on the same replicated clock as its feet.
+  // At rest the arms still scull. Preserve immersion when the death
+  // animation is sampled without another live snapshot.
+  if(state&&!r.player)r.swim=unit(state.swim||0);
+  if(r.swim){
+    const stroke=(.43+.79*smooth(.1,3.9,speed))*(r.boss?.67:r.brute?.83:r.stepSize);
+    frequency=mix(frequency,stroke,r.swim);
+  }
   r.cycle=(r.cycle+dt*frequency)%1;
   // Joiners and actors returning to view converge on the host's footsteps
   // across the 0/1 seam without quantizing every animated frame to network Hz.
@@ -78,6 +86,55 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
     r.cycle=r.synced?(1+r.cycle+(diff-Math.round(diff))*(1-exp(-22*dt)))%1:cycle;
     r.synced=true;
   }
+}
+
+// The pelvis trails the network location, keeping the breathing head
+// just ahead of it. The roll follows the catching arm. Both joints and
+// collision move in the same local space, even during a bank transition.
+function swimBody(r,position,hip,chest,head,fall,strike,lift=0){
+  const w=r.swim,phase=r.cycle*PI*2,roll=-sin(phase+.26),big=r.boss;
+  const dive=cos(phase*2-.74),active=1-fall;
+  const bob=.033*dive-.022*r.shock+.027*strike;
+  position[0]=mix(position[0],(big?.265:.136)*roll,w);
+  position[1]=mix(position[1],(big?-.137:-.171)+bob+.177*lift-.88*fall,w);
+  position[2]=mix(position[2],big?-.935:-.489,w);
+  hip[0]=mix(hip[0],1.26+.047*dive-.14*lift,w);
+  hip[1]=mix(hip[1],-.048*roll,w);
+  hip[2]=mix(hip[2],.09*roll,w);
+  chest[0]=mix(chest[0],(big?-.436:-.245)-.066*dive-.125*lift-.065*strike,w);
+  chest[1]=mix(chest[1],.059*roll,w);
+  chest[2]=mix(chest[2],.245*roll*active,w);
+  head[0]=mix(head[0],(big?-.826:-1.091)+.056*dive+.064*strike-.15*lift+.55*fall,w);
+  head[1]=mix(head[1],.18*r.sign*max(0,roll*r.sign),w);
+  head[2]=mix(head[2],-.337*roll,w);
+}
+
+// Each side catches half a turn apart. Bend early to push water back,
+// then roll the elbow out and lift the hand before the next reach.
+// Called only for rendered swimmers, never in the server's pose loop.
+export function swimLimbs(r,s,thigh,shin,foot,upper,lower,palm,live,strike,lift=0){
+  const w=r.swim*live,cycle=(r.cycle+(s<0?.5:0))%1;
+  const catchUp=smooth(.66,.985,cycle);
+  const drive=smooth(.03,.59,cycle)-catchUp;
+  const bend=smooth(.015,.275,cycle)-smooth(.27,.57,cycle);
+  const reach=smooth(.48,.72,cycle)-smooth(.76,.99,cycle);
+  const flick=sin(6*PI*cycle+.34);
+  const claw=s===r.sign?strike:0,extension=r.boss?1.565:1.925;
+  const arm=w*(1-.93*lift);
+  upper.rotation.x=mix(upper.rotation.x,-.4-extension*(1-drive)-.325*reach-.225*claw,arm);
+  upper.rotation.y=mix(upper.rotation.y,s*(.01-.18*bend-.27*reach),arm);
+  upper.rotation.z=mix(upper.rotation.z,s*(.15+.36*bend+1.96*reach),arm);
+  lower.rotation.x=mix(lower.rotation.x,-.19-1.02*bend-.86*reach,arm);
+  lower.rotation.y=mix(lower.rotation.y,-s*.105,arm);
+  lower.rotation.z=mix(lower.rotation.z,-s*.13*reach,arm);
+  palm.rotation.x=mix(palm.rotation.x,.19+.16*bend-.34*reach,arm);
+  palm.rotation.y=mix(palm.rotation.y,-s*1.46,arm);
+  palm.rotation.z=mix(palm.rotation.z,s*.092,arm);
+  thigh.rotation.x=mix(thigh.rotation.x,.04+.24*flick,w);
+  thigh.rotation.y=mix(thigh.rotation.y,s*.068,w);
+  thigh.rotation.z=mix(thigh.rotation.z,s*.084,w);
+  shin.rotation.x=mix(shin.rotation.x,.18+.15*sin(6*PI*cycle-.65),w);
+  foot.rotation.x=mix(foot.rotation.x,.74+.17*flick,w);
 }
 
 // Joint tracks are in local axes. Keep root displacement in the simulation
@@ -182,6 +239,7 @@ export function actorPose(r,time,attack,climb,dead=0){
     chest[0]+=k*lean;head[0]-=k*lean*.84;
     hips-=k*sink;position[1]-=k*sink;
   }
+  if(r.swim)swimBody(r,position,hip,chest,head,fall,strike,r.stance?.shriek);
   return {t,fall,live,flinch,wave,back,lead,weight,breath,pull,hips,hipTwist,hipRoll,strike,draw,
     position,hip,chest,head};
 }
@@ -212,6 +270,7 @@ export function wardenPose(r,t,attack,charge,rest,dead=0,climb=0){
   const lean=mix(upright,1.125+.07*strike-.08*lifted,low);
   const chest=[lean,-.14*swing*movement-.24*strike+.052*sin(t*2.8)*alive*(1-slam),.074*sin(gait-.5)*movement+.065*flinch*(1-slam)];
   const head=[(.06-.54*lean-.38*low+.034*sin(2.13*t)-.23*flinch+.08*lifted)*alive-.11*fall,.107*swing*movement+.1*sin(t*1.36)*alive,.08*sin(1.67*t)*alive+.24*fall];
+  if(r.swim)swimBody(r,position,hip,chest,head,fall,strike,lifted);
   return {fall,alive,slam,lifted,strike,flinch,movement,stride,swing,sway,hipHeight,lean,pull,tuck,
     position,hip,chest,head};
 }

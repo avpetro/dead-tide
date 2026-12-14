@@ -1,7 +1,8 @@
+import {aimHeight} from 'tide/moat.js';
 import * as T from 'three';
 import {blisterRadius} from 'tide/shared.js';
 import {createChorus} from 'tide/chorus.js';
-import {playInfected} from 'tide/audio.js';
+import {playInfected,sound} from 'tide/audio.js';
 import {halo} from 'tide/yard.js';
 import {createBile} from 'tide/bile.js';
 
@@ -98,7 +99,7 @@ export function createInfectedFX(){
       const joint=actor.siphon??=actor.root.getObjectByName('siphon');
       if(joint)return joint.localToWorld(socket.set(0,0,.058));
     }
-    return socket.set(e.x+.39*sin(e.yaw),(e.floor||0)+1.45,e.z+.39*cos(e.yaw));
+    return socket.set(e.x+.39*sin(e.yaw),(e.floor||0)+aimHeight(e,1.45),e.z+.39*cos(e.yaw));
   }
   function tether(p,t,x,y,z){
     const endY=(p.floor||0)+(p.y||0)+1.01-.47*(p.crouch||0);
@@ -143,7 +144,7 @@ export function createInfectedFX(){
         for(const side of [-1,1])marks.segment(ox-dx*.22+dz*side*.2,oz-dz*.22-dx*side*.2,ox,oz,y,.055,color,.78);
       }
     }
-    const pos=cast?locate(e,actor):socket.set(e.x+dx*.39,y+.82,e.z+dz*.39);
+    const pos=cast?locate(e,actor):socket.set(e.x+dx*.39,y+aimHeight(e,.82),e.z+dz*.39);
     const cx=pos.x,cy=pos.y,cz=pos.z;
     glow(cx,cy,cz,.62+wind*.76,color,.53+.45*wind);
     if(cast){
@@ -177,10 +178,28 @@ export function createInfectedFX(){
     }
     splashes.push(cloud);
   }
+  // One localized cue for a nearby moving pack, including offscreen
+  // attackers. Avoid queuing dozens of sounds or adding network events.
+  let nextStroke=0;
+  function listen(t,state,p){
+    if(!state.keep||state.paused||t<nextStroke)return;
+    let best=24*24,nearest;
+    for(const e of state.enemies){
+      if(!(e.swim>.15&&e.speed>.3))continue;
+      const d=(e.x-p.x)**2+(e.z-p.z)**2+((p.floor||0)+1.4)**2;
+      if(d<best){best=d;nearest=e}
+    }
+    nextStroke=t+.12;
+    if(!nearest)return;
+    const e=nearest,d=sqrt(best),yaw=p.yaw||0;
+    const pan=((e.x-p.x)*cos(yaw)-(e.z-p.z)*sin(yaw))/max(1,d);
+    sound('swim',.69*(1-d/24)*(.64+.36*e.swim),.88*pan);
+    nextStroke=t+.51+Math.random()*.29;
+  }
   function update(dt,state,p,actors,motion){
     const t=state.age||0;
     nextGlow=cells.count=0;
-    chorus.update(dt,state,p);
+    chorus.update(dt,state,p);listen(t,state,p);
     bile.update(dt,p,motion);
     for(const e of state.enemies){
       const color=tint[e.strain||e.kind];if(!color)continue;
@@ -254,7 +273,7 @@ export function createInfectedFX(){
     marks.finish();
   }
   function reset(){
-    chorus.reset();bile.reset();splashes.length=0;
+    nextStroke=0;chorus.reset();bile.reset();splashes.length=0;
     for(const g of glows)g.visible=false;
     cells.visible=false;marks.finish();
   }

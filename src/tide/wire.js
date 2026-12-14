@@ -19,6 +19,15 @@ export function unpackInput(a){
   return m;
 }
 
+// A room retains one baseline per socket until that peer can receive
+// another frame. Detach mutable simulation state, but skip serializing
+// the horde twice. encodeHorde already returned fresh, scalar-only rows.
+export function roomSnapshot(state,rows){
+  const world=JSON.parse(JSON.stringify({...state,enemies:null}));
+  world.enemies=rows;
+  return world;
+}
+
 // Hot columns are packed in a single word. Rare keys stay named so inventory,
 // mission and future event data travel unchanged across versions.
 const playerKeys=['x','z','y','vx','vz','vy','yaw','pitch','speed','ack','hp','aim','floor','crouch','swap','reload','cooldown','ledge','revive','vault','loadout','reloadSeq','gun','points','kitReady','queuedJump'];
