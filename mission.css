@@ -69,3 +69,23 @@
 #hud #danger-cue b{color:#ff896b;font-weight:400}
 #hud #danger-cue i{width:var(--left);height:2px;bottom:0;left:0;background:#ff6847;position:absolute}
 #hud.dt-watching #danger-cue{display:none!important}
+
+/* Keep the attacker and the rescuer's reticle clear. */
+#hud #danger-cue.held{
+  top:71%;max-width:89vw;padding:9px 17px 11px;
+  font-size:clamp(17px,2.8vh,25px);line-height:1.1;
+  background:linear-gradient(95deg,#721c17f5,#230e0cf2);border-left-color:#ff6447;
+  box-shadow:0 4px 17px #0007;z-index:2
+}
+#hud #danger-cue.held b{color:#ffbe97}
+#hud #danger-cue.held i{height:4px;background:#ffb37d}
+#dt-waypoints>span.rescue{
+  background:linear-gradient(100deg,#7c2016f7,#3c1413e8);border-left:3px solid #ff785e;
+  box-shadow:0 1px 6px #14010199;z-index:1
+}
+#team .mate.trapped{--meter:#ff795e;background:linear-gradient(100deg,#53130efa,#331012e6)}
+#team .trapped .mate-life{color:#ffd1b9}
+#team .trapped .mate-life::before{display:none}
+@media(max-width:560px),(max-height:510px){
+  #hud #danger-cue.held{top:68%;font-size:15px;gap:7px;white-space:normal;padding:7px 10px 9px}
+}

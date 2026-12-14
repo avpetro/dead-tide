@@ -1,4 +1,4 @@
-# Dead Tide · Environment credits
+# Dead Tide · Art and audio credits
 
 Thanks to the artists and field recordists who made their work available under the [Creative Commons CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). This file covers the additions to the five districts. Earlier art, sound recordings and third-party software retain the individual credits and licenses included in the game.
 
@@ -57,3 +57,28 @@ Each source is released under CC0. The game uses brief mono excerpts, filtered a
 | Old Town | [Bell dings/chimes](https://opengameart.org/content/bell-dingschimes) | PWL | Two bell recordings, played at a lower pitch |
 | Pier 13 | [Beach Ocean Waves](https://opengameart.org/content/beach-ocean-waves) | jasinski, submitted by qubodup | Two recordings of waves at Alki Beach |
 | The Vesper | [rain and thunders](https://opengameart.org/content/rain-and-thunders) | kindland | Excerpt of Dark Rainy Night |
+
+
+## Infected voices
+
+The creature calls in v19 use these [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. The edited vocal layers are embedded in both editions of the game. [mix_voices.py](mix_voices.py) lists the source IDs, trims, pitches, levels and filters. It takes a local directory of Freesound high-quality MP3 previews. You only need the originals to remix the voices.
+
+- [Girl Crying](https://freesound.org/people/mvVoiceActing/sounds/218184/) by mvVoiceActing
+- [Witch Death](https://freesound.org/people/mvVoiceActing/sounds/218193/) by mvVoiceActing
+- [zombie roar](https://freesound.org/people/Thanra/sounds/245223/) by Thanra
+- [zombie growl](https://freesound.org/people/adharca/sounds/323819/) by adharca
+- [Zombies.wav](https://freesound.org/people/FunkyFilms/sounds/338059/) by FunkyFilms
+- [rpg - zombie girl battle sounds.wav](https://freesound.org/people/mvVoiceActing/sounds/347349/) by mvVoiceActing
+- [Creepy Breath NEW.wav](https://freesound.org/people/Tommi3426/sounds/427944/) by Tommi3426
+- [Dragon Roar.wav](https://freesound.org/people/icyjim/sounds/435207/) by icyjim
+- [Woman Crying.wav](https://freesound.org/people/purplereptar/sounds/449439/) by purplereptar
+- [Gurgling.wav](https://freesound.org/people/Zeemilo/sounds/452377/) by Zeemilo
+- [Monster roar](https://freesound.org/people/colorsCrimsonTears/sounds/537883/) by colorsCrimsonTears
+- [Zombie Groan](https://freesound.org/people/ChuckChuckGoof/sounds/559558/) by ChuckChuckGoof
+- [Zombie Monster growl and scream](https://freesound.org/people/NachtmahrTV/sounds/618115/) by NachtmahrTV
+- [Monster Hiss](https://freesound.org/people/courtneyeck/sounds/673425/) by courtneyeck
+- [Loud Witch Scream](https://freesound.org/people/kanaizo/sounds/724988/) by kanaizo
+- [Growl](https://freesound.org/people/whirlproductions/sounds/752374/) by whirlproductions
+- [Zombie Growl](https://freesound.org/people/finnskog/sounds/787943/) by finnskog
+- [Sea Creature Roar](https://freesound.org/people/Bikkit99/sounds/837799/) by Bikkit99
+- [Female Scream](https://freesound.org/people/IENBA/sounds/850699/) by IENBA

@@ -1,4 +1,4 @@
-# Dead Tide v18.0
+# Dead Tide v19.0
 
 A first-person survival game for one to four players. Fight through five districts, escape the horde or hunt a boss.
 
@@ -8,15 +8,17 @@ A first-person survival game for one to four players. Fight through five distric
 
 Open **Infected → Wretch** and select **Sobs** or **Shriek**. She walks a circuit of the district, including routes from the tunnels, until someone damages or startles her. She can hear a sprint or vault within 7 m, a walking survivor within 4.8 m and a crouched one within 2.4 m. Solid walls and separate floors block a proximity trigger.
 
-Her first provoker gets a 0.78-second warning before the chase. Everyone hears the same wake event wherever they are on the map and sees the survivor’s name. She ignores lures, the evacuation bell and other players. She stays on a downed target and resumes pursuit after a revive. If the player disconnects, she haunts their last position. A lethal first hit produces a final gasp without a chase.
+Her first provoker gets a 0.57-second warning. She then outruns even a fully upgraded sprint. On wave one she has 595 HP in solo play and gets 26% more base health per additional survivor. Everyone hears the same wake event wherever they are on the map and sees the survivor’s name. She ignores lures, the evacuation bell and other players. She stays on a downed target and resumes pursuit after a revive. If the player disconnects, she haunts their last position. A lethal first hit produces a final gasp without a chase.
+
+In **Infected**, select any of the four special infected to compare their roaming and attack cues. The game has 29 edited calls from 19 [CC0 recordings](CREDITS.md#infected-voices). The marked survivor gets a clear warning even at the end of a long street. A shared stereo reverb changes with the environment.
 
 The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby activity. The [Wretch calls](src/tide/wretch-voices.js) and [horde calls](src/tide/horde-voices.js) are embedded in both builds. Other sounds dip briefly for the shriek. Master volume and mute still apply.
 
 ## Fortify a building
 
-Hold **M** for the map. Each district has two upstairs **A** marks for Arc relays and two **S** marks for Storm bells on roofs. Use the stairs or climb a marked ladder. Press **P** near the post. Move or press **P** again to leave.
+Hold **M** for the map. Find **M2** for an upstairs window minigun, **MR** for a rooftop minigun and **S** for a rooftop Storm bell. Use the stairs or climb a marked ladder. Press **P** near the post. Move or press **P** again to leave.
 
-* **Arc relay** — Hold the primary button for rapid pulses. Each station has 48 charges per wave. Keep this window open to use it.
+* **Minigun** — Hold the primary button or F to fire. Each station has 160 charges per wave. Boards block the mount at that window. Across the five maps there are 23 upstairs miniguns and 13 rooftop miniguns.
 * **Storm bell** — Aim the gold ring at a nearby surface. Click to call down a delayed burst inside it. Each bell has five charges per wave.
 * **Boarding** — Press **K** near an upstairs window to spend 100 credits or use a prepaid kit from the trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for 15 credits each. Everyone sees the same damage.
 
@@ -62,10 +64,10 @@ Walkers start at about 1.5 m/s at close range and reach about 3.4 m/s by wave 8 
 
 | First appearance | Infected | What to do |
 | --- | --- | --- |
-| Wave 1 | Blister | Move at least 5 m away. A burst can set off another Blister and kill the infected around it. |
+| Wave 1 | Blister | Move beyond the 6.4 m burst or get behind cover. A burst can set off another Blister and kill the infected around it. |
 | Wave 1 | Wretch | Listen for sobs, crouch to pass quietly and protect the survivor named when she shrieks. |
-| Wave 2 | Skitter | Move across its path when it crouches. If pinned, press Space. |
-| Wave 2 | Reel | Its tendril can reach 14 m. Sidestep during the cast or get behind cover. If caught, press Space. |
+| Wave 2 | Skitter | It can pounce from 24 m. Dodge sideways as it leaps. Kill it or hold E for 0.75 seconds within 2.5 m of your pinned ally. A lone survivor can tap Space six times. |
+| Wave 2 | Reel | A Reel can haul you onto a roof from up to 38 m. Sidestep the hiss or get behind cover. Tap Space five times to escape or have a teammate kill it. |
 
 These are the earliest possible waves. The game delays special arrivals if several threats are active or the squad is struggling. A companion can kill the attacker to free you. There is a brief window after release in which another grab cannot land.
 
@@ -81,9 +83,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v18 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v19 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **18.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **19.0** before joining.
 
 Pick a display name, district, run, difficulty and kit. One person clicks **Open lobby**. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -133,14 +135,14 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 
 | Keys | Action |
 | --- | --- |
-| WASD, Shift, Space | Move, sprint, jump, climb, vault or break free from a grab |
+| WASD, Shift, Space | Move, sprint, jump, climb or vault. Tap Space repeatedly when snared or pinned without a free ally |
 | C | Crouch or stand |
 | 1, 2, 3 or X | Select a primary slot or equip the Comet with 3 or X |
 | Hold U | Pick a gesture with the mouse or 1–8. Right-click to cancel. Friendly mode hides the two rude gestures |
 | G, H, K, Z | Grenade, medkit, board or repair an upstairs window, lure |
 | P | Mount or leave a defense post. Moving also disengages |
 | Mouse, R, wheel or Q | Aim and fire, reload, swap slots |
-| M, B, E | Hold to see the map, locate trader, interact. Hold E to repair or revive |
+| M, B, E | Hold to see the map, locate trader, interact. Hold E to free a pinned teammate, repair or revive |
 | Y or middle click | Mark an enemy, supplies, a downed survivor or a regroup point |
 | T, V | Use the chosen kit during a wave, deploy purchased support |
 | 7 or 8 | Pick one temporary perk during eligible breaks |
