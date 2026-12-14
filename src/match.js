@@ -141,7 +141,7 @@ function init(p,hunt,arena){
   p.markAt=p.liftAt=p.crouch=p.emoteAt=p.nextEmote=0;p.emote='';
   Object.assign(p,{x,y:0,z,floor:0,vx:0,vy:0,vz:0,ledge:0,queuedJump:0,gaps:0,yaw:0,pitch:0,hp:100,speed:0,
     primarySlot:hunt?2:1,gun:hunt?'ripper':'spark',loadout:[gunState('spark',p.finish),gunState('ripper',p.finish)],readyAt:{},reload:0,reloadSeq:0,
-    bag:freshBag(),itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
+    bag:freshBag(),cacheWave:0,itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
     meleeUntil:0,points:arena.id==='fortress'?1100:startingCredits(hunt),held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
     inventory:{},queue:[],input:{...idle},aimHeld:false,ack:0,revive:0,swap:0,missed:0});
   for(const clip of p.loadout)p.inventory[clip.id]=clip;
@@ -320,6 +320,17 @@ export class Match{
       for(const e of this.foes)e.repath=0;
       this.emit('ring',{start:true});return
     }
+    if(this.keep&&st.id==='ammo'){
+      // One emergency top-up across both cases per survivor per wave.
+      const wave=this.wave+Number(this.phase==='break');
+      if(p.cacheWave===wave)return this.emit('notice',{id:p.id,text:'Emergency ammo recharges next wave'});
+      const clips=p.loadout.slice(0,2);
+      if(clips.every(c=>c.stock>=stats(c).stock))return this.emit('notice',{id:p.id,text:'Reserves full'});
+      for(const c of clips)c.stock=Math.min(stats(c).stock,c.stock+stats(c).mag);
+      p.cacheWave=wave;
+      this.emit('notice',{id:p.id,text:'Emergency ammo  ·  +1 reserve magazine per slot'});
+      return;
+    }
     this.purchase(p,st.id);
   }
   shop(p,open){
@@ -330,7 +341,7 @@ export class Match{
     if(typeof item!=='string'||!['break','wave'].includes(this.phase)||!p.hp||p.held||this.paused)return;
     if(item==='gift:0'||item==='gift:1')return buyField(this,p,item);
     if(!atStore(p,this.arena)){
-      this.emit('notice',{id:p.id,text:'Reach the trader first  ·  B to locate'});return
+      this.emit('notice',{id:p.id,text:this.keep?'Reach the supply radio  ·  B to locate':'Reach the trader first  ·  B to locate'});return
     }
     if(this.keep&&orderKeep(this,p,item))return;
     this.purchase(p,item);
@@ -339,6 +350,15 @@ export class Match{
     const before=p.points;
     this.settleOrder(p,item);
     if(p.points<before)p.buys++;
+  }
+  applyLoadout(p,order){
+    p.perks=order.list;
+    p.licenses=[...new Set([...p.licenses,...p.perks])];p.cargo=order.cargo;
+    if(order.pair){
+      p.loadout=order.pair.map(k=>p.inventory[k]??=gunState(k,p.finish));
+      if(p.inventory.rocket)p.loadout.push(p.inventory.rocket);
+      p.primarySlot=1;p.gun=order.pair[0];p.swap=.175;p.reload=0;
+    }
   }
   settleOrder(p,item){
     if(item.startsWith('field:')||item.startsWith('deal:')||item.startsWith('recall:'))return buyField(this,p,item);
@@ -366,13 +386,8 @@ export class Match{
       if(order.blocked||p.points<order.cost){
         this.emit('notice',{id:p.id,text:order.blocked||'Need $'+(order.cost-p.points)+' more'});return
       }
-      p.points-=order.cost;p.perks=order.list;
-      p.licenses=[...new Set([...p.licenses,...p.perks])];p.cargo=order.cargo;
-      if(order.pair){
-        p.loadout=order.pair.map(k=>p.inventory[k]??=gunState(k,p.finish));
-        if(p.inventory.rocket)p.loadout.push(p.inventory.rocket);
-        p.primarySlot=1;p.gun=order.pair[0];p.swap=.175;p.reload=0;
-      }
+      p.points-=order.cost;
+      this.applyLoadout(p,order);
       this.emit('notice',{id:p.id,text:order.text});return
     }
     const current=p.inventory[p.gun];
@@ -972,7 +987,7 @@ export class Match{
       supports:this.supports.map(s=>({...s,life:round(s.life),arrive:round(s.arrive)})),
       title:this.waveTitle,total:this.total,relay:null,pressure:pressureState(this),
       left:this.foes.length+this.left,age:round(this.age),buffs:this.buffs,items:this.items,
-      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
+      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
       enemies:this.foes.map(e=>({id:e.id,burning:e.burn?true:undefined,chilled:e.chillUntil>this.age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
         floor:round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),x:round(e.x),z:round(e.z),yaw:round(e.yaw),kind:e.kind,gait:e.pose?round(e.pose.cycle):undefined,climb:e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined,...(e.kind==='warden'?{hp:Math.ceil(e.hp),max:e.max,duck:e.duck||undefined,charge:round(e.charge),rest:e.rest>0?round(e.rest):undefined}:{}),speed:round(e.speed),hurt:round(e.hurt),attack:round(e.attack)})),
       events:this.events.splice(0)};
