@@ -46,7 +46,7 @@ export function keepState(g){
   for(const p of g.players.values())if(p.shipment)describe(p.id,p.shipment);
   if(k.shared.length)describe(null,k.shared[0]);
   return {
-    deliveries,drones:k.drones.map(({slot,launched})=>({slot,launched})),
+    deliveries,drones:k.drones.map(({slot,launched,frost})=>frost?{slot,launched,frost}:{slot,launched}),
     units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,...(u.hit>g.age-2?{attacked:true}:{})}),
     ordered:!!k.cargo||k.orderedWave===round(g),
     eta:k.cargo&&!k.cargo.landed?Math.max(.1,Math.ceil((k.cargo.at-g.age)*10)/10):0,
@@ -195,9 +195,10 @@ export function keepAction(g,p,choice){
   if(q===helipad){
     const drones=g.keep.drones,slot=drones.length;
     const launched=slot?Math.max(g.age,drones[0].launched+1.75):g.age;
-    drones.push({slot,launched,owner:p.id,ready:launched+4});
+    const frost=id.startsWith('frost');
+    drones.push({slot,launched,frost,owner:p.id,ready:launched+4});
     p.points-=option.cost;p.buys++;
-    g.emit('patrol',{id:p.id,slot});
+    g.emit('patrol',{id:p.id,slot,frost});
     return;
   }
   const unit=g.keep.units[q.index];
@@ -281,9 +282,26 @@ function patrol(g,drone){
   const owner=credit(g,drone);
   if(!target||!owner){drone.ready=g.age+.2;return}
   drone.ready=g.age+.4;
-  g.emit('assist',{device:'drone'+drone.slot,post:helipad.index,drone:drone.slot,x,z,floor:y-.44-1.08,
+  const frost=drone.frost,damage=96+Math.min(84,g.wave*6);
+  if(frost){
+    // Reuse the existing chill effect. Spread outwards from the actual
+    // impact, respecting cover, height, dormancy and longer freezes.
+    const height=(target.floor||0)+(target.air||0);
+    const center={x:target.x,z:target.z,floor:height+1.08-1.6};
+    const until=g.age+1.65;
+    target.chillUntil=Math.max(target.chillUntil||0,until);
+    let left=5;
+    for(const e of g.foes){
+      if(e===target||dormant(e)||e.chillUntil>=until)continue;
+      const d=(target.x-e.x)**2+(target.z-e.z)**2+(height-(e.floor||0)-(e.air||0))**2;
+      if(d>4.8**2||!postVisible(center,e,g.solid,g.arena))continue;
+      e.chillUntil=until;
+      if(!--left)break;
+    }
+  }
+  g.emit('assist',{device:'drone'+drone.slot,post:helipad.index,drone:drone.slot,frost,x,z,floor:y-.44-1.08,
     point:[target.x,1.08+(target.floor||0)+(target.air||0),target.z]});
-  g.damage(owner,target,96+Math.min(84,g.wave*6),false,true,'drone');
+  g.damage(owner,target,frost?damage/2:damage,false,true,'drone');
 }
 function contact(g,q,u,e){
   if(dormant(e)||e.crossing||Math.abs((e.floor||0)+(e.air||0)-q.floor)>1.1)return;

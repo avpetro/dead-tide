@@ -352,7 +352,7 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='patrol'){
     sound('pickup',.82);
-    notice('Drone '+(e.slot+1)+'  ·  Forest patrol online',1900);
+    notice((e.frost?'Frost':'Arc')+' drone '+(e.slot+1)+'  ·  Forest patrol online',1900);
   }
   if(e.type==='bridge'){
     const b=district(s.map,s.ruins).bars[e.bar];

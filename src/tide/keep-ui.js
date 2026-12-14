@@ -9,7 +9,8 @@ const symbols={
   comet:'M5 12Q0 18 6 21Q11 23 14 18L22 2ZM10 16a2 2 0 1 0-4 0a2 2 0 1 0 4 0M3 8l6-4m9 16 4-6',
   wire:'M2 15q2-10 5-9c5 1-1 16-3 11S15 0 14 9 8 20 11 13 21 2 20 10s-8 11-5 4l7-6',
   fence:'M4 21V5l2-2 2 2v16m8 0V5l2-2 2 2v16M2 9h20M2 16h20',
-  patrol:'M2 5h7m6 0h7M5 5v5l5 3m9-8v5l-5 3M8 10h8l-1 6H9zM10 16l-3 4m7-4 3 4',
+  patrol:'M14 2 4 14h7l-1 8 10-12h-7z',
+  frost:'M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m10 12-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1',
   upgrade:'M4 18l8-6 8 6M4 11l8-6 8 6',
   repair:'M12 4v16M4 12h16',
   remove:'M4 7h16m-14 0 1 14h10l1-14M9 7V3h6v4m-5 5v5m4-5v5'
@@ -22,7 +23,13 @@ const occupied=(s,q)=>s.players.some(o=>o.post===q.index);
 const status=u=>(u.attacked?'Under attack  ·  ':'')+keepCatalog[u.kind].name+'  T'+(1+(u.level||0))+'  ·  '+Math.ceil(100*u.hp/u.max)+'% intact';
 // A disappearing repair or upgrade should never move dismantle onto key 1.
 const shortcut=(c,i)=>c.id==='remove'?3:i+1;
-const title=q=>q.type==='helipad'?q.name:q.name+'  /  '+String(q.index+(q.type==='roof'?1:-7)).padStart(2,'0');
+function icon(id){
+  const type=id.replace(/\d.*$/,'');
+  const tint=type==='patrol'?'#ffb763':type==='frost'?'#80dcff':null;
+  return '<svg aria-hidden="true" viewBox="0 0 24 24"'+(tint?' style="stroke:'+tint+'"':'')+
+    '><path d="'+symbols[type]+'"/></svg>';
+}
+const title=q=>q.type==='helipad'?'Choose drone loadout':q.name+'  /  '+String(q.index+(q.type==='roof'?1:-7)).padStart(2,'0');
 function actions(s,q,p){
   const choices=keepChoices(q,s.keep,p);
   return occupied(s,q)?choices.filter(c=>c.id==='repair'):choices;
@@ -116,7 +123,8 @@ export function bindKeep({open,resume,choose}){
     latest=token;
     balance.textContent=price(p.points);
     footer.classList.toggle('keep-threat',!!u?.attacked);
-    footer.textContent=u?status(u):'Click a defense or press its number';
+    footer.textContent=u?status(u):choices[0]?.id.startsWith('patrol')?
+      'Choose one · '+(choices[0].id==='patrol1'?'First':'Second')+' of two patrols':'Click a defense or press its number';
     choices.forEach((c,i)=>{
       const b=rows[i],need=c.cost-p.points;
       b.disabled=need>0;
@@ -131,7 +139,7 @@ export function bindKeep({open,resume,choose}){
       layer.innerHTML='<div class="keep-menu"><div class="keep-title"><span id="keep-title">'+title(q)+
         '</span><span class="keep-balance"></span></div>'+
         choices.map((c,i)=>'<button type="button" class="keep-row" data-choice="'+c.id+'">'+
-          key(shortcut(c,i))+'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+symbols[c.id.replace(/\d.*$/,'')]+'"/></svg>'+
+          key(shortcut(c,i))+icon(c.id)+
           '<span>'+c.name+'<small>'+c.detail+'</small></span><span class="keep-price"><b></b><em></em></span></button>').join('')+
         '<div class="keep-foot"><span></span><button data-close type="button">'+key('E')+'Close</button></div></div>';
       rows=layer.querySelectorAll('.keep-row');
@@ -154,7 +162,8 @@ export function keepHint(s,p,solid,blocked){
   if(menu){ui?.update(p,u,choices);return ''}
   if(q.type==='helipad'){
     if(!choices.length)return 'Both drones on patrol';
-    return key('E')+choices[0].name+'  ·  '+price(choices[0].cost)+'<small>Automatic forest patrol every wave</small>';
+    const action=k.drones?.length?'Launch second drone':'Launch patrol drone';
+    return key('E')+action+'  ·  '+price(choices[0].cost)+'<small>Choose Arc or Frost · Forest patrol every wave</small>';
   }
   if(q.type==='delivery'){
     const order=deliveryFor(k,p);

@@ -49,8 +49,10 @@ export function keepChoices(site,keep,p){
   }
   if(site.type==='helipad'){
     const n=keep.drones?.length||0;
-    return n>=2?[]:[{id:'patrol'+(n+1),name:n?'Launch second drone':'Launch patrol drone',
-      cost:4500,detail:'Hunts in the woods every wave · '+(n+1)+' of 2'}];
+    return n>=2?[]:[
+      {id:'patrol'+(n+1),name:'Arc drone',cost:4500,detail:'High damage · one target at a time'},
+      {id:'frost'+(n+1),name:'Frost drone',cost:4500,detail:'Half damage · slows up to 6 infected'}
+    ];
   }
   const unit=keep.units[site.index];
   if(!unit)return site.type==='roof'?roof:field;

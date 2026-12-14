@@ -103,9 +103,7 @@ function aircraft(root){
     box(paint,0,.401,-.154,.104,.037,.458);
     box(iron,0,.065,-.925,.24,.181,.466);
     box(steel,0,.084,-1.109,.762,.058,.198);
-    box(amber,0,.075,-1.222,.174,.042,.031,true);
     disc(rubber,-.301,.207,.137);disc(steel,-.382,.176,.062);
-    disc(amber,-.425,.121,.033,true);
     add(new T.TorusGeometry(.155,.012,5,20).rotateX(PI/2),mint,0,-.402,0,true);
     for(const s of [-1,1]){
       // Twin ducted fans. The cowl, ribs, skid and nav lamps share one shell.
@@ -113,7 +111,6 @@ function aircraft(root){
       for(const f of [-1,1]){
         add(new T.BoxGeometry(.89,.105,.135).rotateY(s*f*.53),steel,s*.595,.042,f*.31);
         box(steel,.35*s,-.297,f*.333,.065,.467,.07,false,s*.45);
-        box(amber,.44*s,-.506,f*.475,.071,.042,.051,true);
       }
       box(iron,.44*s,-.511,0,.085,.074,.951);
       box(paint,.32*s,.157,-1.092,.055,.24,.2,false,-s*.34);
@@ -139,17 +136,32 @@ function aircraft(root){
     rotor.position.set(1.088*s,.176,0);body.add(rotor);
     return rotor;
   });
-  const burst=prop('drone-pulse',add=>{
-    add(new T.TorusGeometry(.26,.034,5,16).rotateX(PI/2),amber,0,0,0,true);
+  // Only the transponder, skid tips, belly and pulse use the loadout colour.
+  // Keep navigation lights unchanged, even for a mixed pair of patrols.
+  const accent=prop('drone-accent',(add,box,disc)=>{
+    box(0xffffff,0,.075,-1.222,.174,.042,.031,true);
+    disc(0xffffff,-.425,.121,.033,true);
+    for(const x of [-.44,.44])for(const z of [-.475,.475])
+      box(0xffffff,x,-.506,z,.071,.042,.051,true);
   });
+  const burst=prop('drone-pulse',add=>{
+    add(new T.TorusGeometry(.26,.034,5,16).rotateX(PI/2),0xffffff,0,0,0,true);
+  });
+  const tint=lamp.clone();
+  accent.lights.material=burst.lights.material=tint;
+  body.add(accent);
   burst.position.y=-.46;body.add(burst);
   body.visible=false;body.name='Forest patrol';root.add(body);
-  return {body,fans,burst,flash:0};
+  return {body,fans,burst,tint,flash:0};
 }
 function fly(m,d,age,dt,steady,cam){
   const {body,fans,burst}=m;
   body.visible=!!d&&age>=d.launched;
   if(!body.visible){m.flash=0;return}
+  const frost=d.frost===true;
+  if(m.frost!==frost){
+    m.frost=frost;m.tint.color.setHex(frost?0x80dcff:amber);
+  }
   const {x,y,z,yaw}=dronePose(d,age),t=age-d.launched;
   // A survivor can be standing on the symbol during takeoff. Avoid a
   // frame inside the fuselage when the drone rises past their eyes.

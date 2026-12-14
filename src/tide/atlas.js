@@ -353,7 +353,7 @@ function keepLayout(a,s,level,p){
   for(const drone of state.drones||[]){
     const q=dronePose(drone,s.age);
     const x=xy(q.x),y=xy(q.z);
-    dot(x,y,6,ink);dot(x,y,4,amber);
+    dot(x,y,6,ink);dot(x,y,4,drone.frost?aqua:amber);
   }
   const order=deliveryFor(state,p),labels=[];
   if(state?.drop||state?.eta>0)labels.push(['TEAM',state.eta,mint]);

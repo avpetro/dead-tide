@@ -220,7 +220,7 @@ export async function graphics(){
     }
     if(ev.type==='assist'){
       updateField?.burst?.(ev.device);
-      trails.trace([ev.x,ev.floor+1.08,ev.z],ev.point,0xffc37d);
+      trails.trace([ev.x,ev.floor+1.08,ev.z],ev.point,ev.frost?0x77ddff:0xffc37d);
     }
     if(ev.type==='shock'||ev.type==='blast'){
       shockColor(ev.strain);shockLife=.43;ring.position.set(ev.x,(ev.floor||0)+.07,ev.z);
