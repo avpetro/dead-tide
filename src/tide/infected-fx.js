@@ -1,0 +1,252 @@
+import * as T from 'three';
+import {playInfected} from 'tide/audio.js';
+import {halo} from 'tide/yard.js';
+
+const {PI,sin,cos,min,max,sqrt}=Math,TAU=2*PI;
+const tint={breaker:0xff6522,brood:0xc1e64d,maw:0xff2354,wretch:0xc2faff,blister:0xe9fc56,reel:0xe98eff,skitter:0xff5239};
+export function ruptureColor(strain){return tint[strain]||tint.breaker}
+
+// All the moving marks on the pavement share one vertex buffer and draw.
+// Depth testing keeps a warning on the right level in multistorey spaces.
+function warningMesh(root){
+  const geo=new T.BufferGeometry(),n=4096;
+  const xyz=new T.BufferAttribute(new Float32Array(3*n),3).setUsage(T.DynamicDrawUsage);
+  const rgba=new T.BufferAttribute(new Float32Array(4*n),4).setUsage(T.DynamicDrawUsage);
+  const indices=[];
+  for(let i=0;i<n;i+=4)indices.push(i,i+1,i+2,i,i+2,i+3);
+  geo.setAttribute('position',xyz);geo.setAttribute('color',rgba);geo.setIndex(indices);
+  const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({transparent:true,depthWrite:false,
+    vertexColors:true,side:T.DoubleSide,forceSinglePass:true,toneMapped:false}));
+  root.add(mesh);mesh.frustumCulled=mesh.visible=false;mesh.renderOrder=7;
+  const color=new T.Color();
+  let cursor=0;
+  function segment(ax,az,bx,bz,y,width,hex,opacity){
+    if(cursor+4>n)return;
+    const dx=bx-ax,dz=bz-az,k=width*.5/sqrt(dx*dx+dz*dz+.000001),u=dz*k,v=-dx*k;
+    xyz.setXYZ(cursor,ax+u,y,az+v);xyz.setXYZ(cursor+1,bx+u,y,bz+v);
+    xyz.setXYZ(cursor+2,bx-u,y,bz-v);xyz.setXYZ(cursor+3,ax-u,y,az-v);
+    color.setHex(hex);
+    for(let i=0;i<4;i++)rgba.setXYZW(cursor++,color.r,color.g,color.b,opacity);
+  }
+  function circle(x,y,z,radius,width,hex,opacity,broken=false){
+    const count=radius>5?84:radius>2?60:32;
+    for(let i=0;i<count;i++){
+      if(broken&&!(i%4))continue;
+      const a=i*TAU/count,b=(i+1)*TAU/count;
+      segment(x+sin(a)*radius,z+cos(a)*radius,x+sin(b)*radius,z+cos(b)*radius,y,width,hex,opacity);
+    }
+  }
+  function finish(){
+    mesh.visible=cursor>0;
+    if(cursor){
+      geo.setDrawRange(0,cursor*1.5);
+      for(const attr of [xyz,rgba]){
+        attr.clearUpdateRanges();attr.addUpdateRange(0,cursor*attr.itemSize);attr.needsUpdate=true;
+      }
+    }
+    cursor=0;
+  }
+  return {segment,circle,finish};
+}
+
+export function createInfectedFX(){
+  const root=new T.Group(),marks=warningMesh(root),voices=new Map(),splashes=[],glows=[];
+  // Model a flexing wet tendon as overlapping tapered sections with a
+  // narrower luminous vein. The same instances carry burst debris.
+  const geometry=new T.SphereGeometry(1,9,6);
+  geometry.rotateX(PI*.5);
+  const normal=geometry.getAttribute('normal'),shade=new T.BufferAttribute(new Float32Array(normal.count*3),3);
+  for(let i=0;i<normal.count;i++){
+    const x=normal.getX(i),y=normal.getY(i),z=normal.getZ(i);
+    const v=.56+.3*y+.19*x+1.32*max(0,y*.866+x*.5)**24;
+    const width=1+.14*z+.13*cos(11*x*y);
+    geometry.attributes.position.setXYZ(i,x*width,y*width,z);
+    shade.setXYZ(i,v,v,v);
+  }
+  geometry.setAttribute('color',shade);
+  const cells=new T.InstancedMesh(geometry,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),640);
+  cells.frustumCulled=cells.visible=false;
+  cells.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(cells);
+  const pivot=new T.Object3D(),axis=new T.Vector3(0,0,1),direction=new T.Vector3(),dye=new T.Color();
+  let nextGlow=0,prowl=0;
+  function glow(x,y,z,size,color,opacity){
+    if(nextGlow>=10)return;
+    let g=glows[nextGlow++];
+    if(!g){g=halo(color,size);glows.push(g);root.add(g)}
+    g.position.set(x,y,z);g.scale.setScalar(size);
+    g.material.color.setHex(color);g.material.opacity=opacity;g.visible=true;
+  }
+  function cell(x,y,z,rx,ry,rz,hex,dx=0,dy=0,dz=1){
+    if(cells.count>=cells.instanceMatrix.count)return;
+    pivot.position.set(x,y,z);pivot.scale.set(rx,ry,rz);
+    pivot.quaternion.setFromUnitVectors(axis,direction.set(dx,dy,dz).normalize());
+    pivot.updateMatrix();cells.setMatrixAt(cells.count,pivot.matrix);
+    cells.setColorAt(cells.count++,dye.setHex(hex));
+  }
+  function link(ax,ay,az,bx,by,bz,r,hex){
+    const x=bx-ax,y=by-ay,z=bz-az;
+    cell(ax+x*.5,ay+y*.5,az+z*.5,r,r,.82*sqrt(x*x+y*y+z*z)+r*.35,hex,x,y,z);
+  }
+  // Track the animated collar on visible Reels. Offscreen attackers do
+  // not need a skinned mesh for their tether to cross the player's view.
+  const socket=new T.Vector3();
+  function locate(e,actor){
+    if(actor?.root.visible){
+      const joint=actor.siphon??=actor.root.getObjectByName('siphon');
+      if(joint)return joint.localToWorld(socket.set(0,0,.058));
+    }
+    return socket.set(e.x+.39*sin(e.yaw),(e.floor||0)+1.45,e.z+.39*cos(e.yaw));
+  }
+  function tether(p,t,x,y,z){
+    const endY=(p.floor||0)+(p.y||0)+1.01-.47*(p.crouch||0);
+    const dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz)||.001;
+    const nx=dz/d,nz=-dx/d;
+    const count=min(52,15+Math.ceil(d*3.7));
+    let px=x,py=y,pz=z,vx=x,vy=y,vz=z;
+    for(let i=1;i<=count;i++){
+      const u=i/count,m=sin(u*PI),twist=u*d*4.7+t*9;
+      const bend=m*.071*sin(u*8+t*15),a=x+dx*u+nx*bend,b=y+(endY-y)*u+m*(-.088+.044*cos(t*14-u*11)),c=z+dz*u+nz*bend;
+      const r=.055+.01*cos(1.4*twist)+.061*(1-u)**9;
+      link(px,py,pz,a,b,c,r,i%3===0?0x9c213a:0x791025);
+      const l=a+nx*r*sin(twist),h=b+r*cos(twist),k=c+nz*r*sin(twist);
+      link(vx,vy,vz,l,h,k,.016,i%4?0xea4166:0xe78390);
+      if(i%5===1){
+        const sx=nx*sin(twist),sy=cos(twist),sz=nz*sin(twist);
+        link(l,h,k,l+sx*.069,h+sy*.069,k+sz*.069,.024,0xb16455);
+        link(l+sx*.069,h+sy*.069,k+sz*.069,l+sx*.116-.06*dx/d,h+sy*.116,k+sz*.116-.06*dz/d,.013,0xebcab5);
+      }
+      px=a;py=b;pz=c;vx=l;vy=h;vz=k;
+    }
+    glow(x,y,z,.92,tint.reel,.49);
+  }
+  // Both lunges commit to a heading. Keep the cue on that heading even
+  // if the targeted player has already sidestepped.
+  function lane(e,y,wind,t,actor){
+    const cast=e.act==='cast',facing=e.yaw||0,dx=sin(facing),dz=cos(facing);
+    const range=min(20,max(.9,(e.aimRange||5)-(cast?0:.68))),color=tint[e.kind];
+    const x=e.x+dx*range,z=e.z+dz*range;
+    const width=cast?.032:.048;
+    marks.segment(e.x,e.z,x,z,y,width,color,.36);
+    marks.segment(e.x,e.z,e.x+dx*range*wind,e.z+dz*range*wind,y+.006,width*1.54,color,.95);
+    if(!cast){
+      marks.circle(x,y,z,1.18,.042,color,.8,true);
+      marks.circle(x,y,z,.88-.62*wind,.036,color,.7);
+      for(let i=0;i<3;i++){
+        const m=(i+.42)*range/3,ox=e.x+dx*m,oz=e.z+dz*m;
+        for(const side of [-1,1])marks.segment(ox-dx*.22+dz*side*.2,oz-dz*.22-dx*side*.2,ox,oz,y,.055,color,.78);
+      }
+    }
+    const pos=cast?locate(e,actor):socket.set(e.x+dx*.39,y+.82,e.z+dz*.39);
+    const cx=pos.x,cy=pos.y,cz=pos.z;
+    glow(cx,cy,cz,.62+wind*.76,color,.53+.45*wind);
+    if(cast){
+      // The barb uncoils from the chest. The live tether is only drawn
+      // once the simulation actually confirms a grab.
+      let ax=cx,ay=cy,az=cz;
+      for(let i=1;i<=13;i++){
+        const u=i/13,spin=t*11+u*8,r=.156*sin(u*PI);
+        const a=cx+dx*.61*u+dz*r*cos(spin),b=cy+r*sin(spin),c=cz+dz*.61*u-dx*r*cos(spin);
+        link(ax,ay,az,a,b,c,.036+.03*(1-u),i>11?0xffbdd6:0xb51d54);
+        ax=a;ay=b;az=c;
+      }
+    }
+  }
+  function event(ev,p){
+    if(ev.type!=='horror'&&ev.type!=='windup'&&ev.type!=='shock')return;
+    const act=ev.type==='horror'?ev.act:ev.type;
+    voices.get(ev.id)?.stop();voices.delete(ev.id);
+    if(act!=='shock'){
+      const stop=playInfected(ev,p,act);
+      if(stop&&act!=='burst')voices.set(ev.id,{stop,left:2.13});
+      prowl=max(prowl,1.86);
+    }
+    if(act!=='burst'&&act!=='rage'&&act!=='shock')return;
+    if(splashes.length>=6)splashes.shift();
+    const burst=act==='burst',cry=act==='rage';
+    const cloud={x:ev.x,y:ev.floor||0,z:ev.z,color:tint[ev.strain||ev.kind]||tint.breaker,
+      burst,cry,age:0,drops:[]};
+    for(let i=0;i<(burst?67:cry?19:44);i++){
+      const a=Math.random()*TAU,speed=1+Math.random()*(burst?8:6);
+      const hex=burst?[0x7b1426,0xb62631,0xdbe745,0x5c1418,0xc79543][i%5]:cloud.color;
+      cloud.drops.push({x:speed*sin(a),z:speed*cos(a),y:Math.random()*(burst?8:5)-.43,
+        r:(burst?.018:.016)+Math.random()**1.7*(burst?.095:.035),hex});
+    }
+    splashes.push(cloud);
+  }
+  function update(dt,state,p,actors,motion){
+    const t=state.age||0;
+    nextGlow=cells.count=0;
+    for(const [id,voice] of voices)if((voice.left-=dt)<=0||!state.enemies.some(e=>e.id===id)){
+      voice.stop();voices.delete(id);
+    }
+    let nearest,range=22;
+    if(!state.paused)prowl-=dt;
+    for(const e of state.enemies){
+      const color=tint[e.strain||e.kind];if(!color)continue;
+      const dx=e.x-p.x,dz=e.z-p.z,d=sqrt(dx*dx+dz*dz);
+      if(d>48)continue;
+      const y=(e.floor||0)+.056,wind=min(1,max(0,e.wind||0));
+      if(prowl<=0&&d<range&&!e.strain&&(!e.act||e.act==='sleep')&&!voices.has(e.id)){
+        nearest=e;range=d;
+      }
+      if(e.act==='pull'){
+        const prey=e.prey===p.id?p:state.players.find(q=>q.id===e.prey);
+        const pos=locate(e,actors.get(e.id));
+        if(prey)tether(prey,t,pos.x,pos.y,pos.z);
+      }else if(e.act==='cast'||e.act==='crouch'){
+        lane(e,y,wind,t,actors.get(e.id));
+      }else if(e.act==='prime'){
+        marks.circle(e.x,y,e.z,4.8,.094,color,.93);
+        marks.circle(e.x,y,e.z,4.55,.044,color,.66,true);
+        marks.circle(e.x,y,e.z,.56+wind*4.2,.091,color,.82);
+        glow(e.x,y+1.31,e.z,2.3+wind*2.5,color,.47+.66*wind);
+      }else if(e.act==='rage'){
+        glow(e.x,y+1.8,e.z,1.23,color,.21+.05*sin(t*6));
+      }else if(e.strain==='maw'&&e.charge>0&&e.charge<.86){
+        marks.circle(e.x,y,e.z,11,.092,color,.76,true);
+        for(let i=0;i<32;i++){
+          const u=(i*.381966+t*.94)%1,r=11-10*u,a=2.4*i+u*.67;
+          const x=sin(a),z=cos(a);
+          cell(e.x+r*x,y+.19+2.46*u**3,e.z+r*z,.019,.029,.12+.31*u,color,-x,.86*u*u,-z);
+        }
+      }
+    }
+    if(nearest){
+      const stop=playInfected(nearest,p,'prowl');
+      if(stop)voices.set(nearest.id,{stop,left:2.04});
+      prowl=2.35+Math.random()*1.42;
+    }
+    for(let i=splashes.length-1;i>=0;i--){
+      const b=splashes[i],a=b.age+=dt;
+      if(a>1.23){splashes.splice(i,1);continue}
+      const floor=b.y+.037,start=b.burst?1.22:b.cry?1.78:.24;
+      if(a<.44){
+        const f=1-a/.44;
+        glow(b.x,floor+start,b.z,(b.cry?2:4)+a*6,b.color,f*f*(motion?1.5:.48));
+        if(b.burst)marks.circle(b.x,floor,b.z,4.8*(1-f**3),.172*f,b.color,.95*f);
+      }
+      let j=0;
+      for(const q of b.drops){
+        if(!motion&&++j%3)continue;
+        const h=start+a*q.y-8.47*a*a;
+        const flight=h>0?a:(q.y+sqrt(q.y*q.y+33.88*start))/16.94;
+        const x=b.x+flight*q.x,z=b.z+flight*q.z;
+        const r=q.r*min(1,(1.23-a)*2);
+        if(h<=0){
+          if(b.burst)cell(x,floor,z,r*1.71,.008,r*2.11,q.hex);
+        }else cell(x,floor+h,z,r,r*.84,r*(1.25+2.63*max(0,1-a*2.3)),q.hex,q.x,q.y-16.94*a,q.z);
+      }
+    }
+    for(let i=nextGlow;i<glows.length;i++)glows[i].visible=false;
+    cells.visible=cells.count>0;
+    if(cells.visible)cells.instanceColor.needsUpdate=cells.instanceMatrix.needsUpdate=true;
+    marks.finish();
+  }
+  function reset(){
+    for(const voice of voices.values())voice.stop();
+    voices.clear();splashes.length=0;prowl=1;
+    for(const g of glows)g.visible=false;
+    cells.visible=false;marks.finish();
+  }
+  return {root,event,update,reset};
+}

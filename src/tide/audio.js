@@ -1,0 +1,1057 @@
+// Short recorded cues share the harbor reflections with the procedural ambience
+// and UI. Recording credits are embedded in the page's licenses section.
+import {recordings} from 'tide/field-audio.js';
+let airFilter, ambienceMap, ambienceZone;
+let ctx, master, mix, reflections, atmosphere, noise, voice, horn;
+let playing=false, volume=1, harborTimer, breeze=[], lastGrowl=-1, lastStep=-1, feedbackVolume=1;
+const lastCue=new Map();
+const random=(a,b)=>a+(b-a)*Math.random();
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const counts={spark:2,ripper:2,breaker:1,volt:1,ranger:2,tempest:2,ember:2,frost:1,sentry:1,explosion:1,
+  rubble:1,hit:1,land:3,vault:3,head:3,load:2,blast:2,boss:2,plank:4,collapse:3,mend:2,release:3,seat:3,lock:3,kill:2,step:4,gasp:6,growl:14};
+// The recordings already include a short natural decay. Avoid routing them
+// back through the game's repeating harbor echo, especially on rapid bursts.
+const reports={
+  spark:1.26,ripper:1.16,ranger:1.38,tempest:1.17,breaker:1.15,volt:1.32,ember:1.28,frost:1.18,
+  pulse:1.04,echo:1.11,nova:1.08,halo:1.13
+};
+// The four specialist cues reuse decoded takes. No extra fetches or lobby
+// decode work. Each has its own timbre, transient and short synthesized tail.
+const voices={
+  pulse:['ripper',1.28],echo:['breaker',.78],nova:['ember',1.21],halo:['volt',.89]
+};
+const samples=Object.create(null), active=new Set();
+let preparation;
+
+// Use a throwaway decoder so the lobby can preload without opening speakers or
+// requiring a user gesture. One missing file mustn't disable the rest of the set.
+async function decodeBank() {
+  const Decoder=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const decoder=Decoder?new Decoder(1,1,44100):ctx;
+  if(!decoder)return;
+  const queue=[];
+  for(const [name,count] of Object.entries(counts)) {
+    samples[name]={takes:[],last:-1};
+    for(let i=0;i<count;i++)queue.push([name,name+i+'.mp3']);
+  }
+  async function worker() {
+    while(queue.length) {
+      const [name,filename]=queue.shift();
+      try {
+        const response=await fetch(window.sfx?.[filename]||'assets/sfx/'+filename+'?v=5.1');
+        if(!response.ok)continue;
+        const buffer=await decoder.decodeAudioData(await response.arrayBuffer());
+        // Include the dry crack's recorded lead-in as well as MP3 padding.
+        // Keep a sliver of audio ahead of the first transient.
+        const data=buffer.getChannelData(0);
+        const scan=Math.min(data.length,buffer.sampleRate*(name==='hit'?.2:.065));
+        let start=0;
+        while(start<scan&&Math.abs(data[start])<.012)start++;
+        const offset=Math.max(0,start/buffer.sampleRate-.0018);
+        if(name==='sentry')prepareLoop(buffer);
+        samples[name].takes.push({buffer,offset});
+      } catch { /* Fall back to synthesized cues if a codec or file is missing. */ }
+    }
+  }
+  await Promise.all(Array.from({length:4},worker));
+}
+export function prepareAudio() {
+  return preparation??=decodeBank().catch(()=>{});
+}
+
+// A short equal-power crossfade at the decoded sample rate keeps M1 seamless.
+// The opening transient is heard only once per burst, before the loop.
+const loopIn=.45,loopOut=3.85;
+function prepareLoop(buffer){
+  const data=buffer.getChannelData(0),hz=buffer.sampleRate;
+  const start=Math.round(loopIn*hz),end=Math.round(loopOut*hz),n=Math.round(.045*hz);
+  if(end>data.length)return;
+  for(let i=0;i<n;i++){
+    const angle=(i+.5)/n*Math.PI/2;
+    data[end-n+i]=data[end-n+i]*Math.cos(angle)+data[start-n+i]*Math.sin(angle);
+  }
+}
+
+// A device reports at 14-tick intervals (350 ms). Renew its voice instead
+// of stacking the same recording. Every event schedules its own release
+// on the audio clock, even when tab timers are throttled or packets stop.
+const sentries=new Map();
+function sentryBurst(id,level,stereo){
+  const take=samples.sentry?.takes[0];
+  if(!take)return false;
+  const now=ctx.currentTime;
+  let v=sentries.get(id);
+  if(!v||now>=v.until){
+    const side=pan(mix,stereo),amp=gain(side,0),eq=filter(amp,'lowpass',14000,.63);
+    const source=ctx.createBufferSource();
+    source.buffer=take.buffer;source.loop=true;
+    source.loopStart=loopIn;source.loopEnd=loopOut;
+    source.connect(eq);
+    v={source,amp,side,eq};
+    sentries.set(id,v);
+    source.onended=()=>{if(sentries.get(id)===v)sentries.delete(id)};
+    source.start(now,take.offset);
+  }
+  const g=v.amp.gain;
+  g.cancelScheduledValues(now);
+  g.setTargetAtTime(clamp(level)*.91,now,.006);
+  v.side.pan.setTargetAtTime(clamp(stereo,-1,1),now,.02);
+  v.eq.frequency.setTargetAtTime(1550+12600*clamp(level/.67)**2,now,.025);
+  const end=now+(id==='preview'?1.65:.366);
+  g.setTargetAtTime(0,end,.029);
+  v.until=end+.144;
+  v.source.stop(v.until);
+  return v;
+}
+function stopSentries(){
+  const now=ctx.currentTime;
+  for(const {amp,source} of sentries.values()){
+    amp.gain.cancelScheduledValues(now);
+    amp.gain.setTargetAtTime(0,now,.005);
+    source.stop(now+.03);
+  }
+  sentries.clear();
+}
+
+function sample(name,bus,amount,rate,distance=0,delay=0) {
+  const pool=samples[name];
+  if(!pool?.takes.length)return false;
+  const n=pool.takes.length;
+  let i=Math.floor(Math.random()*n);
+  if(i===pool.last&&n>1)i=(i+1+Math.floor(Math.random()*(n-1)))%n;
+  pool.last=i;
+  const {buffer,offset}=pool.takes[i];
+  const now=ctx.currentTime;
+  if(active.size>=32) {
+    // Prefer retiring a distant tail to interrupting a nearby impact.
+    let oldest;
+    for(const v of active) {
+      if(!oldest)oldest=v;
+      if(v.distant){oldest=v;break;}
+    }
+    oldest.amp.gain.setTargetAtTime(0,now,.004);
+    oldest.source.stop(now+.022);
+    active.delete(oldest);
+  }
+  const dest=distance>.04?filter(bus,'lowpass',1700+13600*(1-distance)**2,.65):bus;
+  const amp=gain(dest,name==='hit'?amount:amount*random(.962,1.02));
+  const source=ctx.createBufferSource();
+  const v={source,amp,distant:distance>.48};
+  source.buffer=buffer;
+  source.playbackRate.value=rate;
+  source.connect(amp);
+  active.add(v);
+  source.onended=()=>active.delete(v);
+  // The crack lasts 32 ms. Release its voice before the trailing silence.
+  if(name==='hit')source.start(now+delay,offset,.075);
+  else source.start(now+delay,offset);
+  return v;
+}
+
+function gain(to,amount=1) {
+  const n=ctx.createGain();
+  n.gain.value=amount;
+  n.connect(to);
+  return n;
+}
+function filter(to,kind,hz,q) {
+  const f=ctx.createBiquadFilter();
+  f.type=kind; f.frequency.value=hz; f.Q.value=q; f.connect(to);
+  return f;
+}
+function pan(to,amount) {
+  const p=ctx.createStereoPanner();
+  p.pan.value=clamp(amount,-1,1);p.connect(to);
+  return p;
+}
+function periodic(harmonics) {
+  return ctx.createPeriodicWave(new Float32Array(harmonics.length),Float32Array.from(harmonics));
+}
+function boot() {
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio) return false;
+  try { ctx=new Audio({latencyHint:'interactive'}); }
+  catch {return false;}
+  master=gain(ctx.destination,0);
+  const limiter=ctx.createDynamicsCompressor();
+  limiter.threshold.value=-12;limiter.ratio.value=5;limiter.knee.value=7;
+  limiter.attack.value=.003;limiter.release.value=.095;
+  // The compressor handles sustained fire. Round only the tallest coincident
+  // peaks when multiple players fire together and a blast lands in one tick.
+  const guard=ctx.createWaveShaper();
+  guard.curve=Float32Array.from({length:2049},(_,i)=>{
+    const x=i/512-2,a=Math.abs(x);
+    return a<.66?x:Math.sign(x)*(.66+.31*Math.tanh((a-.66)/.31));
+  });
+  guard.connect(master);
+  limiter.connect(gain(guard,.5));
+  mix=filter(limiter,'highpass',27,.58);
+  airFilter=filter(mix,'lowpass',11200,.52);
+  atmosphere=gain(airFilter,0);
+  // Three diffuse reflections from the cranes, stacked freight and sea wall.
+  reflections=filter(mix,'lowpass',4900,.55);
+  for(const [delay,amount,dir,feedback] of [[.075,.16,-.52,.12],[.127,.115,.77,.19],[.229,.085,-.24,.23]]) {
+    const echo=ctx.createDelay(.35);
+    echo.delayTime.value=delay;
+    echo.connect(pan(mix,dir));
+    echo.connect(gain(echo,feedback));
+    reflections.connect(gain(echo,amount));
+  }
+  // Reflection send only. Its dry path is already carried by each source.
+  reflections.disconnect(mix);
+  noise=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);
+  const data=noise.getChannelData(0);
+  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+  voice=periodic([0,1,.89,.68,.57,.32,.38,.37,.29,.18,.08,.071,.14,.16,.11,.095,.09,.08,.07,.036,.024,.025]);
+  horn=periodic([0,1,.6,.38,.12,.09,.07,.03,.01]);
+  return true;
+}
+
+function envelope(to,t,duration,level,attack=.002,hold=.002) {
+  const n=gain(to,0);
+  const a=n.gain;
+  a.setValueAtTime(0,t);
+  a.linearRampToValueAtTime(level,t+attack);
+  a.setValueAtTime(level,t+attack+hold);
+  a.exponentialRampToValueAtTime(.00001,t+duration);
+  return n;
+}
+
+function play(to,send,volume,stereo) {
+  const bus=gain(pan(to,stereo),volume);
+  if(send>0) bus.connect(gain(reflections,send));
+  const now=ctx.currentTime;
+  // A small vocabulary of swept tones, filtered impacts and ringing metal.
+  function tone(at,len,amplitude,from,end,wave='sine',rise=.002,hold=.001) {
+    const t=now+at, source=ctx.createOscillator();
+    if(typeof wave==='string') source.type=wave;
+    else source.setPeriodicWave(wave);
+    source.frequency.setValueAtTime(from,t);
+    source.frequency.exponentialRampToValueAtTime(end,t+len*.71);
+    source.connect(envelope(bus,t,len,amplitude,rise,hold));
+    source.start(t);source.stop(t+len+.002);
+    return source;
+  }
+  function air(at,len,amplitude,hz,final=hz,q=.8,rise=.002,kind='bandpass',hold=.001) {
+    const t=now+at, source=ctx.createBufferSource();
+    source.buffer=noise;source.loop=true;
+    const f=filter(envelope(bus,t,len,amplitude,rise,hold),kind,hz,q);
+    f.frequency.setValueAtTime(hz,t);
+    f.frequency.exponentialRampToValueAtTime(final,t+len*.62);
+    source.connect(f);source.start(t,Math.random()*3.5);source.stop(t+len+.002);
+  }
+  function latch(at,level,rate) {
+    air(at,.087,.34*level,3600*rate,840*rate,1.2);
+    tone(at,.075,.105*level,1450*rate,720*rate,'triangle');
+    air(at+.013,.082,.42*level,1140*rate,419*rate,.8);
+    tone(at+.01,.13,.052*level,3140*rate,2870*rate);
+  }
+  function bell(at,level,note,length) {
+    tone(at,length,.13*level,note,note,'sine',.012);
+    tone(at,length*.74,.06*level,note*2.003,note*1.997,'sine',.008);
+    tone(at,length*.63,.025*level,note*4.21,note*4.19,'sine',.006);
+  }
+  function boom(at,rate,amount) {
+    tone(at,.41/rate,.57*amount,164*rate,35*rate,'triangle',.003);
+    tone(at+.007,.65/rate,.24*amount,88*rate,36*rate,'sine',.013);
+    air(at,.47/rate,.97*amount,1385*rate,180*rate,.72);
+    air(at+.029,.91/rate,.7*amount,560*rate,90*rate,.58,.018);
+  }
+  function foghorn(at,level,rate,length) {
+    for(const [pitch,weight] of [[73.42,1],[109.91,.52],[147.44,.44],[194.6,.29]]) {
+      tone(at,length,.12*weight*level,pitch*rate,pitch*rate*.989,horn,.19,length*.38);
+    }
+    air(at,length,.12*level,444,254,2.4,.17,'bandpass',length*.36);
+  }
+  return {bus,now,tone,air,latch,bell,boom,foghorn};
+}
+
+// Wind, bell harmonics and the harbor remain procedural. Drop in occasional
+// field recordings on a separate bus so they can never evict a gameplay cue.
+// Decode only the map being entered. A changed room invalidates async starts.
+const fieldBuffers=new Map();
+let currentField, fieldVersion=0, nextField=0, fieldTake=0;
+function fadeField(){
+  fieldVersion++;
+  if(!currentField)return;
+  const {source,amp}=currentField;
+  amp.gain.setTargetAtTime(0,ctx.currentTime,.08);
+  source.stop(ctx.currentTime+.45);
+  currentField=null;
+}
+function fieldRecording(){
+  const map=ambienceMap;
+  if(!playing||!volume||ambienceZone==='under'||!recordings[map]||
+     currentField||ctx.currentTime<nextField)return;
+  const alt=recordings[map+'B']&&fieldTake++%2;
+  const key=alt?map+'B':map;
+  const cue=++fieldVersion;
+  nextField=ctx.currentTime+random(15,27);
+  if(!fieldBuffers.has(key)){
+    const bytes=atob(recordings[key]), data=new Uint8Array(bytes.length);
+    for(let i=0;i<bytes.length;i++)data[i]=bytes.charCodeAt(i);
+    fieldBuffers.set(key,ctx.decodeAudioData(data.buffer).catch(()=>null));
+  }
+  fieldBuffers.get(key).then(buffer=>{
+    if(!buffer||cue!==fieldVersion||!playing||!volume||ambienceZone==='under')return;
+    const source=ctx.createBufferSource();
+    const level=map==='town'? .15 :map==='blackwater'? .18 :.25;
+    const amp=gain(pan(atmosphere,random(-.56,.56)),level);
+    source.buffer=buffer;
+    source.playbackRate.value=map==='town'?(alt?.39:.5):random(.87,1.02);
+    source.connect(amp);
+    source.onended=()=>{
+      if(currentField?.source===source)currentField=null;
+      source.disconnect();amp.disconnect();
+    };
+    currentField={source,amp};
+    source.start(ctx.currentTime+.24);
+  });
+}
+
+// Keep the wind outside. Move to shorter, darker ambience inside buildings
+// and give each underground network its own distant sound sources.
+export function setEnvironment(map,below,inside){
+  if(!ctx||!playing)return;
+  const zone=below?'under':inside?'indoors':'street';
+  if(ambienceMap===map&&ambienceZone===zone)return;
+  if(ambienceMap!==map){fadeField();nextField=fieldTake=0}
+  else if(below)fadeField();
+  ambienceMap=map;ambienceZone=zone;
+  const t=ctx.currentTime;
+  airFilter.frequency.setTargetAtTime(below?790:inside?2600:11200,t,.22);
+  reflections.frequency.setTargetAtTime(below?2700:inside?3700:4900,t,.13);
+  fieldRecording();
+  clearTimeout(harborTimer);
+  harborTimer=setTimeout(harbor,below?700:random(3500,8000));
+}
+function harbor() {
+  if(!playing||!ctx) return;
+  if(ctx.state==='running'&&volume>0) {
+    const underground=ambienceZone==='under';
+    fieldRecording();
+    const {tone,air,foghorn,bell}=play(atmosphere,underground?.68:.18,1,random(-.76,.76));
+    if(underground){
+      const rate=random(.84,1.15);
+      if(ambienceMap==='ashfield'){
+        // Echoes of water pouring through a culvert, then a loose cover.
+        air(0,3.8,.144,761,2040,1.25,.37,'bandpass',1.14);
+        for(let i=0;i<7;i++){
+          const t=.23+i*.37+random(0,.15),f=random(418,1172);
+          tone(t,.14,.032,f,f*1.81);air(t+.006,.089,.077,3012,1203,.77);
+        }
+        bell(2.38,.19,167*rate,2.41);
+      }else if(ambienceMap==='vesper'){
+        // A row of pipes knocks in sequence before pressure bleeds off.
+        for(const t of [0,.25,.48,1.66]){
+          tone(t,.346,.081,75*rate,34);
+          bell(t,.176,193*rate,.946);air(t,.171,.167,486,174,.75);
+        }
+        air(1.91,2.84,.137,470,2701,1.04,.51,'bandpass',.73);
+      }else if(ambienceMap==='town'){
+        // Water collecting in the crypt.
+        for(const t of [0,.28,1.37]){
+          tone(t,.21,.053,730*rate,1280*rate);
+          air(t,.097,.089,1460,750,1.4);
+        }
+        bell(1.79,.12,232*rate,3);
+      }else if(ambienceMap==='blackwater'){
+        for(const n of [54,108.7,216])tone(0,5.3,.027,n*rate,n*rate*1.12,'sine',.64,1.54);
+        air(.34,3.6,.095,230,550,.6,.46)
+      }else{
+        for(const t of [0,.82,1.56]){bell(t,.24,182*rate,1.76);air(t,.54,.12,320,81,1.15)}
+        air(.38,3.21,.079,1800,540,1.7,.94)
+      }
+    }else if(ambienceMap==='vesper'){
+      // Rain past a loose pane. Sometimes the abandoned piano sounds.
+      air(0,5.88,.139,2201,1127,1.42,1.21,'bandpass',1.49);
+      if(Math.random()<.55){
+        for(const [t,n] of [[.43,220],[1.21,233.08],[3.04,110]]){
+          bell(t,.34,n,3.8);tone(t,3.17,.032,n*.997,n*.996);
+          air(t,.14,.08,370,92);
+        }
+      }else{
+        tone(1,1.037,.031,288,201,'triangle',.19,.27);
+        air(1.98,.31,.38,461,121);
+        tone(1.991,.726,.129,104,39);bell(2.054,.126,319,2.91);
+      }
+    }else if(ambienceMap==='ashfield'){
+      if(ambienceZone==='indoors'){
+        for(const t of [0,.717,2.26]){
+          air(t,.28,.227,379,160,.95);
+          tone(t,.61,.046,144,59);
+          tone(t+.14,.81,.013,540,331,'triangle',.13);
+        }
+      }else if(Math.random()<.53){
+        for(let i=0;i<3;i++){
+          const k=i*.61;
+          air(k,.341,.134,1565,653,2.53,.054);
+          tone(k,.32,.026,671,467,'triangle',.046,.089);
+        }
+        air(.08,3.8,.089,3200,1790,1.04,.59,'bandpass',.63);
+      }else{
+        // A receding emergency vehicle several blocks away.
+        for(let i=0;i<2;i++){
+          const v=.031-i*.014;
+          tone(i*2.94,2.02,v,319,687,'sine',.49,1.27);
+          tone(i*2.94+1.47,1.41,v,688,320,'sine',.12,.61);
+        }
+      }
+    }else if(ambienceMap==='town'){
+      bell(0,.26,221,4.3);bell(1.94,.17,220.3,3.9);
+    }else if(ambienceMap==='blackwater'){
+      air(0,3.2,.11,322,1400,3,.76);
+      tone(.35,2.3,.026,119,81,'triangle',.41);
+    }else if(Math.random()<.48) {
+      foghorn(0,.21,random(.94,1.01),random(3.8,5.1));
+    } else {
+      // Distant container lashing creaks under the wind.
+      const rate=random(.83,1.18);
+      for(const [pitch,amplitude] of [[371,.009],[555,.005],[922,.0034],[1192,.0018]]) {
+        tone(0,2.4,amplitude,pitch*rate,pitch*rate*.94,horn,.61);
+      }
+      air(.02,2.7,.029,1950,560,3,.65);
+      air(1.33,.98,.045,450,170,.7);
+    }
+  }
+  harborTimer=setTimeout(harbor,ambienceZone==='under'?random(4400,9200):random(12500,24000));
+}
+
+function wind(on) {
+  if(on===playing) return;
+  playing=on;
+  const t=ctx.currentTime;
+  atmosphere.gain.cancelScheduledValues(t);
+  atmosphere.gain.setTargetAtTime(on?.51:0,t,on?.45:.09);
+  if(on&&finishPreview){finishPreview.gain.setTargetAtTime(0,t,.008);finishPreview=null}
+  if(on)previewInfected();
+  if(!on) {
+    clearTimeout(harborTimer);
+    fadeField();ambienceMap=ambienceZone=undefined;
+    for(const s of breeze) s.stop(t+.62);
+    breeze=[];
+    return;
+  }
+  // Offset loop positions and slow, unrelated pressure cycles hide repetition.
+  for(const [freq,amount,stereo,rate] of [[101,.31,-.3,.087],[325,.091,.42,.061],[760,.027,-.58,.129],[2010,.013,.19,.173]]) {
+    const f=filter(pan(atmosphere,stereo),'bandpass',freq,1.35);
+    const level=gain(f,amount);
+    const src=ctx.createBufferSource();
+    src.buffer=noise;src.loop=true;src.playbackRate.value=random(.77,1.21);
+    src.connect(level);src.start(t,random(0,3.9));
+    const swell=ctx.createOscillator();
+    swell.frequency.value=rate;swell.connect(gain(level.gain,amount*.51));swell.start();
+    breeze.push(src,swell);
+  }
+  for(const [freq,amount] of [[54.94,.012],[55.17,.009],[82.42,.006],[116.55,.0022]]) {
+    const motor=ctx.createOscillator();
+    motor.frequency.value=freq;motor.connect(gain(atmosphere,amount));motor.start();breeze.push(motor);
+  }
+  harborTimer=setTimeout(harbor,random(6500,12300));
+}
+
+export function setAudio(value=1,on=false) {
+  volume=Number.isFinite(value)?clamp(value):1;
+  if(!ctx&&!boot()) return;
+  prepareAudio();
+  if(ctx.state==='suspended'||ctx.state==='interrupted') ctx.resume().catch(()=>{});
+  master.gain.setTargetAtTime(volume*.87,ctx.currentTime,.023);
+  if(!on||!volume)stopSentries();
+  wind(Boolean(on)&&volume>0);
+}
+
+// Compare the exact in-game mix without stacking previous previews.
+let preview;
+export function previewSound(type){
+  if(preview){
+    const now=ctx.currentTime;
+    preview.amp.gain.cancelScheduledValues(now);
+    preview.amp.gain.setTargetAtTime(0,now,.005);
+    preview.source.stop(now+.03);
+    sentries.delete('preview');
+    preview=null;
+  }
+  if(!type)return;
+  if(!Object.hasOwn(reports,type)&&type!=='assist'&&type!=='blast'&&type!=='launch')return false;
+  const voice=sound(type,type==='assist'?.67:1,0,1,'preview');
+  if(!voice)return false;
+  preview=voice;
+  const cleanup=voice.source.onended;
+  voice.source.onended=()=>{cleanup?.();if(preview===voice)preview=null};
+  return true;
+}
+
+// A short signature for each cosmetic finish. Keep the melody on the audio
+// clock so swapping panels, frame spikes and network jitter cannot drag it out.
+// Game accents stop early and use the player's feedback volume, unlike demos.
+let lastAccent=-2,finishPreview;
+const finishLevels={preview:1,reload:.22,kill:.20,upgrade:.39};
+export function playFinish(id,occasion='preview'){
+  if(!Object.hasOwn(finishLevels,occasion)||!volume)return false;
+  const demo=occasion==='preview';
+  if(demo&&!ctx)setAudio(volume,false);
+  if(!ctx||ctx.state==='closed')return false;
+  if(demo&&ctx.state==='suspended')ctx.resume().catch(()=>{});
+  const now=ctx.currentTime;
+  if(!demo){
+    if(!feedbackVolume||now-lastAccent<1.25)return false;
+    lastAccent=now;
+  }else{
+    // A new preview fades the full previous motif, including scheduled notes.
+    finishPreview?.gain.setTargetAtTime(0,now,.006);
+  }
+  const level=finishLevels[occasion]*(demo?1:feedbackVolume);
+  const {tone,air,bell,bus}=play(mix,demo?.1:0,level,0);
+  const t=demo?0:occasion==='kill'?.205:.085;
+  if(demo)finishPreview=bus;
+  else bus.gain.setTargetAtTime(0,now+t+(occasion==='upgrade'?.33:.17),.032);
+  switch(id){
+    case 'tide':
+      // Two rounded pings and a fading reflection.
+      tone(t,.31,.192,805,781,'sine',.012);
+      tone(t+.088,.39,.121,1196,1171,'sine',.018);
+      if(demo)tone(.297,.34,.047,806,782,'sine',.022);
+      break;
+    case 'ember':
+      tone(t,.32,.205,265,78,'triangle',.006);
+      air(t,.36,.36,1690,244,.74,.016);
+      for(const at of [.02,.085,.14,.248])air(t+at,.028,.28,4402,1576,1.2,.001);
+      break;
+    case 'frost':
+      bell(t,.91,1479.98,.32);
+      bell(t+.076,.68,2217.46,.47);
+      if(demo)bell(.21,.5,2959.96,.42);
+      break;
+    case 'royal':
+      bell(t,.98,329.63,.49);
+      bell(t+.082,.85,493.88,.41);
+      if(demo)bell(t+.178,.72,659.26,.43);
+      break;
+    case 'ion':
+      tone(t,.112,.17,190,982,'triangle',.005);
+      tone(t+.08,.205,.143,1524,415,'triangle',.008);
+      if(demo)tone(.215,.275,.081,1174,622);
+      break;
+    case 'signal':
+      tone(t,.073,.162,663,659,'triangle',.003,.038);
+      tone(t+.101,.095,.158,886,880,'triangle',.004,.054);
+      air(t+.015,.05,.144,3660,1411,1.5);
+      break;
+    default:
+      // Field uses a fabric brush and two muted case latches.
+      air(t,.209,.4,1170,375,.78,.02);
+      for(const at of [0,.105]){
+        air(t+at,.059,.52,3260,820,1.17);
+        tone(t+at,.115,.255,at?512:390,at?189:134,'triangle');
+      }
+  }
+  return true;
+}
+
+// Reuse the material resolved for the visible chips. Across all four players
+// there is at most one nearby contact accent per 95 ms. No extra scene query.
+let lastSurface=-1;
+export function playSurface(material,point,listener){
+  if(!ctx||!listener||!point||!volume||ctx.state==='closed'||ctx.currentTime-lastSurface<.095)return false;
+  const x=point.x-listener.x,z=point.z-listener.z,y=point.y-(listener.floor||0)-(listener.y||0)-1.5;
+  const d=Math.hypot(x,y,z);
+  if(!Number.isFinite(d)||d>=22||!Number.isFinite(listener.yaw))return false;
+  lastSurface=ctx.currentTime;
+  const pan=(x*Math.cos(listener.yaw)-z*Math.sin(listener.yaw))/Math.max(1,d);
+  const {tone,air}=play(mix,.14,.63*(1-d/22),pan);
+  const rate=random(.88,1.12);
+  if(material==='metal'){
+    tone(.029,.196,.123,1881*rate,1410*rate);
+    tone(.032,.124,.077,3570*rate,3240*rate);
+    air(.026,.065,.17,4340,1270,.78);
+  }else if(material==='wood'){
+    tone(.024,.126,.157,319*rate,111*rate,'triangle');
+    air(.026,.115,.25,1890,420,.61);
+  }else{
+    air(.029,.061,.265,4810,1041,.84);
+    air(.065,.092,.158,1560,398,.94);
+  }
+  return true;
+}
+
+export function setFeedbackVolume(value) {
+  feedbackVolume=Number.isFinite(value)?clamp(value,0,1.5):1;
+}
+const spacing={plank:.065,collapse:.1,kill:.065};
+const urgent=new Set(['down','hurt','windup','shock','boss']);
+const handling={load:.49,release:.68,seat:.81,lock:.65};
+export function sound(type,level=1,stereo=0,character=1,device=0) {
+  if(!ctx||volume<=0||level<=0||ctx.state==='closed') return;
+  const now=ctx.currentTime;
+  // Clear a little space for urgent team cues, gently restoring the
+  // environment afterwards. Never turn up a paused or muted environment.
+  if(playing&&urgent.has(type)){
+    const bed=atmosphere.gain;
+    bed.cancelScheduledValues(now);
+    bed.setTargetAtTime(.24,now,.036);
+    bed.setTargetAtTime(.51,now+.43,.26);
+  }
+  if(type==='assist'){
+    const voice=sentryBurst(device,level,stereo);
+    if(voice)return voice;
+  }
+  // Several impacts can arrive together in a single co-op snapshot.
+  if(Object.hasOwn(spacing,type)){
+    if(now-(lastCue.get(type)??-1)<spacing[type])return;
+    lastCue.set(type,now);
+  }
+  if(type==='hit'||type==='head'||type==='kill'){
+    if(feedbackVolume<=0)return;
+    level*=feedbackVolume;
+  }
+  if(type==='growl') {
+    if(now-lastGrowl<.37) return;
+    lastGrowl=now;
+  }
+  if(type==='step'||type==='wade') {
+    if(now-lastStep<.125) return;
+    lastStep=now;
+  }
+  const rate=random(.961,1.046);
+  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,land:.17,vault:.1,hit:0,kill:.035,head:0,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,mend:.18})[type]??.78;
+  const trim=({growl:.61,down:.72,wave:.86,clear:.74})[type]??1;
+  const {bus,tone,air,latch,bell,boom,foghorn}=play(mix,send,clamp(level,0,1.65)*trim,stereo);
+  // The caller computes attenuation and pan from world positions. Dull the
+  // upper frequencies too, so distant reports sit behind the player's mix.
+  const distance=clamp(1-level);
+  if(reports[type]){
+    const voice=voices[type];
+    const report=sample(voice?voice[0]:type,bus,reports[type],voice?voice[1]:1,distance);
+    if(voice){
+      const mix=(1-distance*.7);
+      if(type==='pulse')tone(0,.059,.18*mix,1260,206,'triangle');
+      if(type==='echo'){
+        tone(.004,.36,.31*mix,133,41,'triangle');
+        tone(.097,.14,.12*mix,248,84);
+      }
+      if(type==='nova')for(let i=0;i<3;i++)tone(i*.022,.11,.14*mix,1040-i*200,150,'triangle');
+      if(type==='halo'){
+        tone(.007,.22,.16*mix,370,96);
+        bell(.034,.4*mix,913,.31);
+      }
+      if(report&&device==='preview')return {source:report.source,amp:bus};
+    }
+    if(report)return report;
+    // Fallback for a missing clip or unavailable codec.
+    const heavy=type==='breaker'||type==='volt'||type==='tempest';
+    air(0,.071,.92,4600,820,.61,.001);
+    air(0,heavy?.32:.19,2.1,heavy?310:470,138,.65,.002,'lowpass',.012);
+    return;
+  }
+  switch(type) {
+    case 'telephone':
+      // Two slightly detuned bells, the spring striker rubbing before it catches.
+      for(const t of [0,1.77]){
+        air(t,.39,.094,3490,1270,1.8,.043);
+        for(let j=0;j<8;j++){
+          const k=t+j*.077;
+          bell(k,.43,j%2?1113:931,.263);
+          tone(k,.073,.017,288,227,'triangle');
+        }
+      }
+      latch(2.58,.36,.62);break;
+    case 'ignition':
+      latch(0,.83,.74);latch(.222,.68,.616);
+      for(let j=0;j<8;j++){
+        const k=.228+.117*j;
+        tone(k,.181,.129,124+6*j,38,'triangle');
+        air(k,.136,.29,573,95,1.4,.016);
+      }
+      tone(.238,1.12,.077,43,94,'triangle',.09,.47);
+      air(1.25,.97,.46,2307,161,.75,.024);
+      latch(1.38,1,.53);latch(2.86,.8,.76);
+      tone(2.86,.77,.104,87,27,'sine');break;
+    case 'rubble':
+      sample('rubble',bus,.91,random(.83,.97),distance);
+      sample('blast',bus,.42,.63,distance,.12);
+      air(.03,2.6,1.8,248,47,.62,.10,'lowpass');
+      break;
+    case 'crumble':
+      sample('collapse',bus,.69,.71,distance);
+      sample('plank',bus,.54,.68,distance,.96);
+      sample('collapse',bus,.8,.81,distance,1.7);
+      tone(0,2.85,.33,53,35,'triangle',.81,.55);
+      break;
+    case 'breachWall':
+      sample('rubble',bus,.44,random(1.29,1.58),distance);
+      break;
+    case 'fence':
+      latch(.013,.57,1.4);latch(.13,.53,1.6);bell(.13,.032,1185,.3);
+      break;
+    case 'scramble':
+      sample('vault',bus,.63,.84,distance);sample('growl',bus,.25,.95,distance,.28);
+      break;
+    case 'toss':
+      air(.01,.29,.42,480,1640,1,.071);latch(.01,.18,1.1);break;
+    case 'launch':
+    {
+      const clip=sample('blast',bus,.52,1.41,distance);
+      air(.012,.79,.86,2380,143,.72,.02);
+      return clip?{source:clip.source,amp:bus}:false;
+    }
+    case 'beacon':
+      for(let i=0;i<3;i++)bell(i*.14,.092,i===1?924:1232,.22);
+      break;
+    case 'lift':
+      bell(0,.79,712,1.51);bell(.285,.668,535,1.66);
+      air(.253,.9,.471,320,967,.82,.12,'bandpass',.19);
+      latch(.21,.318,.534);latch(.98,.514,.612);
+      break;
+    case 'thunder':
+      for(const [t,vol] of [[0,.326],[.32,.251],[1.27,.194]]){
+        air(t,3.73,vol,257,61,.61,.085);
+        tone(t,2.18,vol*.229,84,31,'sine',.076,.14);
+      }
+      break;
+    case 'register':
+      for(let i=0;i<character;i++)bell(.76+i*.59,.625,1115,1.703);
+      break;
+    case 'brakes':
+      air(0,.95,.43,490,1250,1.11,.28);
+      for(const j of [-2,2])tone(.054,.78,.071,334+j,321+j,horn,.041,.274);
+      latch(.86,.63,.481);
+      break;
+    case 'breach':
+      air(0,.68,.49,430,75,.86,.016);latch(.015,.54,.54);latch(.157,.35,.66);
+      bell(.16,.085,168,.81);air(.19,.42,.31,3300,440,1.8,.021);
+      break;
+    case 'assist':
+      latch(0,.36,1.2);air(0,.132,.71,2010,167);tone(.004,.16,.33,182,49,'triangle');
+      break;
+    case 'deployed':
+      latch(0,.66,.76);latch(.14,.42,1.26);bell(.23,.094,794,.15);bell(.30,.088,1150,.23);
+      break;
+    case 'land':
+      if(!sample(type,bus,.46,rate,distance))air(0,.33,1.14,540,91,.65);
+      break;
+    case 'vault':
+      if(!sample(type,bus,.53,rate,distance))air(0,.54,.31,530,1510,.82,.093);
+      break;
+    case 'load':
+    case 'release':
+    case 'seat':
+    case 'lock':
+      if(!sample(type,bus,handling[type],character*random(.98,1.02),distance))latch(0,.77,character);
+      break;
+    case 'hit':
+      // Keep the short dry crack clear of the initial report, even in bursts.
+      if(!sample(type,bus,.60,1,0,.05))air(.05,.033,.92,4200,1750,.78,.001);
+      break;
+    case 'head':
+      if(!sample(type,bus,.58,random(.99,1.01),0,.035))bell(.035,1.15,2349,.18);
+      break;
+    case 'kill':
+      // Clear of the hit transient even when both events arrive in one tick.
+      if(!sample('kill',bus,.68,1,0,.108)){
+        bell(.108,.98,880,.26);bell(.171,1.04,1320,.26);
+      }
+      break;
+    case 'hurt':
+      sample('gasp',bus,.4,random(.96,1.09));
+      air(0,.4,.76,1324,126,.58);
+      tone(0,.42,.36,143,42,'triangle');
+      tone(.027,.36,.13,106*rate,64,voice,.048);
+      air(.073,.44,.32,2500,950,1.73,.023);
+      break;
+    case 'down':
+      boom(0,.72,.62);
+      tone(.01,2.63,.078,1470,983,'sine',.081);
+      for(const t of [.11,.84,1.62]){
+        tone(t,.29,.43,83,44);tone(t+.18,.32,.27,76,43);
+      }
+      break;
+    case 'pickup':
+      latch(0,.44,1.44);
+      bell(.009,.85,493.88,.32);bell(.068,.86,739.99,.49);bell(.137,.78,987.77,.57);
+      break;
+    case 'chapel':
+      // Bell modes, including two closely spaced partials for a beating ring.
+      for(const [hz,amount,duration] of [[146,.106,1.59],[291,.116,1.54],[293,.054,1.41],[348,.068,1.24],[440,.048,1.16],[584,.087,1.08],[879,.043,.84],[1221,.046,.58],[1623,.024,.42]]){
+        const s=ctx.createOscillator(),ring=gain(bus,0),g=ring.gain;
+        s.frequency.value=hz;
+        g.setValueAtTime(0,now);
+        g.linearRampToValueAtTime(amount,now+.008);
+        g.exponentialRampToValueAtTime(amount*.013,now+duration-.07);
+        g.linearRampToValueAtTime(0,now+duration);
+        s.connect(ring);
+        s.start(now);s.stop(now+duration);
+      }
+      air(0,.18,.34,2000,700,.65,.001);
+      break;
+    case 'siren':
+      // A paired blast from an industrial warning klaxon.
+      for(const t of [0,.72]){
+        tone(t,.77,.135,227,249,voice,.075,.32);
+        tone(t,.74,.102,271,297,voice,.069,.33);
+        air(t,.73,.063,1500,1940,.83,.07,'bandpass',.34);
+      }
+      break;
+    case 'horn':
+      foghorn(0,1.7,.94,1.54);
+      break;
+    case 'wave':
+      boom(0,.55,.72);
+      foghorn(.012,.71,1,2.55);
+      tone(.001,1.87,.115,365,441,'triangle',.44,.14);
+      tone(.48,1.97,.046,446,438,'sine',.29,.13);
+      air(.011,1.99,.19,350,1220,1.54,.43);
+      break;
+    case 'clear':
+      for(const [i,note] of [220,329.63,440,554.37,659.26].entries()) bell(.12*i,.73,note,1.7);
+      tone(0,2.1,.13,110,109.84,'triangle',.16,.42);
+      break;
+    case 'boss':
+      if(sample('boss',bus,.7,rate)) {
+        tone(.02,1.8,.16,96,36,'sine',.024,.32);
+        break;
+      }
+      boom(.02,.64,.93);
+      for(const f of [57,84,116])tone(.03,2.4,.11,f*1.4,f*.61,voice,.16,.64);
+      air(.07,1.6,.34,2400,200,.5,.088);
+      break;
+    case 'windup':
+      for(const i of [0,1,2,3])bell(i*.38,.36,185+i*81,.58);
+      tone(0,1.58,.17,54,432,'triangle',.76,.2);
+      air(.25,1.31,.24,204,3290,1.3,.86);
+      break;
+    case 'blast':{
+      // E1 has its own low-end rumble. Preserve the original pitch and decay.
+      const explosion=sample('explosion',bus,.69,1,distance);
+      if(explosion)return explosion;
+    }
+      // Fall through to the old effect only while the clip is unavailable.
+    case 'shock':
+      if(sample('blast',bus,.84,rate*(type==='shock'?1.13:.87),distance)) {
+        if(type==='shock')bell(.14,.32,172,.9);
+        else tone(.1,1.32,.11,73,28,'sine',.05,.11);
+        break;
+      }
+      boom(0,.92,.92);boom(.083,.65,.83);
+      air(0,.5,.89,3100,241,.53);
+      tone(.05,.76,.19,182,33,'triangle');
+      bell(.14,.18,172,.9);break;
+    case 'forge':
+      latch(0,.6,.7);air(.01,.54,.43,430,3400,1.35,.27);
+      for(const [i,f] of [330,440,554,660,880].entries())bell(.21+i*.058,.54,f,.79);
+      break;
+    case 'plank':
+    case 'collapse':
+    case 'mend':
+      if(sample(type,bus,type==='collapse'?1:.79,random(.89,1.07),distance))break;
+      for(const t of [0,.041,.083])air(t,.12,.44,2400*rate,360,.6);
+      tone(0,.21,.32,145,54,'triangle');latch(.03,.35,.63);break;
+    case 'growl': {
+      if(sample(type,bus,.89,random(.84,1.12),distance))break;
+      // Irregular vocal folds through two moving vowel formants.
+      const t=now,duration=random(.74,1.42),f=random(62,104);
+      const throat=filter(bus,'bandpass',478,3.8),nasal=filter(gain(bus,.63),'bandpass',1280,4.9);
+      throat.frequency.setValueAtTime(random(342,582),t);
+      throat.frequency.linearRampToValueAtTime(random(568,786),t+duration*.4);
+      throat.frequency.exponentialRampToValueAtTime(319,t+duration);
+      const fold=envelope(throat,t,duration,.58,.075,duration*.22);
+      fold.connect(nasal);
+      const flutter=ctx.createOscillator();flutter.frequency.value=random(17,34);
+      const detune=gain(fold.gain,.095);
+      // Limit the modulation to the middle of the phrase.
+      detune.gain.setValueAtTime(0,t);detune.gain.linearRampToValueAtTime(.095,t+.095);
+      detune.gain.exponentialRampToValueAtTime(.0002,t+duration*.8);
+      flutter.connect(detune);flutter.start(t);flutter.stop(t+duration);
+      for(const r of [1,.997,.51]){
+        const vocal=ctx.createOscillator();vocal.setPeriodicWave(voice);
+        vocal.frequency.setValueAtTime(f*r,t);
+        vocal.frequency.exponentialRampToValueAtTime(f*r*1.46,t+.126);
+        vocal.frequency.exponentialRampToValueAtTime(f*r*.73,t+duration*.91);
+        flutter.connect(gain(vocal.frequency,random(2.7,6.3)));
+        vocal.connect(fold);vocal.start(t);vocal.stop(t+duration+.003);
+      }
+      air(0,duration,.38,860,348,1,.088,'bandpass',duration*.17);
+      air(.06,duration*.77,.13,3100,866,1.25,.06,'bandpass',duration*.13);
+      break;
+    }
+    case 'wade':
+      sample('step',bus,.13,random(.83,1));
+      air(0,.19,.33,1080,270,.77,.008);
+      air(.032,.23,.19,4710,1660,.81,.013);
+      for(let i=0;i<4;i++){
+        const f=random(400,1330);
+        tone(.042+i*.029,.054,.031,f,f*1.88);
+      }
+      break;
+    case 'step': {
+      // The same four low-latency recordings supply the weight of a stride.
+      // Surface details sit above them, with a quieter sole on carpet or turf.
+      const soft=character==='carpet'||character==='grass';
+      const sole=soft?filter(bus,'lowpass',character==='grass'?2150:1050,.69):bus;
+      const played=sample(type,sole,soft?.178:.235,random(.88,1.08));
+      if(character==='wood'){
+        tone(0,.132,.136,194*rate,105*rate,'triangle');
+        tone(.017,.078,.043,359*rate,306*rate);
+      }else if(character==='metal'){
+        tone(.006,.172,.082,405*rate,319*rate);
+        tone(.014,.152,.05,1039*rate,978*rate);
+      }else if(character==='tile'){
+        air(0,.065,.182,3140,1176,1.1);
+        tone(.044,.083,.043,460*rate,288*rate,'triangle');
+      }else if(character==='grass'||character==='carpet'){
+        air(0,.188,.25,944,270,.75,.006);
+        if(character==='grass')air(.028,.16,.128,3370,905,.63,.019);
+      }else if(character==='gravel'){
+        for(const at of [0,.019,.051,.084])air(at,.063,.169,random(2260,4930),1210,.87);
+      }
+      if(played)break;
+      tone(0,.15,.109,117*rate,51,'triangle');
+      air(0,.169,.26,618*rate,130,.65);
+      air(.013,.161,.086,2800*rate,920,1.05);
+      air(.052,.155,.071,1090,520,.89);
+      break;
+    }
+    case 'click':
+      tone(0,.065,.105,917,463,'triangle');
+      air(0,.036,.17,3560,1750,1.3);
+      break;
+  }
+}
+
+// Localised creature voices. Formants and irregular pitch bends sit over
+// the same short source recordings as the regular infected. Gameplay and
+// the field guide share this synthesis, including the attack rhythms.
+let infectedPreview;
+function infectedVoice(kind,act,level,stereo,distance){
+  const {bus,now,air,tone,boom}=play(mix,.26+.52*distance,level,stereo);
+  const pitch=random(.94,1.04);
+  const idle=act==='spawn'||act==='sleep'||act==='prowl';
+  const tail=1-.64*distance;
+  // Two vocal folds detuned by an uneven interval and driven through
+  // shifting formants. Ramp every source to silence before stopping it.
+  function cry(at,duration,base,peak,end,formant,gainLevel,flutter){
+    const t=now+at;
+    const throat=filter(bus,'bandpass',formant,2.24);
+    const mouth=filter(gain(bus,.48*tail),'bandpass',formant*2.7,3.53);
+    throat.frequency.setValueAtTime(formant*.7,t);
+    throat.frequency.exponentialRampToValueAtTime(formant*1.3,t+duration*.37);
+    throat.frequency.exponentialRampToValueAtTime(formant*.63,t+duration);
+    const amp=envelope(throat,t,duration,gainLevel,.043,duration*.42);
+    amp.connect(mouth);
+    const wobble=ctx.createOscillator();
+    wobble.frequency.setValueAtTime(flutter,t);
+    wobble.frequency.linearRampToValueAtTime(flutter*.72,t+duration);
+    wobble.start(t);wobble.stop(t+duration);
+    for(const f of [1,.508]){
+      const fold=ctx.createOscillator();fold.setPeriodicWave(voice);
+      fold.frequency.setValueAtTime(pitch*f*base,t);
+      fold.frequency.exponentialRampToValueAtTime(pitch*f*peak,t+duration*.23);
+      fold.frequency.exponentialRampToValueAtTime(pitch*f*end,t+duration*.87);
+      wobble.connect(gain(fold.frequency,base*f*.068));
+      fold.connect(amp);fold.start(t);fold.stop(t+duration+.006);
+    }
+    air(at,duration,.29*gainLevel*tail,formant*2.1,formant,.91,.036,'bandpass',duration*.44);
+  }
+  // Air pockets opening in wet tissue, from a single small pop to
+  // the accelerating rattle just before the sacs rupture.
+  function gurgle(offset,spacing,n,rate){
+    for(let i=0;i<n;i++){
+      const at=offset+spacing*i*(1-.41*i/n),hz=random(161,297)*rate;
+      tone(at,.106,.129,hz*.68,hz*1.94,'sine',.011);
+      air(at,.132,.25*tail,1530,258,.83);
+    }
+  }
+  if(kind==='wretch'){
+    if(idle){
+      // Two airy, uneven intakes are the only sound before it wakes.
+      cry(0,.58,209,258,135,496,.22,6);
+      cry(.68,.98,187,242,112,543,.27,5.42);
+      air(.38,.5,.17*tail,670,2520,1.35,.26);
+    }else{
+      cry(.018,1.19,224,761,218,941,.52,17);
+      cry(.085,1.36,174,486,123,637,.29,9);
+      sample('growl',bus,.29,pitch*1.39,distance);
+      air(0,.44,.42*tail,360,2960,.63,.071);
+    }
+  }else if(kind==='blister'){
+    if(act==='burst'){
+      boom(0,.88,.8);
+      air(.014,.69,.92*tail,3420,275,.64,.018,'bandpass',.121);
+      sample('hit',bus,.66,.53*pitch,distance);
+      gurgle(.06,.097,7,.94);
+    }else{
+      cry(0,idle?1.28:.93,56,idle?73:154,idle?37:213,277,.46,22);
+      gurgle(.016,idle?.27:.141,idle?4:9,idle?.67:1.02);
+      if(!idle)air(.1,.85,.32*tail,442,3170,.89,.48,'bandpass',.17);
+    }
+  }else if(kind==='skitter'){
+    if(act==='pin'){
+      boom(0,1.53,.5);sample('growl',bus,.56,pitch*1.16,distance);
+      cry(0,.72,182,152,86,509,.37,31);
+    }else if(act==='leap'){
+      air(0,.47,.72*tail,831,3225,.94,.06,'bandpass',.064);
+      cry(0,.53,118,338,112,968,.44,32);
+    }else{
+      // Three dry clicks then a tight intake before the jump.
+      for(const at of [0,.151,.223]){
+        tone(at,.076,.19,988*pitch,112,'triangle');
+        air(at,.124,.48*tail,3125,636,1.42);
+      }
+      cry(.132,idle?.81:.43,86,idle?136:226,77,824,.45,29);
+      if(!idle)air(.12,.45,.4*tail,980,3216,.71,.28);
+    }
+  }else if(kind==='reel'){
+    if(act==='pull'){
+      air(0,.28,.66*tail,3228,297,.72);
+      tone(.018,.51,.33,371,53,'triangle');
+      sample('hit',bus,.46,.72,distance);
+      cry(.03,.78,89,79,41,227,.41,24);
+    }else{
+      // A double glissando, like overstretched tendons twisting together.
+      const n=idle?1.18:.82;
+      cry(0,n,127,197,idle?119:377,592,.37,11.2);
+      for(const f of [1,1.047])tone(.015,n,.108,207*f*pitch,(idle?347:621)*f,'triangle',n*.56,n*.16);
+      air(0,n,.26*tail,314,1643,1.95,.34,'bandpass',n*.26);
+    }
+  }else if(kind==='breaker'){
+    for(const at of [0,.31,.56]){
+      boom(at,1.29,.45);
+      air(at,.31,.36*tail,2511,178,.86);
+    }
+    cry(.012,1.42,56,87,34,236,.52,24);
+  }else if(kind==='brood'){
+    cry(.006,1.26,169,353,178,614,.36,12);
+    cry(.14,1.46,126,268,75,481,.29,17);
+    gurgle(.16,.174,9,.61);
+  }else if(kind==='maw'){
+    // Deep suction with a rasp that climbs as the ground closes in.
+    air(0,1.62,.71*tail,210,1786,1.24,.88,'bandpass',.37);
+    tone(0,1.64,.26,48,101,'sine',.51,.52);
+    cry(.043,1.67,54,62,193,382,.54,20);
+  }else{
+    const rate=kind==='brute'?.64:kind==='runner'?1.19:kind==='sprinter'?1.4:1;
+    if(!sample('growl',bus,.88,pitch*rate,distance))cry(0,1.07,76*rate,109*rate,52*rate,479,.44,19);
+  }
+  return bus;
+}
+
+export function previewInfected(kind){
+  if(infectedPreview){
+    infectedPreview.gain.setTargetAtTime(0,ctx.currentTime,.007);infectedPreview=null;
+  }
+  if(!kind||!ctx||!volume||ctx.state==='closed')return false;
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  infectedPreview=infectedVoice(kind,'preview',.89,0,0);
+  return true;
+}
+
+export function playInfected(e,p,act=e.act){
+  if(!ctx||!playing||!volume||!p||ctx.state==='closed')return;
+  const x=e.x-p.x,z=e.z-p.z,y=(e.floor||0)-(p.floor||0)-(p.y||0);
+  const d=Math.hypot(x,y,z),boss=e.strain||e.kind==='warden',range=boss?84:act==='prowl'?22:49;
+  if(!Number.isFinite(d)||d>=range)return;
+  const yaw=p.yaw||0;
+  const pan=(x*Math.cos(yaw)-z*Math.sin(yaw))/Math.max(1,d);
+  const level=(act==='prowl'?.63:act==='spawn'?.66:boss?.78:1.14)*(1-clamp(d-3,0,range)/range)**1.33;
+  const voice=infectedVoice(e.strain||e.kind,act,level*(Math.abs(y)>2.1?.67:1),pan*.89,d/range);
+  return ()=>voice.gain.setTargetAtTime(0,ctx.currentTime,.015);
+}

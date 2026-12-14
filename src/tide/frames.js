@@ -1,0 +1,102 @@
+// Both guest paths receive the same named enemy fields, whether directly
+// from a PeerJS host or expanded from a compact horde tuple.
+const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel']);
+const bossStrains=new Set(['breaker','brood','maw']);
+const actions={wretch:['sleep','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
+export function validInfected(e){
+  if(!e||!kinds.has(e.kind)||![e.id,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack].every(Number.isFinite))return false;
+  if(e.kind==='warden'&&![e.hp,e.max,e.charge].every(Number.isFinite))return false;
+  if(e.duck!=null&&(e.kind!=='warden'||!Number.isInteger(e.duck)||e.duck<0||e.duck>15))return false;
+  if(e.strain!=null&&(e.kind!=='warden'||!bossStrains.has(e.strain)))return false;
+  if(e.act!=null&&e.act!==''&&!actions[e.kind]?.includes(e.act))return false;
+  if(e.wind!=null&&(!Number.isFinite(e.wind)||e.wind<0||e.wind>1))return false;
+  if(e.aimRange!=null&&(!Number.isFinite(e.aimRange)||e.aimRange<0))return false;
+  if(e.prey!=null&&!(Number.isSafeInteger(e.prey)||typeof e.prey==='string'&&e.prey.length<=64))return false;
+  return true;
+}
+
+// The direct channel is reliable and ordered. Differences always refer to
+// the last frame actually queued for this peer, never to the HTTP snapshot.
+// Both sides retain plain JSON. Mutable simulation objects never live here.
+// Hot nested fields (cooldowns, kit, loadouts) change much less often
+// than positions. Avoid encoding two strings just to compare them.
+function same(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  if(Array.isArray(a)){
+    if(!Array.isArray(b)||a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))return false;
+    return true;
+  }
+  if(Array.isArray(b))return false;
+  let size=0;
+  for(const k in a){if(!Object.hasOwn(b,k)||!same(a[k],b[k]))return false;size++}
+  for(const k in b)size--;
+  return !size;
+}
+function changes(before,after){
+  const patch={};
+  for(const k of Object.keys(after)){
+    const v=after[k],old=before[k];
+    if(same(v,old))continue;
+    patch[k]=v;
+  }
+  // If a field vanished, send a fresh object rather than carrying stale data.
+  for(const k of Object.keys(before))if(!Object.hasOwn(after,k))return null;
+  return patch;
+}
+
+export function directFrame(base,world,keyInterval=40){
+  if(!base||base.round!==world.round||base.phase!==world.phase||
+     base.players.length!==world.players.length||world.frame%keyInterval===0||
+     world.frame<=base.frame||world.frame-base.frame>8)return world;
+
+  const {players,enemies,events,...rest}=world;
+  const {players:prev,enemies:foes,events:oldEvents,...prior}=base;
+  const update=changes(prior,rest);
+  if(!update)return world;
+  const squad=[];
+  for(let i=0;i<players.length;i++){
+    if(players[i].id!==prev[i].id)return world;
+    const change=changes(prev[i],players[i]);
+    if(!change)return world;
+    squad.push(change);
+  }
+  // Horde rows are compact tuples. Use the ID to handle despawns and
+  // reordering. A negative first number describes the changed columns.
+  const byId=new Map(foes.map(a=>[a[0],a]));
+  const rows=enemies.map(a=>{
+    const old=byId.get(a[0]);
+    if(!old||old.length!==a.length||a.length>16)return a;
+    const row=[0,a[0]];
+    for(let i=1;i<a.length;i++)if(a[i]!==old[i]){
+      row[0]|=1<<i;row.push(a[i]);
+    }
+    row[0]=~row[0];
+    return row.length<a.length?row:a;
+  });
+  return {type:'delta',base:base.frame,update,squad,rows,events};
+}
+
+export function restoreFrame(base,msg){
+  if(msg.type==='state')return msg;
+  if(msg.type!=='delta'||!base||msg.base!==base.frame||!msg.update||
+    !Number.isSafeInteger(msg.update.frame)||msg.update.frame<=base.frame||
+    !Array.isArray(msg.squad)||msg.squad.length!==base.players.length||
+    !Array.isArray(msg.rows)||msg.rows.length>46)return null;
+  const byId=new Map(base.enemies.map(a=>[a[0],a]));
+  const enemies=[];
+  for(const row of msg.rows){
+    if(!Array.isArray(row)||row.length>16)return null;
+    if(row[0]>=0){enemies.push(row);continue}
+    const old=byId.get(row[1]);
+    if(!old)return null;
+    const a=old.slice(),mask=~row[0];
+    let n=2;
+    for(let i=1;i<a.length;i++)if(mask&(1<<i))a[i]=row[n++];
+    if(n!==row.length)return null;
+    enemies.push(a);
+  }
+  return {...base,...msg.update,events:msg.events,enemies,
+    players:base.players.map((p,i)=>({...p,...msg.squad[i]}))};
+}

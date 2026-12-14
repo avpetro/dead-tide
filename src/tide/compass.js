@@ -1,0 +1,86 @@
+import {projectLens} from 'tide/camera.js';
+import {Vector3} from 'three';
+import {missions,powers,availableObjectives} from 'tide/operations.js';
+import {colors,dist,clamp} from 'tide/shared.js';
+import {fieldKits} from 'tide/field-kits.js';
+const $=id=>document.getElementById(id);
+const node=document.createElement('div'),hints=document.createElement('div');
+node.id='dt-waypoints';hints.id='dt-training';
+$('hud').append(node,hints);
+const slots=[],v=new Vector3();
+let training=false;
+const goals=$('objective'),target=$('target'),goal=$('goal'),bar=$('goalbar');
+function set(el,s){if(el.textContent!==s)el.textContent=s}
+const floor=q=>q.floor<-.8?'B1':q.floor>6?'Roof':q.floor>2.8?'2F':'1F';
+export function resetView(){
+  goals.hidden=true;hints.hidden=true;
+  try{training=!localStorage.getItem('tide-schooled')}catch{training=true}
+}
+function coach(s,p,arena){
+  if(!p.hp)return '';
+  const o=s.operation;
+  if(o?.status==='offer')return 'J '+(o.votes.includes(p.id)?'cancel vote':'vote for early pickup')+'   ·   '+o.votes.length+'/'+s.players.filter(q=>q.hp>0).length+'   ·   No full win';
+  if(o?.status==='evac')return 'Stay inside the pickup zone   ·   Faster with the whole squad';
+  if(o&&s.map==='vesper'){
+    const i=arena.mission.nodes.findIndex(q=>dist(q,p)<=2.7&&Math.abs((q.floor||0)-p.floor)<1.1);
+    if(i>=0&&o.index===i&&o.status==='active')return '4 Lift   ·   5 Lights   ·   6 Shutters   /   '+powers[o.choice].toUpperCase();
+    if(i>=0&&o.power==='lift')return 'J   /   Ride to '+arena.mission.nodes[(i+1)%3].name;
+  }
+  if(o?.status==='brief')return missions[s.map][2];
+  if(!training)return '';
+  if(s.age<5)return 'W A S D move   ·   Shift sprint   ·   Space jump or climb';
+  if(s.age<10)return 'Hold M for the map   ·   B locate trader   ·   E interact';
+  if(s.age<15)return 'Y or middle click ping   ·   T use '+(fieldKits[p.kit]?.name||'kit');
+  if(s.age<23)return 'Right click aim   ·   R reload   ·   Scroll to switch';
+  if(s.age<35&&s.players.some(q=>!q.hp))return 'Hold E beside a downed teammate to revive';
+  if(s.age<28)return 'C crouch   ·   Jump toward a ledge to climb';
+  if(s.age<32)return 'Hold U for reactions   ·   Release to send';
+  if(s.age<40&&s.age>32)return 'Hold E to repair broken boards   ·   K place wire';
+  if(s.age>55){
+    training=false;try{localStorage.setItem('tide-schooled','1')}catch{}
+  }
+  return '';
+}
+export function overlay(s,p,view,arena,cam,hidden){
+  node.hidden=hidden;hints.hidden=true;$('help').hidden=hidden;
+  const o=s.operation,mode=o?.status;
+  const list=availableObjectives(arena.mission,s.map,o);
+  goals.hidden=!list.length;
+  if(list.length){
+    const title=mode==='offer'?'Early pickup':mode==='evac'?'Extract now':missions[s.map][1];
+    const bonus=[180,240,320][o.index];
+    set(target,title+' · '+(mode==='brief'?'next wave':o.seconds+'s'));
+    let info=mode==='offer'?'J vote · Unanimous only':mode==='evac'?arena.mission.exit.name:
+      (s.map==='town'&&o.carrier?'Deliver to ':s.map==='town'?'Collect at ':'')+(list.length>1?'Pick a porch':list[0].name)+' · +'+bonus+' CR';
+    set(goal,info);bar.style.width=(o.progress*100)+'%';
+  }
+  if(hidden)return;
+  const hint=coach(s,p,arena);
+  hints.hidden=!hint;$('help').hidden=!!hint;set(hints,hint);
+  let n=0;
+  const used=[],w=innerWidth,h=innerHeight;
+  function marker(q,title,color,channel){
+    if(!q||!cam)return;
+    const distance=Math.round(Math.hypot(view.x-q.x,view.z-q.z,view.floor-q.floor));
+    let item=slots[n++];
+    if(!item){item=document.createElement('span');slots.push(item);node.append(item)}
+    item.hidden=false;
+    v.set(q.x,(q.floor||0)+1.45,q.z).applyMatrix4(cam.matrixWorldInverse);
+    const behind=v.z>=-.05,right=v.x>=0;
+    if(!behind)projectLens(v.applyMatrix4(cam.projectionMatrix),cam.userData?.curve||0);
+    const out=behind||Math.abs(v.x)>.8||Math.abs(v.y)>.73;
+    const dir=!out?'◇':behind?right?'›':'‹':Math.abs(v.x)>.8?v.x>0?'›':'‹':v.y>0?'↑':'↓';
+    const x=clamp(behind?right?w:0:(v.x+1)*w/2,80,w-80);
+    let y=clamp(behind?h*.50:(1-v.y)*h/2,h*.18,h*.76);
+    if(x<230||x>w-215)y=clamp(y,h*.45,h*.68);
+    if(Math.abs(x-w/2)<95&&Math.abs(y-h/2)<53)y=h/2-62;
+    for(let i=0;i<7&&used.some(a=>Math.abs(a.x-x)<150&&Math.abs(a.y-y)<23);i++)y+=y<h*.72?24:-96;
+    used.push({x,y});
+    set(item,dir+' '+(channel||'')+title+' · '+(floor(q)!==floor(view)?floor(q)+' ':'')+distance+'m');
+    item.style.color=color;item.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-50%)';
+    item.style.opacity=mode==='brief'&&!channel?'.77':'1';
+  }
+  for(const q of s.signals||[])marker(q,q.label,colors[q.slot],(q.slot+1)+' / ');
+  for(const q of list)marker(q,q.name||'Case',mode==='evac'?'#74ffdb':'#ffda85');
+  while(n<slots.length)slots[n++].hidden=true;
+}
