@@ -108,7 +108,7 @@
 #dt-open-map:hover{color:white}
 #dt-open-map svg{width:15px;height:15px}
 .dt-maps{
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(6px,.8vw,16px);
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,.8vw,16px);
   margin-bottom:clamp(19px,2.8vh,37px);
 }
 .dt-maps button{
@@ -122,6 +122,8 @@
 .dt-maps [data-map=vesper]{--ink:#f8cab2;--tint:#573b38}
 .dt-maps [data-map=town]{--ink:#e7c083;--tint:#584934}
 .dt-maps [data-map=blackwater]{--ink:#8df3df;--tint:#285452}
+.dt-maps [data-map=fortress]{--ink:#b2f4c3;--tint:#265448}
+.dt-maps [data-map=fortress] strong{font-size:clamp(15px,1.4vw,26px)}
 .dt-maps [data-map=pier]{--ink:#a9d6ff;--tint:#29455a}
 .dt-maps button:before{
   content:'';position:absolute;inset:0;
@@ -531,3 +533,26 @@
 #cross[data-post="arc"] { --post-color:#80fff3 }
 #cross:is([data-post="arc"],[data-post="bell"]) :is(b,i) { background:var(--post-color) }
 #cross[data-post="bell"]::after { content:"";position:absolute;inset:-19px;width:36px;height:36px;border:1px solid #ffc36cbb;border-radius:50% }
+
+.dt-front .dt-runs button {padding-inline:4px;letter-spacing:.1px}
+.dt-front .dt-runs [data-expedition=fortress]:not([aria-pressed=true]){color:#9cf0c6;border-color:#387e63}
+@media(max-width:1220px) {
+  .dt-front .dt-runs button {font-size:13px}
+  .dt-front .dt-runs button svg {display:none}
+}
+@media(max-width:960px) {
+  .dt-maps [data-map=fortress] strong {font-size:14px;white-space:normal}
+  .dt-front .dt-runs {gap:2px}
+  .dt-front .dt-runs button {padding-inline:2px;font-size:12px}
+}
+@media(max-width:640px) {
+  .dt-maps {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dt-maps button {height:56px;aspect-ratio:auto}
+  .dt-maps button strong,.dt-maps [data-map=fortress] strong {font-size:14px}
+  .dt-front .dt-runs button {font-size:14px}
+}
+#shell.dt-front[data-biome=fortress]:not(.inplay) #art {
+  background-image:linear-gradient(90deg,#0411129c 4%,#07151542 31%,transparent 64%),url(data:image/jpeg;base64,{{assets/menu/fortress.jpg}});
+  background-size:cover;
+  background-position:50% 42%;
+}

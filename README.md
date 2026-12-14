@@ -1,8 +1,29 @@
-# Dead Tide v19.0
+# Dead Tide v20.0
 
-A first-person survival game for one to four players. Fight through five districts, escape the horde or hunt a boss.
+A first-person survival game for one to four players. Defend Blackpine Keep, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
+
+## Blackpine Keep
+
+Select **Fortress** or **Blackpine Keep** on the title screen, then choose solo, a public lobby or private play. One to four survivors start with $1,100 each and 30 seconds to prepare. Hold **M** to see the building, stairway, roof hatch, exterior ladders and defense sites.
+
+![Blackpine Keep and its forest approaches](assets/menu/fortress.jpg)
+
+Protect the generator on the ground floor. The run ends if it reaches zero or the squad goes down without a recovery. Use **E** beside the generator to restore up to 18% for $100. Enemies approach from 24 directions through the forest, cross the clearing and shallow moat, and attack the doors, upstairs windows, roof and defenses. The main keep stays standing.
+
+| Location | Interaction |
+| --- | --- |
+| Ground floor | Use **E** at the radio for one free supply drop per wave. The preparation period belongs to the upcoming wave. Collect it on the roof after 12 seconds for squad supplies and a rotating primary or Comet charge for the collector. |
+| Second floor | Use **K** to board or repair any of the 12 windows. Use **Space** at the hatch to climb to the roof or back down. |
+| Eight rooftop circles | Press **E** and choose **1** for an automatic sentry ($850), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
+| Sixteen field circles | Press **E** and choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
+
+Fortress has no extraction. The queue grows to 679 enemies per wave for four players by wave 24. The director limits simultaneous infected to 32 and reduces pressure when the team is in trouble. Additional enemies wait until a slot opens.
+
+## Hits, kills and melee
+
+Use **X** or **mouse button 4** for a quick close-range strike. It interrupts a reload, costs no ammo and has a short recovery. A white mark confirms a hit. A red or gold burst, a skull and a cash payout confirm a kill. Fast kills share a running total. A sentry award appears separately from the hit marker. Adjust **Hit and kill sounds** in Settings.
 
 ## Hear the Wretch
 
@@ -14,13 +35,17 @@ In **Infected**, select any of the four special infected to compare their roamin
 
 The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby activity. The [Wretch calls](src/tide/wretch-voices.js) and [horde calls](src/tide/horde-voices.js) are embedded in both builds. Other sounds dip briefly for the shriek. Master volume and mute still apply.
 
+## Defend a district building
+
+In **8 waves** and **Endless**, check the map during each break for the next building. Keep a survivor on any floor, wing or roof for at least two thirds of the wave and through the final kill. Hand off to a teammate to leave for supplies. An empty or overrun building loses integrity. If it falls or the squad misses the hold, the wave continues without the $200–$500 team bonus. The ground-floor supply case gives each player one free refill per wave, then refills cost $85.
+
 ## Fortify a building
 
 Hold **M** for the map. Find **M2** for an upstairs window minigun, **MR** for a rooftop minigun and **S** for a rooftop Storm bell. Use the stairs or climb a marked ladder. Press **P** near the post. Move or press **P** again to leave.
 
 * **Minigun** — Hold the primary button or F to fire. Each station has 160 charges per wave. Boards block the mount at that window. Across the five maps there are 23 upstairs miniguns and 13 rooftop miniguns.
 * **Storm bell** — Aim the gold ring at a nearby surface. Click to call down a delayed burst inside it. Each bell has five charges per wave.
-* **Boarding** — Press **K** near an upstairs window to spend 100 credits or use a prepaid kit from the trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for 15 credits each. Everyone sees the same damage.
+* **Boarding** — Press **K** near an upstairs window to spend $100 or use a prepaid kit from the trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for $15 each. Everyone sees the same damage.
 
 The squad shares each post's charge. Only one survivor can occupy it at a time. All posts recharge during the next break. The final straggler gets a direction, elevation and distance hint when out of easy reach.
 
@@ -40,6 +65,10 @@ Open a file below, choose the pencil, make your change and select **Commit chang
 
 | To change | Start here |
 | --- | --- |
+| Fortress layout, scenery and forest | [Floor plan](src/tide/keep-plan.js), [masonry](src/tide/keep-art.js) and [woods](src/tide/keep-forest.js) |
+| Build pads, defense prices and supply drops | [Catalog](src/tide/keep-sites.js), [defense simulation](src/tide/keep.js) and [generator](src/tide/stronghold.js) |
+| District hold times and rewards | [Defense objectives](src/tide/defense.js) |
+| Hit confirmations and close attacks | [Feedback](src/tide/impact.js) and [melee](src/tide/melee.js) |
 | Zombie speed by wave and boss health | [Match simulation](src/match.js) |
 | Special attacks, grabs, escape timing and boss attacks | [Strains](src/tide/strains.js) |
 | Wave composition, difficulty and boss rotation | [Campaign](src/tide/campaign.js) |
@@ -83,9 +112,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v19 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v20 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **19.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **20.0** before joining.
 
 Pick a display name, district, run, difficulty and kit. One person clicks **Open lobby**. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -103,9 +132,9 @@ Online controls use a 25 ms timer shared with the render loop. A click, reload o
 
 ## Win the run
 
-Clear eight waves, then follow the green pickup marker. Stay inside the extraction ring for five seconds together, or ten seconds with part of the squad. If the clock runs out you miss the ride. A unanimous **J** vote after wave six calls an early pickup that counts separately from a full win. Endless skips extraction. Hunt goes straight to the boss. Weekly uses a fixed map, difficulty and encounter seed with unlimited retries. The previous three weeks are also selectable.
+In **8 waves** and **Weekly**, clear eight waves, then follow the green pickup marker. Stay inside the extraction ring for five seconds together, or ten seconds with part of the squad. If the clock runs out you miss the ride. A unanimous **J** vote after wave six calls an early pickup that counts separately from a full win. Endless skips extraction. Hunt goes straight to the boss. Weekly uses a fixed map, difficulty and encounter seed with unlimited retries. The previous three weeks are also selectable.
 
-The three optional contracts on waves 2, 4 and 6 pay each player 180, 240 and 320 credits. Move into a highlighted circle and stay until the ring fills. Time runs out when that wave ends or the contract timer expires.
+In **Weekly**, the three optional contracts on waves 2, 4 and 6 pay each player $180, $240 and $320. Move into a highlighted circle and stay until the ring fills. Time runs out when that wave ends or the contract timer expires.
 
 | District | What to do |
 | --- | --- |
@@ -121,7 +150,7 @@ Use **Floor plans** in the menu to study both levels. All 23 primary buildings a
 
 Jump from an edge or hold forward and press **Space** to climb reachable ledges. Roof sections, service housings, low annexes, vehicles and other marked surfaces are usable. Aiming steadies the body camera. In Settings adjust the field of view, camera movement, lens and toggle or hold crouch.
 
-Hits leave temporary marks and chips. Sustained damage to one wall section opens a passage. A Comet impact on a destructible wall opens one immediately. The third breach starts a **3.6 second evacuation warning**. Survivors still in that building, its wings or on the roof go down even with armor. Infected inside die. Rubble is climbable. Scenery outside the primary buildings, underground routes and mission infrastructure remain intact.
+In the five districts, hits leave temporary marks and chips. Sustained damage to one wall section opens a passage. A Comet impact on a destructible wall opens one immediately. The third breach starts a **3.6 second evacuation warning**. Survivors still in that building, its wings or on the roof go down even with armor. Infected inside die. Rubble is climbable. Scenery outside the primary buildings, underground routes and mission infrastructure remain intact.
 
 When down, watch a teammate and call for help. Get back into play with a revive, a self-revive if purchased, a rescue, a recall or a cleared wave. If everyone is down with no recovery available the run ends.
 
@@ -137,7 +166,8 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | --- | --- |
 | WASD, Shift, Space | Move, sprint, jump, climb or vault. Tap Space repeatedly when snared or pinned without a free ally |
 | C | Crouch or stand |
-| 1, 2, 3 or X | Select a primary slot or equip the Comet with 3 or X |
+| 1, 2, 3 | Select a primary slot or equip the Comet with 3 |
+| X or mouse 4 | Quick melee strike |
 | Hold U | Pick a gesture with the mouse or 1–8. Right-click to cancel. Friendly mode hides the two rude gestures |
 | G, H, K, Z | Grenade, medkit, board or repair an upstairs window, lure |
 | P | Mount or leave a defense post. Moving also disengages |
@@ -150,7 +180,7 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | Tab, Esc | Scoreboard, match menu |
 | N | Skip a solo supply break |
 
-The trader offers free kit swaps during breaks and a paid teammate recall during combat. Choose one of the rotating offers. Check the map before spending the last of your credits.
+The trader offers free kit swaps during breaks and a paid teammate recall during combat. Choose one of the rotating offers. Check the map before spending the last of your cash.
 
 ## Results and privacy
 

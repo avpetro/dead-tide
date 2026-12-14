@@ -618,8 +618,8 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
     <div id="threat"></div>
   </div>
   <div id="radar"><canvas id="map" width="360" height="360"></canvas><div id="maptext"></div><div id="mapkey"><kbd>M</kbd> Hold for map</div><div id="incoming"></div></div>
-  <div id="banner"></div><div id="hint"></div><div id="notices"></div><div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hit"></div>
-  <div id="prompt"></div><div id="bonus"></div><div id="perf"></div><div id="effects"></div><div id="stride"></div>
+  <div id="banner"></div><div id="hint"></div><div id="notices"></div><div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hit" hidden></div>
+  <div id="prompt"></div><div id="bonus" hidden></div><div id="perf"></div><div id="effects"></div><div id="stride"></div>
   <div id="danger-cue" hidden><b></b><span></span><i></i></div>
   <div id="trailhead" hidden></div><div id="structural" hidden></div>
   <div id="health"><div id="bag"></div><div id="gearstatus"></div><div id="credits"></div><div id="armor"></div><div id="hp"></div><div class="bar"><div id="life"></div></div></div>
@@ -634,13 +634,13 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
   </header>
   <main>
     <section id="home">
-      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V19.0  ·  CLOUDFLARE</div>
+      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V20.0  ·  CLOUDFLARE</div>
       <h1>DEAD<span>TIDE</span></h1>
       <div class="menu">
         <div class="choices">
           <div class="switch" role="group" aria-label="Map"><span>MAP</span>
             <button data-map="ashfield" aria-pressed="true">Ashfield</button><button data-map="vesper" aria-pressed="false">The Vesper</button>
-            <button data-map="town" aria-pressed="false">Old Town</button><button data-map="blackwater" aria-pressed="false">Blackwater</button><button data-map="pier" aria-pressed="false">Pier 13</button>
+            <button data-map="town" aria-pressed="false">Old Town</button><button data-map="blackwater" aria-pressed="false">Blackwater</button><button data-map="pier" aria-pressed="false">Pier 13</button><button data-map="fortress" aria-pressed="false">Blackpine Keep</button>
           </div>
           <div class="switch" role="group" aria-label="Game mode"><span>MODE</span>
             <button data-mode="survival" aria-pressed="true">Survival</button><button data-mode="hunt" aria-pressed="false">Boss Hunt</button>
