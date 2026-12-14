@@ -32,7 +32,7 @@ def modules():
     for path in sorted((SRC / "tide").glob("*.js")):
         data[path.relative_to(SRC).as_posix()] = read(path)
     bundles = []
-    for scene in ("survivors", "infected", "bosses", "architecture"):
+    for scene in ("survivors", "infected", "bosses", "architecture", "botany", "streets", "holdouts"):
         mesh = ROOT / "blender" / (scene + ".dtm")
         b = mesh.read_bytes()
         if b[:4] != b"DTM1" or b[4:36] != hashlib.sha256(mesh.with_suffix(".blend").read_bytes()).digest():

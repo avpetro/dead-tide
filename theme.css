@@ -521,3 +521,13 @@
 }
 #dialog #autoPixels[hidden]{display:none}
 #dialog .dt-quality-info{font:400 13px/1.4 system-ui,sans-serif;color:#bcc9c6;margin:7px 0 11px}
+
+/* Teal and amber match the deck fittings and the two field map symbols. */
+#prompt[data-kind=arc]{border-left-color:#78ecda}
+#prompt[data-kind=bell]{border-left-color:#ffb962}
+#prompt:is([data-kind=arc],[data-kind=bell]) small{color:#ddd7c9}
+
+#cross[data-post="bell"] { --post-color:#ffc36c }
+#cross[data-post="arc"] { --post-color:#80fff3 }
+#cross:is([data-post="arc"],[data-post="bell"]) :is(b,i) { background:var(--post-color) }
+#cross[data-post="bell"]::after { content:"";position:absolute;inset:-19px;width:36px;height:36px;border:1px solid #ffc36cbb;border-radius:50% }

@@ -1,6 +1,18 @@
-# Dead Tide v16.0
+# Dead Tide v17.0
 
 A first-person survival game for one to four players. Fight through five districts, escape the horde or hunt a boss.
+
+[Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
+
+## Fortify a building
+
+Hold **M** for the map. Each district has two upstairs **A** marks for Arc relays and two **S** marks for Storm bells on roofs. Use the stairs or climb a marked ladder. Press **P** near the post. Move or press **P** again to leave.
+
+* **Arc relay** — Hold the primary button for rapid pulses. Each station has 48 charges per wave. Keep this window open to use it.
+* **Storm bell** — Aim the gold ring at a nearby surface. Click to call down a delayed burst inside it. Each bell has five charges per wave.
+* **Boarding** — Press **K** near an upstairs window to spend 100 credits or use a prepaid kit from the trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for 15 credits each. Everyone sees the same damage.
+
+The squad shares each post's charge. Only one survivor can occupy it at a time. All posts recharge during the next break. The final straggler gets a direction, elevation and distance hint when out of easy reach.
 
 ![The infected lineup from the game](docs/infected.jpg)
 
@@ -8,7 +20,9 @@ A first-person survival game for one to four players. Fight through five distric
 
 Open **Infected** for all 11 enemies. In **Skins → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
 
-[Open the Blender collection](blender/README.md) for the four editable scenes, export instructions and a view of the new Bell Court building. The game places 33 reusable modules across 23 buildings in all five districts.
+[Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game places 68 reusable architectural modules across 23 buildings in all five districts.
+
+Post locations and balance live in [holdouts.js](src/tide/holdouts.js), window damage and costs in [climbers.js](src/tide/climbers.js). The network field `wire` now represents boards. [Street layout](src/tide/street-kit.js) and [tree placement](src/tide/botany.js) reuse Blender meshes across all maps. Distant houses are scenery.
 
 ## Edit the game on GitHub
 
@@ -59,9 +73,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v16 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v17 HTML file locally. One player chooses **Host private**, then shares the room code. Friends choose **Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **16.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **17.0** before joining.
 
 Pick a display name, district, run, difficulty and kit. One person clicks **Open lobby**. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -115,7 +129,8 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | C | Crouch or stand |
 | 1, 2, 3 or X | Select a primary slot or equip the Comet with 3 or X |
 | Hold U | Pick a gesture with the mouse or 1–8. Right-click to cancel. Friendly mode hides the two rude gestures |
-| G, H, K, Z | Grenade, medkit, window wire, lure |
+| G, H, K, Z | Grenade, medkit, board or repair an upstairs window, lure |
+| P | Mount or leave a defense post. Moving also disengages |
 | Mouse, R, wheel or Q | Aim and fire, reload, swap slots |
 | M, B, E | Hold to see the map, locate trader, interact. Hold E to repair or revive |
 | Y or middle click | Mark an enemy, supplies, a downed survivor or a regroup point |
