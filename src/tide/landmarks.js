@@ -286,7 +286,7 @@ export function buildLandmarks(scene,arena){
       if(['barricade','stairrail'].includes(b.kind))continue;
       if(b.kind==='furniture'){
         const tall=b.w<b.d;
-        place(b.x,b.z,tall?half:0,b.bottom);
+        place(b.x,b.z,(tall?half:0)+half*b.dir,b.bottom);
         const span=Math.max(b.w,b.d),depth=Math.min(b.w,b.d);
         // Furniture uses the same pivot, orientation and footprint as
         // cover in the shared simulation. Keep the running lane clear.
@@ -322,11 +322,13 @@ export function buildLandmarks(scene,arena){
         }
         if(b.prop==='seat'){
           box(0,.28,0,span-.36,.19,.29,iron);
-          for(const k of [-1,1])box(k*1.63,.13,0,.12,.28,1.23,dark);
-          for(let k=-2;k<=2;k++){
-            box(k*.88,.442,0,.79,.19,1.28,paint);
-            box(k*.88,.758,-.32,.79,.625,.16,steel);
-            box(k*.88,.758,-.215,.73,.46,.061,paint);
+          const n=Math.max(2,Math.round(span/.91)),pitch=span/n;
+          for(const k of [-1,1])box(k*span*.36,.13,0,.12,.28,depth-.1,dark);
+          for(let k=0;k<n;k++){
+            const x=(k-(n-1)/2)*pitch;
+            box(x,.442,0,pitch-.069,.19,depth-.04,paint);
+            box(x,.758,-depth*.33,pitch-.069,.625,.16,steel);
+            box(x,.758,-depth*.33+.105,pitch-.115,.46,.061,paint);
           }
           place();continue;
         }
@@ -371,7 +373,16 @@ export function buildLandmarks(scene,arena){
             for(let n=-1;n<=1;n++)box(n*span*.29,.75,side*(depth/2+.05),.31,.05,.1,ivory);
           }
         }
-        if(b.prop==='radio'){
+        if(b.prop==='rack'){
+          // Open storage above the doors reaches the top of the solid shelf.
+          for(const side of [-1,1])box(side*(span*.5-.052),(b.h+1.08)*.5,0,.1,b.h-1.08,depth,steel);
+          box(0,b.h-.036,0,span,.072,depth,steel);
+          for(let i=-1;i<=1;i++){
+            const w=span*.271,y=.35+.106*(i+1);
+            box(i*span*.299,1.084+y*.5,0,w,y,depth*.83,i?lead:paint);
+            box(i*span*.299,1.084+y*.5,depth*.42,w*.4,.08,.023,ivory);
+          }
+        }else if(b.prop==='radio'){
           for(const k of [-1,1]){
             box(k*span*.226,1.302,0,span*.421,.43,.8,dark);
             for(const side of [-1,1]){
@@ -380,12 +391,13 @@ export function buildLandmarks(scene,arena){
             }
           }
         }else if(b.prop==='lathe'){
+          const end=span*.5-.45;
           for(const i of [-1,1]){
-            box(i*1.59,1.29,0,.81,.52,1.33,paint);
-            beam([i*1.16,1.45,0],[i*1.71,1.45,0],.296,steel);
-            curved(ring,i*1.59,1.34,i*.74,.232,.232,.29,red);
+            box(i*end,1.29,0,.81,.52,depth-.31,paint);
+            beam([i*(end-.44),1.45,0],[i*(end+.12),1.45,0],.296,steel);
+            curved(ring,i*end,1.34,i*(depth*.5-.114),.232,.232,.29,red);
           }
-          beam([-1.31,1.451,0],[1.31,1.451,0],.143,iron);
+          beam([.23-end,1.451,0],[end-.23,1.451,0],.143,iron);
           box(.58,1.203,0,.26,.23,.99,warning);
         }else if(b.prop==='sample'){
           for(const i of [-1,0,1]){
@@ -407,8 +419,9 @@ export function buildLandmarks(scene,arena){
             box(x,1.204,-.326,.257,.092,.161,steel);
           }
         }else if(b.prop==='luggage'){
-          for(let i=-2;i<=2;i++){
-            const x=i*.793;
+          const count=Math.floor(span/.79);
+          for(let i=0;i<count;i++){
+            const x=(i-(count-1)/2)*.793;
             box(x,1.256,0,.7,.346,.63,i%2?0x5f3020:0x9c5e34);
             box(x,1.459,0,.17,.061,.076,brass);
             for(const side of [-1,1])box(x+side*.197,1.256,0,.064,.369,.65,ivory);
@@ -435,7 +448,7 @@ export function buildLandmarks(scene,arena){
         const angle=vertical?half*face:face>0?0:Math.PI;
         if(b.kind==='wall'&&span>5.71&&(!b.bottom||span>8.35)){
           place(b.x,b.z,angle,b.bottom);
-          if((vertical?sx:sz)*face<0||!b.bottom){
+          if(!b.bottom||(!kitAvailable()&&(vertical?sx:sz)*face<0)){
             const size=b.bottom?1.94:2.21;
             box(0,1.98,.221,size+.15,size+.15,.09,trim);
             plate(0,1.98,.28,size,size,16+style);
@@ -443,7 +456,7 @@ export function buildLandmarks(scene,arena){
             box(0,3.16,.46,size-.13,.057,.1,light,'lamp');
             patch(0,2.72,.335,3.67,2.39,light,'glow',true);
           }
-          if(span>7.25){
+          if(span>7.25&&(!b.bottom||!kitAvailable())){
             for(let j=-1;j<=1;j+=2){
               const q=j*span*.34;
               box(q,2.08,.221,1.47,1.32,.102,trim);

@@ -96,7 +96,7 @@ function setup(options){
   const home=$('home'),menu=home.querySelector('.menu'),choices=home.querySelector('.choices');
   const mast=document.createElement('div');mast.className='dt-mast';
   const eyebrow=home.querySelector('.eyebrow');
-  eyebrow.innerHTML='<b class="slashes"></b>Co-op zombie survival';
+  eyebrow.innerHTML='<b class="slashes"></b>Co-op zombie survival &nbsp; / &nbsp; v17.0';
   mast.append(eyebrow,home.querySelector('h1'),menu);
   const maps=choices.querySelector('[aria-label="Map"]');
   maps.className='dt-maps';

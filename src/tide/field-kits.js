@@ -1,6 +1,6 @@
 // Snapshot-safe rules used by both the supply post and the simulation.
 export const fieldKits={
-  repair:{name:'Repair',desc:'Rebuild barricades within 7 m and restore 20 plate.'},
+  repair:{name:'Repair',desc:'Mend boards and barricades within 7 m and restore 20 plate.'},
   flare:{name:'Flare',desc:'Throw a flare that draws the horde for 14 seconds.'},
   rescue:{name:'Rescue',desc:'Revive one ally and heal the squad within 5 m.'},
   battery:{name:'Battery',desc:'Extend nearby support by 9s and replenish reserves.'}

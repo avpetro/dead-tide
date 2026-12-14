@@ -91,7 +91,7 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v16.0 • '+arena.name;
+  document.title='Dead Tide v17.0 • '+arena.name;
   $('zone').textContent=arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -145,11 +145,11 @@ function showDialog(type){
     const groups=[
       ['Movement',[
         ['Move / look','W A S D / mouse'],['Sprint','Shift or double-tap W'],['Crouch / stand','C · '+(toggleCrouch?'toggle':'hold')],['Jump, climb or vault','Space'],
-        ['Tactical map','Hold M'],['Flashlight','L']]],
+        ['Tactical map','Hold M'],['Mount / leave defense post','P'],['Flashlight','L']]],
       ['Combat',[
         ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Equip Comet','3 or X · trader supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
-        ['Interact or sound alarm','E'],['Repair or revive','Hold E'],['Medkit / window wire','H / K'],['Emotes','Hold U · move or 1–8'],
+        ['Interact or sound alarm','E'],['Repair or revive','Hold E'],['Medkit / board or repair window','H / K'],['Emotes','Hold U · move or 1–8'],
         ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
       ['Supplies',[
         ['Locate '+storeFor(arena).name,'B'],['Trade at the counter','E'],['Sights & magazines','Attachments tab'],
@@ -464,6 +464,7 @@ function update(s){
   if(!state||state.map!==s.map||districtNow!==arena||s.bars.some((hp,j)=>!!hp!==!!state.bars[j])){
     arena=districtNow;collisions=solids(arena,s.bars);
   }
+  collisions.windowBoards=s.wires||[];
   if(s.found&&s.found!==state?.found){archive(s.map,s.found);updateJournal()}
   const rematch=state?.phase==='won'||state?.phase==='over';
   state=s;
@@ -654,7 +655,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyF')ctrl.tap=true;
   if(e.code==='KeyE')ctrl.buy=true;
   if(e.code==='KeyV'&&p?.hp)ctrl.deploy=true;
-  const item=({KeyT:'kit',KeyG:'grenade',KeyH:'med',KeyK:'wire',KeyZ:'lure'})[e.code];
+  const item=({KeyP:'post',KeyT:'kit',KeyG:'grenade',KeyH:'med',KeyK:'wire',KeyZ:'lure'})[e.code];
   if(item)ctrl.item=item;
   if(e.code==='KeyQ')swap();
   if(e.code==='Digit1'||e.code==='Numpad1')ctrl.slot=1;
@@ -669,7 +670,7 @@ addEventListener('keydown',e=>{
     ctrl.load=true;
   }
   if(e.code==='Space')ctrl.jump=true;
-  if(['KeyF','KeyR','Space'].includes(e.code))networkClock.press();
+  if(['KeyF','KeyR','KeyP','Space'].includes(e.code))networkClock.press();
 });
 addEventListener('keyup',e=>{
   keys.delete(e.code);
@@ -731,7 +732,7 @@ function frame(now){
   if(screen==='play'){
     // The host runs at 40 Hz. Draw the fractional part using the latest keys,
     // without accumulating any extra movement in authoritative match state.
-    const view=guest()&&p.hp&&!shop.active&&(ctrl.tap||ctrl.load)?
+    const view=guest()&&p.post==null&&p.hp&&!shop.active&&(ctrl.tap||ctrl.load)?
       actions.preview(p,{seq:seq+1,slot:ctrl.slot,tap:!!ctrl.tap,fire:!emotes.active&&(ctrl.fire||ctrl.tap||keys.has('KeyF')),
         load:!!ctrl.load&&!ctrl.loadAfterTap}):{...p};
     if(acc<0&&p.hp&&earlyMotion&&view.floor===earlyMotion.floor){
@@ -747,7 +748,7 @@ function frame(now){
     const target=spectator.select(state,view),watch=target!==view;
     const spectated=watch?spectator.frame(target,dt,clear,collisions):view;
     const look=watch?spectatorLook(ctrl,spectated,view,keys.has('Tab')):ctrl;
-    if(!shop.active)engine.draw(dt,state,watch?spectated:guest()?cameraCorrection.view(view,dt,clear,collisions):view,look);
+    if(!shop.active)engine.draw(dt,state,watch?spectated:guest()?cameraCorrection.view(view,dt,clear,collisions):view,look,collisions);
     drawAtlas(!shop.active&&keys.has('KeyM')&&!keys.has('Tab'),state,spectated,look.yaw);
     hudTime+=dt;
     if(hudTime>=.033){hud(hudTime,state,spectated,look,solo,code,collisions);overlay(state,view,spectated,arena,engine.camera,shop.active||keys.has('KeyM')||keys.has('Tab'));hudTime=0}

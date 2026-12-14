@@ -1,3 +1,4 @@
+import {posts,postPresent,boarded} from 'tide/holdouts.js';
 import {availableObjectives} from 'tide/operations.js';
 import {storeFor} from 'tide/stores.js';
 import {district} from 'tide/ruins.js';
@@ -421,8 +422,19 @@ function live(a,s,p,yaw){
       text('RUBBLE',xy(q.x),xy(q.z),'13px Cond',amber,'center');
     }
     ladders(a);
-    for(const q of s.wires||[])dot(xy(q.x),xy(q.z),3.7,paper);
+    for(const q of posts(s.map)){
+      if(!postPresent(a,q))continue;
+      const active=s.banks?.[q.index]?.[0]&&!boarded(q,s.wires);
+      const x=xy(q.x),y=xy(q.z),bell=q.kind==='bell';
+      dot(x,y,10.2,ink);dot(x,y,8.6,!active?muted:bell?amber:mint);
+      text(bell?'S':'A',x,y,'bold 13px Mono',ink,'center');
+    }
+    for(const q of s.wires||[])if(q.hp)dot(xy(q.x),xy(q.z),3.7,q.hp===100?mint:q.hp<=25?orange:amber);
     trader(a);
+    rect(35,637,596,27,'#07171cdf');
+    text('A  ARC RELAY · 2F',53,651,'bold 13px Mono',mint);
+    text('S  STORM BELL · ROOF',244,651,'bold 13px Mono',amber);
+    text('P  MOUNT / LEAVE',612,651,'13px Mono',paper,'right');
   }
   fieldStatus(s,basement);
   relayStatus(s.relay,basement);

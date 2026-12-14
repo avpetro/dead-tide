@@ -1,0 +1,193 @@
+// Both peers derive the same posts from the original survey. IDs stay stable when
+// a house falls. Only occupancy, spent charges and scheduled pulses are dynamic.
+import {arenaFor,dist,toBox,inside,clear,storey,windowKey} from 'tide/shared.js';
+import {roofHeight} from 'tide/roofs.js';
+
+const sites={
+  ashfield:[[0,3],[1,4]],vesper:[[1,2],[3,4]],town:[[1,3],[0,2]],
+  pier:[[0,3],[1,2]],blackwater:[[1,2],[0,3]]
+};
+const cache=new Map();
+// Survey the center of each candidate view once per district. Reject short
+// lanes blocked by an annex, a neighbouring house or rooftop equipment.
+function exposure(a,p,dx,dz){
+  let score=0;
+  const dy=1.13-p.floor-1.6;
+  for(const range of [8,12,16,20,25]){
+    if(segment(p,dx*range,dy,dz*range,a.fixed,1)<.997)continue;
+    if(segment(p,dx*range,dy,dz*range,a.floors,1)<.997)continue;
+    score+=range<=16?6:4;
+  }
+  return score||-100;
+}
+function windowPost(a,h){
+  let best=-Infinity,choice;
+  for(const w of h.windows){
+    if(w.rail||w.bridge||w.covered||w.floor!==storey)continue;
+    const {dx,dz}=w;
+    const x=w.x-dx*.99,z=w.z-dz*.99,p={x,z,floor:storey};
+    if(!inside(p,h)||toBox(p,h.stair)<.8||a.fixed.upper.some(o=>toBox(p,o)<.57))continue;
+    if(!a.fixed.upper.some(o=>o.kind==='sill'&&dist(o,w)<.04))continue;
+    const score=-(w.x*dx+w.z*dz)-.12*Math.abs(w.x*dz-w.z*dx)+(w.front?6:0)+exposure(a,p,dx,dz);
+    if(score<=best)continue;
+    best=score;
+    choice={...p,dx,dz,key:windowKey(w),kind:'arc',name:'Arc relay',limit:48};
+  }
+  return choice;
+}
+function roofPost(a,h){
+  const r=a.roofs[h.index];
+  let best=-Infinity,choice;
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    for(const f of [0,.23,-.23,.34,-.34]){
+      const x=r.x+dx*(r.w*.5-1.2)+dz*f*r.w,z=r.z+dz*(r.d*.5-1.2)+dx*f*r.d;
+      const p={x,z,floor:roofHeight};
+      if(r.access.some(l=>dist(l.high,p)<2.1)||r.cover.some(o=>toBox(p,o)<.72))continue;
+      const score=-(r.x*dx+r.z*dz)-Math.abs(f)*3+
+        (r.cover.some(o=>o.kind==='parapet'&&toBox(p,o)<1.6)?3:0)+exposure(a,p,dx,dz);
+      if(score<=best)continue;
+      best=score;choice={...p,dx,dz,kind:'bell',name:'Storm bell',limit:5};
+    }
+  }
+  return choice;
+}
+export function posts(map){
+  if(cache.has(map))return cache.get(map);
+  const a=arenaFor(map),out=[];
+  for(const [n,indices] of sites[a.id].entries())for(const index of indices){
+    const h=a.houses[index];
+    const post=n?roofPost(a,h):windowPost(a,h);
+    if(!post)throw Error('No clear defense post in '+h.name);
+    out.push({...post,index:out.length,house:index,place:h.name});
+  }
+  cache.set(map,out);
+  return out;
+}
+export function postPresent(a,q){
+  return !!q&&a.houses.some(h=>h.index===q.house)&&(!q.key||
+    a.fixed.upper.some(b=>b.kind==='sill'&&windowKey(b)===q.key));
+}
+export function boarded(q,wires){
+  return q.key&&wires?.some(w=>w.key===q.key&&w.hp>0);
+}
+function inReach(p,q,a,solid){
+  return p.hp>0&&!p.held&&!p.vault&&!p.shove&&(p.y||0)<.1&&
+    Math.abs(p.floor-q.floor)<.05&&dist(p,q)<1.46&&
+    postPresent(a,q)&&clear(p,q,0,solid);
+}
+export function nearPost(p,a,solid){
+  return posts(a.id).find(q=>inReach(p,q,a,solid));
+}
+export function resetPosts(g){
+  for(const p of g.players.values())p.post=null;
+  g.banks=posts(g.arena.id).map(q=>({left:q.limit,ready:0}));
+  g.storms=[];
+}
+export function bankState(g){
+  return g.banks?.map(b=>[b.left,Math.max(0,Math.round((b.ready-g.age)*100))])||[];
+}
+const tell=(g,p,text)=>g.emit('notice',{id:p.id,text});
+function enter(g,p){
+  const q=nearPost(p,g.arena,g.solid);
+  if(!q)return tell(g,p,'Hold M to find a defense post  ·  A upstairs  /  S roof');
+  if(boarded(q,g.wires))return tell(g,p,'Boards block the relay  ·  Try the other post');
+  if(!g.banks[q.index].left)return tell(g,p,'Recharges between waves');
+  if([...g.players.values()].some(t=>t.hp&&t.post===q.index))return tell(g,p,'Post occupied');
+  p.post=q.index;
+  p.reload=p.swap=p.vx=p.vz=p.speed=0;
+  g.emit('seatPost',{id:p.id,post:q.index});
+}
+
+// Clip a visual effect to the nearest visible surface. Height matters at sills
+// and on roofs. The same query drives the local preview and the room clock.
+function segment(p,dx,dy,dz,blocks,end){
+  const x=p.x,y=p.floor+1.6-.58*(p.crouch||0),z=p.z;
+  const u=1/(dx||1e-9),v=1/(dy||1e-9),w=1/(dz||1e-9);
+  for(const b of blocks){
+    const x1=(b.x0-x)*u,x2=(b.x1-x)*u;
+    if(Math.min(x1,x2)>end||Math.max(x1,x2)<0)continue;
+    const z1=(b.z0-z)*w,z2=(b.z1-z)*w;
+    let lo=Math.max(0,Math.min(x1,x2),Math.min(z1,z2));
+    let hi=Math.min(end,Math.max(x1,x2),Math.max(z1,z2));
+    if(lo>hi)continue;
+    const y1=((b.bottom||0)-y)*v,y2=y1+b.h*v;
+    lo=Math.max(lo,Math.min(y1,y2));
+    if(lo<=Math.min(hi,Math.max(y1,y2)))end=lo;
+  }
+  return end;
+}
+export function postAim(p,view,foes,solid,a,bell){
+  const y=p.floor+1.6-.58*(p.crouch||0),h=Math.cos(view.pitch);
+  const dx=-Math.sin(view.yaw)*h,dz=-Math.cos(view.yaw)*h,dy=Math.sin(view.pitch);
+  const cap=bell?40:34;
+  let end=dy<0?Math.min(cap,-y/dy):cap;
+  end=segment(p,dx,dy,dz,a.floors,segment(p,dx,dy,dz,solid,end));
+  let hit,score=1;
+  for(const e of foes){
+    if(e.hp<=0)continue;
+    const ox=e.x-p.x,oz=e.z-p.z,big=e.kind==='warden';
+    const base=(e.floor||0)+(e.air||0);
+    const eye=base+(big?2:e.kind==='skitter'?.73:1.13),oy=eye-y;
+    const along=ox*dx+oz*dz+oy*dy;
+    if(along<0||along>cap||along>end+(big?1.2:.65))continue;
+    const radius=along*.034+(big?1.36:.49);
+    const lateral=ox*dz-oz*dx,vertical=Math.max(0,Math.abs(oy-dy*along)-(big?1.2:.61));
+    const next=(lateral*lateral+vertical*vertical)/(radius*radius)+along*.005;
+    if(next>=score)continue;
+    if(segment(p,ox,oy,oz,solid,1)<.997||segment(p,ox,oy,oz,a.floors,1)<.997)continue;
+    score=next;hit={e,x:e.x,z:e.z,y:bell?base:eye};
+  }
+  if(hit)return hit;
+  if(bell&&(end>=cap||end<2.4||dy>=0))return null;
+  return {x:p.x+dx*end,y:Math.max(0,y+dy*end),z:p.z+dz*end};
+}
+export function workPost(g,p,i){
+  if(i.item==='post'){
+    if(p.post!=null)p.post=null;
+    else enter(g,p);
+    return true;
+  }
+  if(p.post==null)return false;
+  const q=posts(g.arena.id)[p.post],bank=g.banks[p.post];
+  if(i.f||i.r||i.jump||i.slot||i.use||i.item||!inReach(p,q,g.arena,g.solid)||boarded(q,g.wires)){
+    p.post=null;return false;
+  }
+  if(!i.fire||g.phase!=='wave'||bank.ready>g.age||!bank.left)return true;
+  const bell=q.kind==='bell',aim=postAim(p,p,g.foes,g.solid,g.arena,bell);
+  if(!aim){
+    if(i.tap)tell(g,p,'Move the marker onto a nearby surface');
+    return true;
+  }
+  const {x,y,z,e}=aim;
+  bank.ready=g.age+(bell?1.58:.119);bank.left--;
+  const fx={id:p.id,post:q.index,x,y,z};
+  if(bell)g.storms.push({...fx,at:g.age+.76});
+  else if(e)g.damage(p,e,66,false,false,'arc');
+  g.emit('postPulse',{...fx,bell,hit:!!e});
+  if(!bank.left){
+    tell(g,p,'Post depleted  ·  Recharges between waves');
+    p.post=null;
+  }
+  return true;
+}
+export function tickPosts(g){
+  for(const p of g.players.values())if(p.post!=null){
+    const q=posts(g.arena.id)[p.post];
+    if(!inReach(p,q,g.arena,g.solid)||boarded(q,g.wires))p.post=null;
+  }
+  for(let j=g.storms.length-1;j>=0;j--){
+    const q=g.storms[j];
+    if(q.at>g.age)continue;
+    g.storms.splice(j,1);
+    const p=g.players.get(q.id);
+    if(!p||!postPresent(g.arena,posts(g.arena.id)[q.post]))continue;
+    let count=0;
+    for(const e of g.foes){
+      const d=dist(e,q);
+      if(d>4.4||e.hp<=0||Math.abs((e.floor||0)+(e.air||0)-q.y)>2.3)continue;
+      if(!clear({x:q.x,z:q.z,floor:e.floor},e,0,g.solid))continue;
+      g.damage(p,e,Math.round(248-25*d),false,false,'storm');count++;
+    }
+    g.emit('storm',{id:q.id,x:q.x,y:q.y,z:q.z,count});
+  }
+}

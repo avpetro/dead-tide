@@ -1,3 +1,4 @@
+import {makePosts} from 'tide/post-fx.js';
 import {ChestRig,cameraFov} from 'tide/chest-rig.js';
 import {activeEmote} from 'tide/emote-cards.js';
 import {drawEmotes} from 'tide/emotes.js';
@@ -76,7 +77,7 @@ export async function graphics(){
   const cam=new T.PerspectiveCamera(baseFov,innerWidth/innerHeight,.052,290);
   const status=createStatusEffects(),infected=createInfectedFX();
   const gear=createGear(),levels=new Map;
-  let scene,yard,arena,updateStations,updateCases,visibility,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,gesture=0,castKind;
+  let scene,yard,arena,updateStations,updateCases,visibility,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt,gesture=0,castKind;
   const ring=new T.Group(),rings=[];
   for(const [inner,outer,opacity] of [[0,1,.09],[.977,1,.82],[.935,.948,.54],[.94,1,.92]]){
     const mesh=new T.Mesh(new T.RingGeometry(inner,outer,96),new T.MeshBasicMaterial({color:0xff4308,transparent:true,depthWrite:false,opacity,side:T.DoubleSide,toneMapped:false,blending:T.AdditiveBlending}));
@@ -117,9 +118,9 @@ export async function graphics(){
       const damage=buildDemolition(area,arena);
       const hideSurface=buildBelow(area,arena);
       const showGates=buildEntrances(area,arena);
-      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm),placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena),buildEffects(area)])
+      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm),placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena),buildEffects(area),makePosts(area,arena)])
     }
-    [scene,yard,updateStations,updateCases,visibility,hall,updateGates,updateField,updateVendor,updateDamage,updateWire,effects]=levels.get(arena.id);
+    [scene,yard,updateStations,updateCases,visibility,hall,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt]=levels.get(arena.id);
     scene.add(flash,ring,pulse,zone,status.pool,impacts.root,trails.root,infected.root);ring.visible=false;
     bakeShadows()
   }
@@ -182,6 +183,7 @@ export async function graphics(){
   const from=[0,0,0],to=[0,0,0];
   function event(ev,p,players){
     listener=p;
+    if(ev.type==='postPulse'||ev.type==='storm')postArt?.cue(ev,trails,!fxMotion);
     infected.event(ev,p);
     if(ev.type==='horror'){
       const d=dist(ev,p);
@@ -278,7 +280,7 @@ export async function graphics(){
     if(d.textContent!==txt)d.textContent=txt;
   }
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),bounds=new T.Sphere();
-  function draw(dt,state,p,ctrl){
+  function draw(dt,state,p,ctrl,solid){
     select(state.map||'pier');
     if(rig.actor!==undefined&&rig.actor!==p.id){
       ads=recoil=gesture=progress=shake=0;activeReload=null;activeGun=null;
@@ -324,7 +326,7 @@ export async function graphics(){
       }else progress=progress===0?elapsed:Math.max(elapsed,Math.min(progress+dt,elapsed+.049));
     }else{progress=0;activeReload=null}
     const flip=activeEmote(p,state.age)==='flip';
-    const aiming=ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
+    const aiming=p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
     // A finite transition aligns hands, field of view and input on the same frame.
     const zoom=effectiveZoom(gun.zoom,load.sight);
     const raise=zoom===4?.22:zoom===2?.19:p.gun==='tempest'?.21:.155;
@@ -332,7 +334,7 @@ export async function graphics(){
     const pose=ads*ads*(3-2*ads);
     const view=sightView(gun,ads,load.sight);
     ctrl.lookScale=view.sensitivity*lerp(1,ctrl.adsSpeed||1,pose);
-    const hideGear=lens(gun.zoom,ads,load.sight);
+    const hideGear=lens(gun.zoom,ads,load.sight)||p.post!=null;
     const body=rig.update(p,ctrl,dt,pose,view.zoom,shake,recoil);
     const hdr=mode!==0&&pass.available;
     const effect=hdr&&ctrl.bodyLens!==false?1:0;
@@ -461,6 +463,7 @@ export async function graphics(){
       }
     }
     fxMotion=reduced?.matches?0:body.motion;
+    postArt(t,state,p,ctrl,label,arena,solid);
     trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
     yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
     const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);

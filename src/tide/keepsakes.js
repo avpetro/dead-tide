@@ -311,6 +311,15 @@ export function dressWall(k,h,b,len,edge,side,hotel,light){
   if(len<.79||outer&&side===1||b.kind!=='partition'&&!outer)return;
   const rnd=seed((h.index*11+side*3+b.x*157.1+b.z*3.91+b.bottom*71.08)*3151|0);
   const style=h.style;
+  // Project fixtures onto this face only. A phone cord or a shallow bookcase
+  // still sticks through a headboard if it shares the same strip of wall.
+  const nx=b.dx*side,nz=b.dz*side;
+  const clear=(u,half)=>!h.pieces.some(p=>{
+    if(!p.fitted||p.bottom!==b.bottom)return false;
+    const x=p.x-b.x,z=p.z-b.z;
+    const forward=x*nx+z*nz-edge,depth=(nx?p.w:p.d)/2;
+    return forward>0&&forward<depth+.35&&Math.abs(x*nz-z*nx-u)<half+(nx?p.d:p.w)/2;
+  });
   k.at(0,0,side*(edge+.017),side<0?PI:0,()=>{
     if(!hotel&&!b.bottom&&outer&&len>2.37){
       blinds(k,h,b,len,light,rnd);return;
@@ -318,7 +327,7 @@ export function dressWall(k,h,b,len,edge,side,hotel,light){
     // Two locations have their own story walls, directly opposite the final find.
     const f=style===1&&!hotel&&b.bottom&&Math.abs(b.x-24.05)<.05&&side>0&&len>4;
     const v=serviceWall(h,b,hotel)&&side<0;
-    if(!hotel&&rnd()>.51)panel(k,len*.5-.39,1.34);
+    if(!hotel&&rnd()>.51&&clear(len*.5-.39,.12))panel(k,len*.5-.39,1.34);
     if(len<1.63||hotel&&side<0&&len>3.84&&!v)return;
     const u=(rnd()-.5)*Math.min(1.7,len-1.57);
     const n=rnd();
@@ -330,15 +339,16 @@ export function dressWall(k,h,b,len,edge,side,hotel,light){
         keepsake(k,j,x,y,.14+i*.005,.416,.5,0xe9dcbe,.22*(rnd()-.5));
         k.box(x-.03,y+.215,.173,.039,.042,.028,0x9d1515,'trim');
       }
-      if(len>3.32)phone(k,-1.2,1.61);
+      if(len>3.32&&clear(-1.2,.3))phone(k,-1.2,1.61);
     }else if(n<.15){
       clock(k,u,2.36);
     }else if(n<.25||style===3&&hotel&&n<.5){
       frame(k,hotel?(style===3?8:9):(style===2?2:3),u,1.897,.743,.936,.074*(rnd()-.5),hotel?0xac864d:wood);
     }else if(n<.41&&len>2.79&&!outer){
-      books(k,u,1.197,Math.min(1.57,len-.71));
+      if(clear(u,.85))books(k,u,1.197,Math.min(1.57,len-.71));
     }else if(n<.48){
-      phone(k,u,1.5);
+      const spot=[u,-len/2+.55,len/2-.55].find(x=>clear(x,.32));
+      if(spot!==undefined)phone(k,spot,1.5);
     }else if(n<.69&&!hotel){
       frame(k,12,u,2.083,1.064,.908,(rnd()-.5)*.28);
       if(len>3.68){
@@ -370,18 +380,22 @@ export function occupied(k,h,hotel){
     const bed=b.detail==='bed',table=b.detail==='dinner'||b.detail==='table',seat=b.detail==='sofa';
     if(!bed&&!table&&!seat)continue;
     const y=b.bottom||0;
-    // The rug shares the footprint of the furniture and cannot cross a stair opening.
-    const w=b.w+1.234,d=b.d+1.358;
-    const s=h.stair;
-    if(b.x+w/2>s.x0&&b.x-w/2<s.x1&&b.z+d/2>s.z0&&b.z-d/2<s.z1)continue;
-    if(b.x-w/2<h.x0||b.x+w/2>h.x1||b.z-d/2<h.z0||b.z+d/2>h.z1)continue;
-    if(!hotel||h.style!==3)keepsake(k,7,b.x,y+.038+rnd()*.002,b.z,w,d,
-      hotel?0xebd4ad:h.style%2===0?0x91b6c3:0xc6b690,(rnd()-.5)*.115,true);
+    const across=bed?b.w>b.d:b.d>b.w;
+    const angle=(across?H:0)+b.dir*H;
     if(bed&&hotel&&h.style===2){
-      // Mislaid night-service ticket on the coverlet, near the foot.
-      keepsake(k,10,b.x-.343,y+.815,b.z+1.076,.253,.384,0xffefd3,-.163,true);
-      if(b.z>10)k.mark(6,b.x+.295,y+.817,b.z+.502,1.204,1.121,.088,true);
+      k.at(b.x,y,b.z,angle,()=>keepsake(k,10,.095,.803,.887,.253,.384,0xffefd3,-.163,true));
     }
+    // Fitted rugs extend out from the wall. Stop the pile short of other
+    // rooms, stair openings and the ends of the building.
+    const shift=b.fitted?.64:0;
+    const x=b.x+Math.sin(angle)*shift,z=b.z+Math.cos(angle)*shift;
+    const w=b.w+(b.fitted?(across?1.22:.15):1.234);
+    const d=b.d+(b.fitted?(across?.15:1.22):1.358);
+    const intersects=s=>x+w/2>s.x0&&x-w/2<s.x1&&z+d/2>s.z0&&z-d/2<s.z1;
+    if(intersects(h.stair)||h.pieces.some(p=>p.kind==='partition'&&p.bottom===y&&intersects(p)))continue;
+    if(x-w/2<h.x0||x+w/2>h.x1||z-d/2<h.z0||z+d/2>h.z1)continue;
+    if(!hotel||h.style!==3)keepsake(k,7,x,y+.038+rnd()*.002,z,w,d,
+      hotel?0xebd4ad:h.style%2===0?0x91b6c3:0xc6b690,b.fitted?0:(rnd()-.5)*.115,true);
   }
   if(!hotel&&h.style===1){
     const x=h.x0+1.82,z=h.z1-4.54;

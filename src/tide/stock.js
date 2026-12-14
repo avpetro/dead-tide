@@ -3,7 +3,7 @@ export const supplies={
   med:{name:'Medkit',key:'H',cost:100,max:3,desc:'Recover 60 health. Kept if already healthy.'},
   plate:{name:'Body plate',key:'Auto',cost:180,max:50,desc:'Wear immediately. Absorbs 50 damage before health.'},
   life:{name:'Self-revive',key:'Auto',cost:400,max:1,desc:'Get back up with 60 health after 2 seconds, even solo.'},
-  wire:{name:'Window wire',key:'K',cost:95,max:8,desc:'Seal an upstairs window against climbing infected.'},
+  wire:{name:'Board kit',key:'K',cost:80,max:8,desc:'Four planks for an upstairs window. Save 20 CR by buying here.'},
   grenade:{name:'Impact grenade',key:'G',cost:125,max:4,desc:'Throw an explosive that damages groups and breaks walls.'},
   rocket:{name:'Comet launcher',key:'3 / X',cost:375,max:2,desc:'Equip a rocket launcher in slot 3. One charge per purchase.'},
   lure:{name:'Noise lure',key:'Z',cost:80,max:3,desc:'Throw a beacon to divert nearby infected for 9 seconds.'}

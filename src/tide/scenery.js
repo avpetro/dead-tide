@@ -2,6 +2,7 @@
 // finish and building so damage can hide one structure without rebuilding
 // the neighbourhood. Cached primitives avoid an allocation per fence slat.
 import * as T from 'three';
+import {canopyMaterial} from 'tide/botany.js';
 import {geometryFor} from 'tide/packs.js';
 import {wearAtlas} from 'tide/aftermath.js';
 import {outline,sections,updateDetail} from 'tide/detail.js';
@@ -100,6 +101,7 @@ export function finishes(hotel){
       side:T.DoubleSide,vertexColors:true,shadowSide:T.DoubleSide});
     m.userData.gain=2.46;
   }
+  all.canopy=canopyMaterial(hotel);
   all.trace=wearAtlas();all.trace.userData.gain=1.68;
   // Mortar leaks should stain the finish underneath. Use a separate
   // transparent pass for the soft edges, keep the debris cutouts crisp.

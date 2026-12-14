@@ -35,7 +35,8 @@ function coach(s,p,arena){
   if(s.age<35&&s.players.some(q=>!q.hp))return 'Hold E beside a downed teammate to revive';
   if(s.age<28)return 'C crouch   ·   Jump toward a ledge to climb';
   if(s.age<32)return 'Hold U for reactions   ·   Release to send';
-  if(s.age<40&&s.age>32)return 'Hold E to repair broken boards   ·   K place wire';
+  if(s.age<40&&s.age>32)return 'Hold E to repair barricades   ·   K board or repair windows';
+  if(s.age<47&&s.age>=40)return 'Hold M to find defense posts   ·   P to mount or leave';
   if(s.age>55){
     training=false;try{localStorage.setItem('tide-schooled','1')}catch{}
   }

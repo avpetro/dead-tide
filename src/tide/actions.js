@@ -1,7 +1,7 @@
 import {DT,dist,clamp,sameLevel,inside,clear} from 'tide/shared.js';
 import {supplies} from 'tide/stock.js';
 import {damageStructure} from 'tide/ruins.js';
-import {installWire} from 'tide/climbers.js';
+import {boardWindow} from 'tide/climbers.js';
 import {platformHeight,roofHeight} from 'tide/roofs.js';
 
 function notice(g,p,text){g.emit('notice',{id:p.id,text})}
@@ -23,13 +23,17 @@ export function launchComet(g,p){
 export function useItem(g,p,kind,flare=false){
   if(kind==='rocket')return;
   if(!p.hp||p.vault||p.itemDelay>g.age||!Object.hasOwn(supplies,kind)||supplies[kind].key==='Auto')return;
+  if(kind==='wire'){
+    const error=boardWindow(g,p);
+    if(error)return notice(g,p,error);
+    p.itemDelay=g.age+.46;
+    return;
+  }
   if(!flare&&!p.bag[kind])return notice(g,p,'Visit the trader for '+supplies[kind].name.toLowerCase()+'  ·  B to locate');
   if(kind==='med'){
     if(p.hp>=100)return notice(g,p,'Health full  ·  Medkit kept');
     p.hp=Math.min(100,p.hp+60);
     notice(g,p,'Medkit used  ·  '+Math.ceil(p.hp)+' health');
-  }else if(kind==='wire'){
-    if(!installWire(g,p))return notice(g,p,'Stand beside an unwired upstairs window');
   }else{
     const q=projectile(g,p,kind,flare);
     g.emit('cast',{id:p.id,x:q.x,z:q.z,floor:q.y,kind});

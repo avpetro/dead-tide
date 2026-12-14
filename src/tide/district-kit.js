@@ -26,6 +26,45 @@ const district={
     [['filter',iron],['filter',iron]]
   ]
 };
+// Upper solid bays have no collision openings. They carry a different
+// architectural feature on each lot, from the glazed winter gardens of
+// Ashfield to Blackwater's exposed plant. A 4.6 m bay can telescope to
+// fit either side of a ladder. Its sill and head never change height.
+const bays={
+  ashfield:['oriel','fanlight','palladio','cedar','timber','oculus'],
+  vesper:['sunray','lift','mirror','rose','lyre'],
+  town:['clock','fish','lancet','loggia'],
+  pier:['rescue','cooling','signal','portholes'],
+  blackwater:['boiler','machine','grid','aqua']
+};
+const eaves=['kingpost','gambrel','eyebrow','sawtooth','alpine','step'];
+const foundations={
+  ashfield:['fieldstone','plinth','fieldstone','lattice','plinth','lattice'],
+  vesper:['flute','flute','flute','flute','flute'],
+  town:['plinth','fieldstone','plinth','flute'],
+  pier:['bumper','girder','bumper','girder'],
+  blackwater:['girder','girder','girder','girder']
+};
+
+function availableBay(roof,b,width,preferred=0,limit=5.53){
+  const half=width*.5;
+  let spans=[[-half,half]];
+  for(const l of roof.access){
+    if(l.dx!==b.dx||l.dz!==b.dz)continue;
+    const u=(l.x-b.x)*b.dz-(l.z-b.z)*b.dx;
+    spans=spans.flatMap(([low,high])=>[
+      [low,Math.min(high,u-.83)],[Math.max(low,u+.83),high]
+    ]).filter(([lo,hi])=>hi>lo);
+  }
+  const target=Math.min(limit,width);
+  const options=spans.map(([lo,hi])=>{
+    const w=Math.min(target,hi-lo);
+    return {u:Math.max(lo+w/2,Math.min(hi-w/2,preferred)),w};
+  });
+  const quality=o=>o.w-.13*Math.abs(o.u-preferred);
+  return options.sort((x,y)=>quality(y)-quality(x))[0];
+}
+
 // Keep the primitives when running an older or incomplete scenery pack.
 export function kitAvailable(){
   return !!districtMesh('kit-sash');
@@ -63,6 +102,23 @@ export function districtPlan(a,h){
       attach(b,'course',0,b.bottom+skirt,.167,w-.009,b.h-skirt,1,finish,palette[id][style]);
     }
     if(b.kind!=='wall'||w<1.25)continue;
+    if(b.bottom&&w>4){
+      const room=availableBay(roof,b,w-1.42);
+      if(room&&room.w>2.22){
+        const name=bays[id][style];
+        const material=hotel?brass:house?paint:pier||works?iron:style===2?stone:paint;
+        attach(b,'bay-'+name,room.u,4.49,hotel?.257:.206,room.w/4.6,1,1,material);
+      }
+    }
+    if(!b.bottom&&w>1.65){
+      const base=foundations[id][style];
+      const count=Math.max(1,Math.round(w/3.4));
+      for(let i=0;i<count;i++){
+        const u=w*((i+.5)/count-.5);
+        attach(b,base,u,.028,hotel?.21:.189,(w-.05)/count,1,1,
+          hotel?brass:pier||works?iron:base==='lattice'?'clapboard':stone);
+      }
+    }
     if(hotel){
       if(w>3.1)for(const side of [-1,1])attach(b,'reed',side*(w/2-.39),b.bottom,.17,1,1,1,brass);
       continue;
@@ -100,6 +156,15 @@ export function districtPlan(a,h){
       else if(industrial&&win)attach(q,'brace',u,y+.84,.20,1,1,1,iron);
     }
   }
+  // The pediment is fixed to the outside of the fascia, clear of
+  // the walkable roof and both roof access routes.
+  if(house){
+    const face={x:h.x-h.sx*h.w/2,z:h.z,dx:-h.sx,dz:0};
+    const door=h.doors.find(q=>q.front&&!q.board);
+    const preferred=door?(h.z-door.z)*face.dx:0;
+    const bay=availableBay(roof,face,h.d-1.12,preferred,[8.62,7.96,8.41,6.77,9.2,7.48][style]);
+    if(bay&&bay.w>3.3)attach(face,'gable-'+eaves[style],bay.u,7.732,.034,bay.w/8,1,1,'clapboard');
+  }
   const roofTypes=house||hotel?district[id]:district[id][style];
   roof.cover.filter(b=>b.kind==='equipment').forEach((b,i)=>{
     const [part,mat]=roofTypes[i],turn=b.slope==='z';
@@ -113,6 +178,14 @@ export function installDistrict(k,a,h){
   if(!kitAvailable())return;
   for(const [id,x,y,z,w,height,d,yaw,mat,tint] of districtPlan(a,h)){
     const geometry=districtMesh('kit-'+id);
-    if(geometry)k.put(geometry,x,y,z,w,height,d,tint,mat,yaw);
+    if(!geometry)continue;
+    k.put(geometry,x,y,z,w,height,d,tint,mat,yaw);
+    // Gilt and enamel name plates are readable from street level. The
+    // lettering lives in the same destructible batch as the carved base.
+    if(id.startsWith('bay-')&&(a.id==='vesper'||a.id==='ashfield')&&k.sign){
+      const gilded=a.id==='vesper';
+      k.sign(h.name.toUpperCase(),x+Math.sin(yaw)*.405,y+.185,z+Math.cos(yaw)*.405,
+        3.038*w,.287,gilded?'#251e18':'#253430',gilded?'#ffdc94':'#f4e9c7','serif',yaw,false);
+    }
   }
 }

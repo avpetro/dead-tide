@@ -105,7 +105,7 @@ vec2 washAt=wearUV;
 vec2 damp=texture2D(stainMap,washAt*.078).rg;
 float coat=clamp(1.+(damp.x-.32)*.71,.72,1.25);
 float wall=1.-abs(wN.y);
-float wet=clamp((damp.r-.37)*3.75,0.,1.);
+float roomWet=clamp((damp.r-.37)*3.75,0.,1.);
 vec3 flood=spill*mix(.56,1.,lightsHere.a)*(1.-late*interference);
 // Let wear in the underlying surface break up large lamp pools. Roll off
 // their brightest centres so the stone texture survives by a sconce.
@@ -136,8 +136,8 @@ float sheen=pow(max(0.,1.-abs(dot(wN,toEye))),3.);
 // never reflect the chandeliers like the trim along its edges.
 float gloss=1.-smoothstep(.3,.88,roughnessFactor)*mix(.46,.96,late);
 reflectedLight.indirectSpecular+=mix(vec3(.025,.03,.042),vec3(.009,.012,.02),late)
-  *(.35+.75*wet)*sheen*lightsHere.a*gloss;
-reflectedLight.indirectSpecular+=flood*(.001+.026*sheen)*(.37+.63*wet)*gloss;
+  *(.35+.75*roomWet)*sheen*lightsHere.a*gloss;
+reflectedLight.indirectSpecular+=flood*(.001+.026*sheen)*(.37+.63*roomWet)*gloss;
 // Broad, angle-dependent reflections of nearby practical lights on
 // brass and painted metal. The matte hotel floors receive none.
 if(sceneDetail>2.5&&metalnessFactor>.08&&roughnessFactor<.64){
@@ -150,7 +150,7 @@ if(sceneDetail>2.5&&metalnessFactor>.08&&roughnessFactor<.64){
 const reflection=`
 vec3 dirSky=reflect(-toEye,wN);
 vec2 skyUV=vec2(atan(dirSky.z,dirSky.x)*.15915494+.5,asin(clamp(dirSky.y,-1.,1.))*.31830988+.5);
-vec3 skyline=textureLod(streetSky,skyUV+washAt*.00006,1.9+.78*wet).rgb;
+vec3 skyline=textureLod(streetSky,skyUV+washAt*.00006,1.9+.78*roomWet).rgb;
 reflectedLight.indirectSpecular+=skyline*(.131+.417*sheen)*lightsHere.a*coat;
 `;
 // Scatter light in the air between eye and receiver. The same room field

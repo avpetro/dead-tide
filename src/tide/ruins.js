@@ -89,9 +89,9 @@ function install(game,states){
   for(let i=0;i<a.bars.length;i++)if(a.bars[i].disabled){
     game.bars[i]=0;game.repair[i]=0;
   }
-  game.cases=entries(a);game.solid=solids(a,game.bars);game.route=buildGraph(a);
   if(game.wires?.length)game.wires=game.wires.filter(w=>a.fixed.upper.some(b=>
     b.kind==='sill'&&Math.abs(b.x-w.x)<.04&&Math.abs(b.z-w.z)<.04));
+  game.cases=entries(a);game.solid=solids(a,game.bars,game.wires);game.route=buildGraph(a);
   for(const e of game.foes){e.edge=e.goal=null;e.repath=0}
 }
 

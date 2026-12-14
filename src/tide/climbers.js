@@ -1,8 +1,9 @@
 // Window anchors come from the remaining sills in this particular match.
 // Compute them once per immutable layout, including the two original shops.
-import {DT,storey,clear,dist,inside,clamp,slide,toBox} from 'tide/shared.js';
+import {DT,storey,clear,dist,inside,clamp,slide,toBox,windowKey,intersect} from 'tide/shared.js';
 import {nimble,haulTime} from 'tide/traversal.js';
 import {ladderStep} from 'tide/roofs.js';
+import {twistAt} from 'tide/campaign.js';
 
 const layouts=new WeakMap();
 function windows(a){
@@ -16,7 +17,7 @@ function windows(a){
     const vertical=b.w<b.d,dx=vertical?Math.sign(2*b.x-h.x0-h.x1):0;
     const dz=vertical?0:Math.sign(2*b.z-h.z0-h.z1);
     const width=Math.max(b.w,b.d);
-    const key=Math.round(b.x*1000)+','+Math.round(b.z*1000);
+    const key=windowKey(b);
     const pane={key,x:b.x,z:b.z,floor:storey,width,dx,dz,house:h.index??a.houses.indexOf(h)};
     const anchors=[];
     for(const offset of [0,-.54,.54,-1,1]){
@@ -51,14 +52,51 @@ export function nearbyWindow(p,a,wires=[]){
   }
   return found?{...found,hp:wires.find(w=>w.key===found.key)?.hp||0}:null;
 }
-export function installWire(game,p){
+// Retain wire as the short inventory / network key in existing saves and
+// delta frames. One prepaid kit fits an entire window. Patch only the missing
+// planks on damaged windows, keeping the kit for the next empty opening.
+export const plankHealth=25;
+export const plankCount=w=>Math.ceil(w.hp/plankHealth);
+export function windowQuote(p,w){
+  const kit=!w.hp&&p.bag?.wire>0;
+  return {kit,cost:w.hp?(4-plankCount(w))*15:kit?0:100};
+}
+function mendWindow(game,p,w,cost=0,kit=false){
+  const repaired=w.hp>0;
+  if(repaired)p.repairs++;
+  w.hp=100;
+  game.emit('wire',{x:w.x,z:w.z,floor:storey,id:p.id,install:true,repaired,cost,kit});
+}
+export function boardWindow(game,p){
   const w=nearbyWindow(p,game.arena,game.wires);
-  if(!w||w.hp===100)return false;
+  if(!w)return 'Stand beside an upstairs window';
+  if(w.hp===100)return 'All four planks are intact';
+  const {box}=windows(game.arena).result.get(w.key);
+  // Never spend credits to put a board through someone already crossing.
+  for(const q of game.players.values()){
+    const v=q.vault;
+    if((v?.window||v?.climb==='window')&&intersect(v.x,v.z,v.tx-v.x,v.tz-v.z,box,.3)<=1)return 'Window in use';
+  }
+  if(game.foes.some(e=>e.hp>0&&e.crossing?.key===w.key&&e.crossing.t>.7))return 'Clear the window first';
+  const {cost,kit}=windowQuote(p,w);
+  if(p.points<cost)return 'Need '+(cost-p.points)+' more credits';
+  if(kit)p.bag.wire--;
+  else{p.points-=cost;p.buys++;}
   const old=game.wires.find(q=>q.key===w.key);
-  if(old)old.hp=100;
-  else game.wires.push({...w,hp:100});
-  game.emit('wire',{x:w.x,z:w.z,floor:storey,install:true});
-  return true;
+  if(!old)game.wires.push(w);
+  mendWindow(game,p,old||w,cost,kit);
+}
+export function patchWindows(game,p){
+  if(p.floor!==storey)return 0;
+  let n=0;
+  const {result}=windows(game.arena);
+  for(const w of game.wires){
+    if(!w.hp||w.hp>=100||dist(p,w)>7||!result.has(w.key))continue;
+    const side={x:w.x-.24*w.dx,z:w.z-.24*w.dz};
+    if(!clear(p,side,0,game.solid))continue;
+    mendWindow(game,p,w);n++;
+  }
+  return n;
 }
 export function tickWires(game){
   if(!game.wires.length)return;
@@ -118,11 +156,26 @@ function ascend(game,e,dt){
   if(!windows(game.arena).result.has(c.key)){
     release(e,low);return;
   }
-  if(c.fall){
-    // A repelled climber first loses its grip, then drops under gravity.
-    const distance=Math.max(0,c.fallHeight-8.25*(c.fall+=dt)**2);
-    e.floor=distance;c.t=.63*distance/c.fallHeight;
-    if(!distance){release(e,low);e.hurt=.18;e.wallDelay=4}
+  // Hold on the exterior face. A climber visibly draws back, lunges,
+  // breaks a single plank, then winds up again. Freeze slows that clock.
+  const boards=c.t>=.63&&c.t<=.7&&game.wires.find(w=>w.key===c.key&&w.hp>0);
+  if(boards){
+    const rate=twistAt(game)==='Brittle timber'?2:1;
+    c.beat=(c.beat??.55)+dt*rate;
+    const wind=clamp((c.beat-.62)/.38,0,1);
+    const reach=Math.sin(Math.PI*wind);
+    c.t=.66-.029*reach+.035*wind;
+    e.x=low.x+(wind*.16-reach*.09)*(high.x-low.x);
+    e.z=low.z+(wind*.16-reach*.09)*(high.z-low.z);
+    const lip=4.14-.12*reach+.23*wind;
+    e.floor=clamp(lip,e.floor-dt*4,e.floor+dt*4);
+    e.attack=wind*.31;
+    if(c.beat>=1){
+      boards.hp=Math.max(0,boards.hp-plankHealth);
+      game.emit('wire',{x:boards.x,z:boards.z,floor:storey,install:false,
+        broken:boards.hp===0,left:plankCount(boards)});
+      c.beat=-.18;
+    }
     return;
   }
   const t=c.t=Math.min(1,c.t+dt/c.duration);
@@ -131,18 +184,10 @@ function ascend(game,e,dt){
   const travel=ramp(.758,.944,t);
   const pulse=Math.sin(8*Math.PI*climb);
   const rise=climb-.021*pulse;
-  e.floor=4.69*rise-.89*ramp(.91,1,t);
+  const height=4.69*rise-.89*ramp(.91,1,t);
+  e.floor=c.beat!=null&&t<.81?Math.max(height,e.floor):height;
   e.x=low.x+(high.x-low.x)*travel;
   e.z=low.z+(high.z-low.z)*travel;
-  if(t>=.65&&t<.82){
-    const wire=game.wires.find(w=>w.key===c.key&&w.hp>0);
-    if(wire){
-      wire.hp=Math.max(0,wire.hp-25);
-      game.emit('wire',{x:wire.x,z:wire.z,floor:storey,broken:wire.hp===0,install:false});
-      // A complete wire repels four attempts, including the breaking hit.
-      c.fall=DT;c.fallHeight=e.floor;e.hurt=.18;return;
-    }
-  }
   if(t===1)release(e,high);
 }
 function routeToWindow(game,e,house,target){

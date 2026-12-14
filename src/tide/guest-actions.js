@@ -23,6 +23,7 @@ export function advanceView(p,i,emit){
   if(p.actionAge===undefined||!p.hp){selectSlot(p,i.slot);return}
   p.actionAge+=DT;
   advanceActions(p,emit);
+  if(i.item==='post'||(p.post!=null&&!i.f&&!i.r&&!i.jump&&!i.slot&&!i.use&&!i.item))return;
   const previous=p.gun;
   selectSlot(p,i.slot);
   if(previous!==p.gun){p.swap=.175;p.reloadSeq=0}

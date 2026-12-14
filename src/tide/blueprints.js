@@ -3,6 +3,15 @@
 import {groundPlan,annex} from 'tide/places.js';
 import {placeHall} from 'tide/sites.js';
 const F=3.8;
+// [width seen from the room, depth from the wall, height]. The support
+// face is explicit, so mirrored lots still have beds and seats facing in.
+const fittings={
+  bed:[2.22,2.63,.86],wardrobe:[2.22,.85,2.36],kitchen:[3.31,.94,1.07],
+  desk:[2.38,1.2,1.02],sofa:[3.14,1.08,1.08],piano:[2.4,.88,1.47],
+  cases:[3.39,1.09,1.44],bar:[4.15,1.08,1.24],luggage:[2.65,1.06,1.44],
+  radio:[3.14,1.1,1.53],rack:[3.2,1.15,1.82],hose:[3.55,1.13,1.82],
+  chart:[3.21,1.3,1.11],seat:[3.18,1.03,1.1],table:[2.4,1.2,1.02]
+};
 const rect=(x,z,w,d)=>({x,z,w,d,x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2});
 const point=([name,x,z,floor=0])=>({name,x,z,floor});
 function hatches(n,s,w,e){
@@ -72,10 +81,18 @@ function draftingTable(id){
       const piece=furniture(kind,u,v,w,d,floor,h);
       piece.prop=kind;
     }
+    function fit(kind,u,v,toward,floor=0,span){
+      const [standard,depth,height]=fittings[kind],width=span??standard;
+      const alongU=toward[1]==='u';
+      const facing=(toward[0]==='+'?1:-1)*(alongU?sx:sz);
+      const piece=furniture(kind,u,v,alongU?depth:width,alongU?width:depth,floor,height,facing<0?2:0);
+      piece.prop=kind;
+      piece.fitted=true;
+    }
     function partition(vertical,axis,lo,hi,gaps,floor=0){
       run(vertical,axis,lo,hi,gaps.map(g=>Array.isArray(g)?g:[g,2.56]),floor);
     }
-    return {...room,place,partition,ax,az};
+    return {...room,place,fit,partition,ax,az};
   }
   function bridge(name,i,j){
     const [north,south]=[a.houses[i],a.houses[j]];
@@ -103,64 +120,64 @@ function ashfield({a,house,hall,strip,prop,boards,mission,service}){
   strip('gravel',-18,-15,13,3);strip('gravel',-18,-35,13,4);
   strip('gravel',8,-5,4,13);strip('gravel',24,12,9,4);
   {
-    const {partition:p,place:t,ammo}=house('Juniper House',-41,-23,7,24,-1,1,-4.49,1,4,.23,3);
+    const {partition:p,fit,ammo}=house('Juniper House',-41,-23,7,24,-1,1,-4.49,1,4,.23,3);
     p(true,8,.34,12.5,[4,10.1]);p(false,8.22,8.11,13.22,[10.7]);
     p(false,8,.34,13.2,[4.2,10],F);
-    t('sofa',3.6,7.8,4.64,1.3);t('table',5.4,13.1,2.7,1.35);
-    t('bed',3.9,3.74,2.11,3,F);t('wardrobe',8.7,12,1.1,3,F,2.44);
+    fit('sofa',1.1,8.495,'+u');fit('table',4.255,15.84,'-v');
+    fit('bed',5.73,15.21,'-v',F);fit('wardrobe',9.33,16.1,'-v',F);
     ammo(10,4.1,F);
     // Kitchen nook behind a pair of open returns. A private study upstairs.
-    p(false,12.5,8,13.2,[10.4]);t('kitchen',10.54,14.75,3.82,1.14);
-    p(true,7.06,.34,7.9,[4.3],F);t('desk',10.26,5.86,2.82,1.27,F);
+    p(false,12.5,8,13.2,[10.4]);fit('kitchen',13.73,15.97,'-v');
+    p(true,7.06,.34,7.9,[4.3],F);fit('desk',10.26,1.075,'+v',F);
   }
   {
-    const {partition:p,place:t,clue}=house('Foster Place',-35,-17,-23,-6,-1,-1,-5.9,-1,12.8,-.59,2.7);
+    const {partition:p,fit,clue}=house('Foster Place',-35,-17,-23,-6,-1,-1,-5.9,-1,12.8,-.59,2.7);
     p(false,7.78,.34,11.84,[3.48,9.33]);p(true,6.4,8,16.66,[11.85],F);
-    t('piano',4.3,4.5,3.5,1,0,1.36);t('kitchen',8.37,10.3,3.85,1);
-    t('desk',2.92,10.13,1.36,3,F);t('bed',9.35,3.75,2.3,3,F);
+    fit('piano',9.215,1.0,'+v');fit('kitchen',9.74,15.97,'-v');
+    fit('desk',1.075,10.535,'+u',F);fit('bed',8.93,1.79,'+v',F);
     clue(8.65,12.6,'Class photograph');
     // The piano bay opens toward the side room and a separate rear pantry.
     p(true,7.66,.34,7.67,[4.3]);p(false,13.17,6.8,11.8,[9.73]);
-    p(false,7.89,.34,11.84,[3.2,8.99],F);t('wardrobe',3,4.4,1.16,3.75,F,2.28);
+    p(false,7.89,.34,11.84,[3.2,8.99],F);fit('wardrobe',0.9,6.455,'+u',F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Hawthorn',-33,-17,-45,-29,-1,1,-4.58,-1,10.8,0,2.8);
+    const {partition:p,fit,ammo}=house('Hawthorn',-33,-17,-45,-29,-1,1,-4.58,-1,10.8,0,2.8);
     p(true,5.9,.34,15.66,[4.7,11.5]);
     p(false,6,5.9,11.1,[8.64],F);p(true,5.76,6.15,15.66,[10.65],F);
-    t('kitchen',8.41,8.96,3.43,1.27);t('wardrobe',2.11,8.15,1.15,2.75,0,2.3);
-    t('sofa',3.5,3.27,3.15,1.26,F);t('table',8.71,12.2,2.29,1.55,F);
+    fit('kitchen',10.615,9.34,'-u');fit('wardrobe',0.985,1.755,'+u');
+    fit('sofa',1.015,6.315,'+u',F);fit('table',8.71,14.925,'-v',F);
     ammo(3.2,12.41,F);
     p(false,6.4,6.01,11.11,[8.3]);p(false,11.5,.34,5.8,[3.8]);
-    p(true,6.88,.34,5.9,[3.24],F);t('bed',9,3.19,1.84,3.2,F);
+    p(true,6.88,.34,5.9,[3.24],F);fit('bed',9.93,1.79,'+v',F);
   }
   {
-    const {partition:p,place:t}=house('Cedar Cottage',0,17,-31,-11,1,-1,-5.1,1,5.8,-1.58,2.9);
+    const {partition:p,fit}=house('Cedar Cottage',0,17,-31,-11,1,-1,-5.1,1,5.8,-1.58,2.9);
     p(false,12.3,.34,11.64,[4.6]);p(false,7.6,.34,11.64,[6.6],F);
-    t('kitchen',3.52,9.53,3.74,1.3);t('table',8,15.5,2.5,1.23);
-    t('bed',3.35,4.2,2.26,3,F);t('desk',8.47,11.38,3.4,1.25,F);
+    fit('kitchen',1.03,10.24,'+u');fit('table',8.925,13.147,'+v');
+    fit('bed',3.35,6.038,'-v',F);fit('desk',9.315,8.447,'+v',F);
     // Window seat and back-to-back rooms served by a long side hall.
     p(true,6.5,.34,12.19,[3.7,9.41]);p(false,6.8,.34,6.39,[3.45]);
-    t('sofa',9.15,7.36,1.37,3.52);t('desk',3.36,16.4,2.83,1.21);
+    fit('sofa',11.025,8.42,'-u');fit('desk',2.775,18.84,'-v');
     p(true,5.77,7.71,19.66,[12.31,17.44],F);
-    p(false,14.64,5.88,11.59,[8.33],F);t('bed',8.53,17.23,2.13,3.42,F);
+    p(false,14.64,5.88,11.59,[8.33],F);fit('bed',8.93,18.21,'-v',F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Pine Lodge',22,42,14,31,1,1,-4.6,-1,4.6,.8,3.1);
+    const {partition:p,fit,ammo}=house('Pine Lodge',22,42,14,31,1,1,-4.6,-1,4.6,.8,3.1);
     p(false,9.66,.34,15.15,[5.2,12.1]);p(true,9.1,.34,9.5,[4.88]);
     p(true,6.17,.34,16.66,[3.2,12.5],F);
-    t('kitchen',6,13.5,4,1.17);t('bed',10.5,4.46,2.38,3.13,F);
-    t('wardrobe',12,13.78,3.65,1.1,F,2.45);ammo(3,8.9,F);
-    p(false,5.11,9.2,15.09,[11.55]);t('sofa',4.57,4.72,3.14,1.17);
-    p(false,8,6.28,15.12,[9,13.27],F);t('wardrobe',13.94,4.05,1.24,3.4,F,2.28);
+    fit('kitchen',4.84,15.97,'-v');fit('bed',12.335,1.79,'+v',F);
+    fit('wardrobe',12.935,16.1,'-v',F);ammo(3,8.9,F);
+    p(false,5.11,9.2,15.09,[11.55]);fit('sofa',3.355,1.1,'+v');
+    p(false,8,6.28,15.12,[9,13.27],F);fit('wardrobe',19.1,5.485,'-u',F);
   }
   {
-    const {partition:p,place:t}=house('Alder House',22,40,-42,-24,1,-1,-6.5,1,13.8,-.38,3.1);
+    const {partition:p,fit}=house('Alder House',22,40,-42,-24,1,-1,-6.5,1,13.8,-.38,3.1);
     p(true,6.6,6.08,17.66,[13.1]);p(false,9,.34,11.14,[4.86],F);
-    t('piano',2.97,8.1,2.91,1.08,0,1.39);t('sofa',8.95,5.74,1.29,3.66);
-    t('bed',3.66,13.44,2.33,3.05,F);t('table',8.8,6.5,2.82,1.31,F);
+    fit('piano',1.0,8.595,'+u');fit('sofa',10.625,9.655,'-u');
+    fit('bed',1.79,11.855,'+u',F);fit('table',8.925,1.075,'+v',F);
     p(false,6.07,6.49,11.21,[8.8]);p(false,10.1,.34,6.46,[4]);
-    t('desk',3.02,14.86,1.55,2.95);p(true,6.42,.34,8.86,[4],F);
-    p(true,7.55,9.12,17.66,[14],F);t('wardrobe',3.4,10.62,3.36,1.1,F,2.22);
+    fit('desk',3.02,16.84,'-v');p(true,6.42,.34,8.86,[4],F);
+    p(true,7.55,9.12,17.66,[14],F);fit('wardrobe',0.9,6.455,'+u',F);
   }
   hall('Willow Pavilion',-30,38,20,12,5.5,2.6);
   for(const x of [-36,-24])for(const z of [35,41])prop('bench',x,z,3.25,.78,1.11);
@@ -192,60 +209,60 @@ function vesper({a,house,hall,bridge,strip,prop,boards,mission,service}){
   strip('carpet',-1,-19,42,4.6);strip('carpet',-34,-4,26,5.4);strip('carpet',30,-12,31,5.4);
   strip('tile',-1,35,17,22);strip('tile',-2,-5,25,21);
   {
-    const {partition:p,place:t,ammo}=house('Ivory Wing',-46,-24,-40,-14,-1,1,-4.65,1,6,.1,3.4,['south',8]);
+    const {partition:p,fit,place:t,ammo}=house('Ivory Wing',-46,-24,-40,-14,-1,1,-4.65,1,6,.1,3.4,['south',8]);
     p(false,9,.34,17,[4,13]);p(true,9,9.13,25.66,[13,21.5]);
     p(true,10,.34,22.6,[6,13.2,19.1],F);p(false,12,10.2,17,[13.1],F);
-    t('bar',5,14.8,4.6,1.27,0,1.23);t('table',12.2,18,2.91,2.82);
-    t('sofa',5.34,4.3,4.66,1.24,F);t('bed',14,17,2.4,3.7,F);ammo(6,11.8,F);
-    p(true,8,.34,8.88,[4.3]);t('cases',12.82,5.34,4.11,1.36,0,1.44);
+    fit('bar',1.1,14.8,'+u');t('dinner',12.2,18,2.52,2.52);
+    fit('sofa',6.865,1.015,'+v',F);fit('bed',11.562,16.235,'+u',F);ammo(6,11.8,F);
+    p(true,8,.34,8.88,[4.3]);fit('cases',12.82,1.105,'+v');
     p(false,18.83,.34,8.89,[5.61]);p(false,8,0.34,9.89,[6.1],F);
-    p(false,19.8,10.1,17,[13.31],F);t('desk',4.13,13.5,1.4,3.75,F);
+    p(false,19.8,10.1,17,[13.31],F);fit('desk',1.075,15.875,'+u',F);
   }
   {
-    const {partition:p,place:t,ammo}=house('West Lift',-46,-24,7,37,-1,1,-6.2,-1,23,1.73,3.2,['north',8]);
+    const {partition:p,fit,place:t,ammo}=house('West Lift',-46,-24,7,37,-1,1,-6.2,-1,23,1.73,3.2,['north',8]);
     p(true,8,6,29.66,[10,20.5]);p(false,14.8,.34,7.89,[4]);
     p(false,10.4,.34,15.56,[4,11.7],F);p(false,20.4,.34,15.56,[6,13.2],F);
-    t('cases',5,5,4.92,1.76,0,1.6);t('sofa',12,8,3.6,1.02);
-    t('table',4.36,16,3,2.5,F);t('bar',12.7,25,1.22,5,F,1.24);ammo(12,12);
+    fit('cases',3.36,1.105,'+v');fit('sofa',12,1.1,'+v');
+    t('dinner',4.36,16,2.52,2.52,F);fit('bar',14.44,28.985,'-v',F);ammo(12,12);
     // A sequence of check-in desks becomes a switchback toward the bridge.
     p(false,17.2,8.11,15.53,[12.05]);p(true,12.12,21.22,29.66,[25.4]);
-    t('bar',5,24.4,1.19,5.5,0,1.24);t('sofa',11.72,20,3.7,1.05);
+    fit('bar',7.213,24.4,'-u');fit('sofa',14.925,19.115,'-u');
     p(true,7.84,.34,10.29,[4.03],F);p(true,8.23,20.51,29.66,[24.05],F);
-    t('bed',4.45,25.4,2.25,3.11,F);
+    fit('bed',6.668,26.885,'-u',F);
   }
   {
-    const {partition:p,place:t,clue}=house('East Suites',17,45,-44,-21,1,1,-5.2,1,6.7,-1.2,3.6,['south',8]);
+    const {partition:p,fit,place:t,clue}=house('East Suites',17,45,-44,-21,1,1,-5.2,1,6.7,-1.2,3.6,['south',8]);
     p(true,10.6,.34,22.66,[5,16]);p(false,12,10.8,22.5,[15.6]);
     p(false,9,.34,22.5,[4,11,17],F);p(true,15,9.2,22.66,[15.7],F);
-    t('sofa',6,12,3.87,1.25);t('table',17,8,3,1.4);
-    t('bed',8,6,2.32,3.16,F);t('bed',19,14,2.4,3.27,F);t('desk',4,15,1.2,4,F);
+    fit('sofa',8.695,10.137,'+v');t('table',17,8,3,1.4);
+    fit('bed',6.835,7.438,'-v',F);fit('bed',16.562,12.955,'+u',F);fit('desk',1.075,15.505,'+u',F);
     clue(19,18,'Room 214 key');
     a.echo={...rect(35, -27,8,10),floor:F,house:2,cue:'telephone',source:{x:39,z:-26}};
     p(false,9.35,.34,10.48,[4.8]);p(true,17.63,12.13,22.66,[16.8]);
-    t('bar',14.27,17.6,1.25,4.49,0,1.25);p(true,13.44,.34,8.87,[4.1],F);
-    p(true,9.21,9.13,22.66,[14.3,20.22],F);t('bed',18.42,4.31,2.28,3.38,F);
+    fit('bar',20.05,21.9,'-v');p(true,13.44,.34,8.87,[4.1],F);
+    p(true,9.21,9.13,22.66,[14.3,20.22],F);fit('bed',18.895,1.79,'+v',F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Rose Gallery',17,45,8,31,1,1,-6.32,-1,17,.6,3.28,['north',8]);
+    const {partition:p,fit,place:t,ammo}=house('Rose Gallery',17,45,8,31,1,1,-6.32,-1,17,.6,3.28,['north',8]);
     p(false,7.4,7,21.4,[13.3]);p(false,15,.34,16,[5,11.4]);
     p(true,13,5,22.66,[9.8,17.3],F);
-    t('piano',5.2,12,3.19,1.25,0,1.48);t('cases',18,12,4.12,1.4,0,1.4);
-    t('bar',8,13,1.22,6.4,F,1.24);t('sofa',17,7,3.4,1.26,F);ammo(18,12,F);
+    fit('piano',1.785,14.313,'-v');fit('cases',18.12,8.192,'+v');
+    fit('bar',1.015,15.43,'+u',F);fit('sofa',18.665,1.015,'+v',F);ammo(18,12,F);
     p(true,15.13,.34,7.29,[3.66]);p(true,8.93,15.1,22.66,[19.73]);
-    t('sofa',18.43,17.04,3.48,1.15);p(false,6,.34,12.88,[4.16,9.49],F);
-    p(false,14.4,13.11,21.43,[17],F);t('table',17.2,18.3,2.7,2.47,F);
+    fit('sofa',20.805,14.485,'-u');p(false,6,.34,12.88,[4.16,9.49],F);
+    p(false,14.4,13.11,21.43,[17],F);t('dinner',17.2,18.3,2.52,2.52,F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Grand Ballroom',-15,10,-15,6,-1,-1,-4.68,1,5.5,.1,4.24);
+    const {partition:p,fit,place:t,ammo}=house('Grand Ballroom',-15,10,-15,6,-1,-1,-4.68,1,5.5,.1,4.24);
     p(true,15.4,.34,20.66,[4.6,16.5]);p(false,7.17,15.51,20,[17.93]);
-    p(false,13.85,15.51,20,[17.48]);t('cases',17.81,10.82,1.56,3.12,0,1.6);
+    p(false,13.85,15.51,20,[17.48]);fit('cases',20.02,19.895,'-v');
     p(false,5.28,.34,15.28,[3.6,[10.28,4.18]]);p(false,15.72,.34,15.28,[[5.22,4.44],12.65]);
-    t('sofa',8.8,2.65,4.42,1.02);t('piano',11.39,18.29,3.26,1.32,0,1.42);
-    for(const u of [3.78,12.43])for(const v of [8,13.11])t('table',u,v,2.25,1.72);
+    fit('sofa',6.755,1.1,'+v');fit('piano',10.385,20.0,'-v');
+    for(const u of [3.78,12.43])for(const v of [8,13.11])t('dinner',u,v,2.52,2.52);
     p(false,6,.34,19.9,[3.8,8.8,16],F);p(false,15.2,.34,19.9,[5.1,12.9,17.83],F);
     p(true,7,6.12,15.07,[10.25],F);
-    t('sofa',10.4,13,3.6,1.03,F);t('table',5.35,18.14,2.4,1.51,F);
-    t('piano',17.4,13.1,3.24,1.15,F,1.43);t('bar',4.35,11,1.11,5.5,F,1.24);ammo(12.7,16,F);
+    fit('sofa',12.295,6.787,'+v',F);t('table',5.35,18.14,2.4,1.51,F);
+    fit('piano',16.775,20.085,'-v',F);fit('bar',7.57,1.015,'+v',F);ammo(12.7,16,F);
   }
   bridge('Ivory Bridge',0,1);bridge('Rose Bridge',2,3);
   hall('Winter Garden',-1,35,16.6,21.3,5.35,1.18);
@@ -276,40 +293,40 @@ function town({a,house,structure,prop,boards,strip,mission,service}){
   strip('road',14,-3,6,45);strip('road',26,-19,28,6);strip('road',-21,-19,35,6);
   strip('road',-19,-25,6,42);strip('road',42,29,6,40);strip('road',21,39,45,5);
   {
-    const {partition:p,place:t,ammo}=house('Fire Hall',-43,-26,-43,-24,-1,-1,-4.64,1,4.15,.62,3);
+    const {partition:p,fit,place:t,ammo}=house('Fire Hall',-43,-26,-43,-24,-1,-1,-4.64,1,4.15,.62,3);
     p(true,6.86,.34,13.3,[8]);p(false,8,.34,12.11,[3.2,9.4],F);
-    t('hose',2.52,8,1.13,3.9,0,1.82);t('table',8.27,12.5,3.91,1.6,F);ammo(3,4,F);
-    p(false,8.64,6.98,12.1,[9.42]);t('hose',9.76,4.7,3.69,1.33,0,1.82);
-    p(true,6.02,.34,7.89,[4.45],F);t('radio',9.31,3.52,3.61,1.38,F,1.49);
+    fit('hose',1.125,8,'+u');t('table',8.27,12.5,3.91,1.6,F);ammo(3,4,F);
+    p(false,8.64,6.98,12.1,[9.42]);fit('hose',7.672,4.7,'+u');
+    p(true,6.02,.34,7.89,[4.45],F);fit('radio',9.31,1.025,'+v',F);
   }
   {
-    const {partition:p,place:t}=house('Fish Market',-43,-24,9,26,-1,1,-5.46,1,12,.66,3);
+    const {partition:p,fit,place:t}=house('Fish Market',-43,-24,9,26,-1,1,-5.46,1,12,.66,3);
     p(false,9.27,5.6,13.3,[9]);p(true,8.34,.34,10.2,[5.7],F);
     t('fish',5.46,6.36,4.32,1.54);t('fish',10.88,12.4,1.81,3.59);
     t('table',3.84,11.3,1.55,4.2,F);
     // Counter aisles feed separate unloading and wash rooms.
     p(true,8.25,.34,5.88,[3.34]);p(true,7.47,9.38,16.66,[13.14]);
     t('fish',11.21,5.51,1.23,4.01);p(false,7.44,8.45,13.26,[10.63],F);
-    p(false,10.32,5.42,13.18,[9.11],F);t('rack',11,13.42,3.51,1.15,F,1.94);
+    p(false,10.32,5.42,13.18,[9.11],F);fit('rack',11,15.95,'-v',F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Bell Court',-11,8,-24,-7,1,-1,-4.4,-1,5.7,0,3);
+    const {partition:p,fit,place:t,ammo}=house('Bell Court',-11,8,-24,-7,1,-1,-4.4,-1,5.7,0,3);
     // The old bell shaft anchors a four-sided ambulatory and a split choir.
     p(true,7.8,4.72,12.12,[8.37]);p(true,12.32,4.72,12.12,[8.37]);
     p(false,4.72,7.8,12.32,[]);p(false,12.12,7.8,12.32,[]);
-    t('seat',10.2,5.91,2.6,.88);t('seat',10.2,10.98,2.6,.88);
+    fit('seat',10.365,1.075,'+v',0,2.6);fit('seat',7.085,15.925,'-v',0,2.6);
     p(true,6.3,5.44,16.66,[10.82],F);p(false,5.33,.34,14.2,[4.32,10.2],F);
-    p(false,12.08,6.4,14.2,[10.24],F);t('seat',9.41,14.49,3.21,.92,F);
-    t('table',4.42,8.8,3.62,1.37);t('radio',10.7,8.32,1.33,4.38,F,1.53);ammo(3,13,F);
+    p(false,12.08,6.4,14.2,[10.24],F);fit('seat',9.41,16.01,'-v',F,3.21);
+    t('table',4.42,8.8,3.62,1.37);fit('radio',7.097,7.255,'+u',F);ammo(3,13,F);
   }
   {
-    const {partition:p,place:t,clue}=house('Grand Hotel',21,39,-15,3,1,1,-5.7,1,5,.1,3.1);
+    const {partition:p,fit,clue}=house('Grand Hotel',21,39,-15,3,1,1,-5.7,1,5,.1,3.1);
     p(false,8,.34,12,[3.7,9.1]);p(false,10.11,.34,12,[6.76],F);
-    t('luggage',7.4,12,4.22,1.21);t('seat',3.6,6.6,3.82,1.27,F);
+    fit('luggage',9.21,16.91,'-v');fit('seat',0.99,6.655,'+u',F,3.82);
     clue(9.1,13,'Guest register');
     p(true,6.53,.34,7.89,[4.1]);p(true,4.31,8.11,17.66,[12.52]);
     p(true,7.6,.34,10,[4.65],F);p(true,4.36,10.24,17.65,[14.19],F);
-    t('luggage',9.76,5.92,1.06,3.21,F);
+    fit('luggage',9.345,1.005,'+v',F);
   }
   structure();
   // A narrow public arcade replaces the conventional line of storefronts.
@@ -339,38 +356,38 @@ function pier({a,house,structure,prop,boards,strip,mission,service,basin}){
   strip('road',20,-4,10,91);strip('road',-21,29,59,5);strip('road',-16,-35,68,6);
   basin(-30,14,44,8);basin(-22,-15,60,9);
   {
-    const {partition:p,place:t,ammo}=house('Port Rescue',-45,-27,23,42,-1,1,-5.1,1,4.5,.65,3);
+    const {partition:p,fit,place:t,ammo}=house('Port Rescue',-45,-27,23,42,-1,1,-5.1,1,4.5,.65,3);
     p(false,12.4,.34,12.6,[4.72,10]);t('lifeboat',7.8,7.44,5.36,2.45,0,1.4);
-    t('rack',8.25,7.55,1.27,3.87,F,1.7);ammo(3.1,14.2,F);
-    p(true,4.17,.34,10.37,[5.4]);t('rack',8.37,15.14,4.15,1.27,0,1.86);
+    fit('rack',6.322,2.19,'+u',F);ammo(3.1,14.2,F);
+    p(true,4.17,.34,10.37,[5.4]);fit('rack',6.185,17.865,'-v');
     p(false,10.58,3.45,12.57,[6.41,10.61],F);p(true,5.5,.34,10.45,[5.32],F);
   }
   {
-    const {partition:p,place:t}=house('Cold Store',-32,-13,-8,8,-1,-1,-4.88,-1,4.5,0,3.16);
+    const {partition:p,fit,place:t}=house('Cold Store',-32,-13,-8,8,-1,-1,-4.88,-1,4.5,0,3.16);
     p(true,7.44,.34,15.66,[3.2,12]);p(false,7.61,.34,13.83,[4.5,11.11],F);
     t('cooler',3.36,7.7,1.4,4.3,0,2.18);t('cooler',10.7,8.7,2.02,4.44,0,2.18);
     t('table',8.6,11.3,4.65,1.28,F);
-    p(false,8.14,4.9,9.13,[7.11]);t('rack',11.4,3.61,3.31,1.17,0,1.94);
+    p(false,8.14,4.9,9.13,[7.11]);fit('rack',11.4,1.135,'+v');
     p(true,7.03,.34,7.49,[4.15],F);p(true,5.06,7.72,15.66,[12.2],F);
   }
   {
-    const {partition:p,place:t,clue}=house('Signal House',-44,-26,-43,-25,-1,-1,-5.63,1,13.5,.2,3);
+    const {partition:p,fit,clue}=house('Signal House',-44,-26,-43,-25,-1,-1,-5.63,1,13.5,.2,3);
     p(false,8,.34,12,[5.27]);p(true,7.2,.34,17.66,[4,11],F);
-    t('chart',5,12,4.3,1.62);t('radio',4.8,8,1.44,4.6,F,1.53);
+    fit('chart',4.255,16.79,'-v');fit('radio',1.025,8.91,'+u',F);
     clue(9.66,8.31,'Ferry radio');
-    p(true,8.49,8.11,17.66,[12.98]);t('radio',8.36,4.73,3.96,1.42,0,1.52);
+    p(true,8.49,8.11,17.66,[12.98]);fit('radio',9.52,1.11,'+v');
     p(false,7.02,7.32,12.12,[9.69],F);p(false,13.08,.34,7.09,[4],F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Ferry Hall',28,45,11,29,1,1,-4.47,-1,12.7,-.57,2.9);
+    const {partition:p,fit,place:t,ammo}=house('Ferry Hall',28,45,11,29,1,1,-4.47,-1,12.7,-.57,2.9);
     // Offset immigration booths split inbound and outbound passenger queues.
     p(true,5.15,.34,11.23,[3.32,8.37]);p(true,8.78,6.91,17.66,[10.67,15.61]);
-    t('luggage',3.23,5.88,1.28,2.44);t('chart',7.01,9.3,1.17,3.2);
+    fit('luggage',1.09,8.42,'+u');fit('chart',11.545,9.5,'-u');
     for(const z of [3.7,6])t('seat',9.67,z,4.72,1.13);
     t('seat',4.59,14.43,4.23,1.23);p(true,8,4,17.64,[9.77],F);
     p(false,8.37,8.12,12.23,[10.18],F);p(false,13.26,.34,7.89,[4.72],F);
-    t('luggage',10.52,12.64,1.33,3.56,F);
-    t('luggage',3.31,9,1.57,4.45,F,1.24);ammo(10.75,5.3,F);
+    fit('luggage',10.745,16.995,'-v',F);
+    fit('luggage',1.005,9,'+u',F);ammo(10.75,5.3,F);
   }
   structure();
   function box(x,z,tall=false,along=false,color=0){
@@ -407,29 +424,29 @@ function blackwater({a,house,structure,prop,boards,strip,mission,service,basin})
   basin(-23,6.5,16,6);basin(-24,23,9,13);basin(3,14,22,5);basin(31,-9,19,5);
   basin(10,-29,6,23);basin(-13,-33,6,24);basin(11,30,5,17);basin(37,42,11,6);
   {
-    const {partition:p,place:t,clue}=house('Boiler House',-8,7,-42,-24,1,1,-4.36,1,13.5,.1,3);
+    const {partition:p,fit,place:t,clue}=house('Boiler House',-8,7,-42,-24,1,1,-4.36,1,13.5,.1,3);
     p(false,8,.34,10.32,[4.65]);t('pressure',6,12.6,2.52,2.52,0,2.83);
-    t('radio',5.1,8,1.53,4.7,F,1.64);clue(8.63,11.9,'Pressure log');
+    fit('radio',6.383,8.305,'-u',F);clue(8.63,11.9,'Pressure log');
     p(true,7.56,.34,7.87,[4.34]);t('pressure',3.71,4.15,2.48,2.48,0,2.83);
     p(false,12.42,.34,7.18,[4.58],F);p(true,7.18,.34,10.6,[4.81],F);
   }
   {
-    const {partition:p,place:t,ammo}=house('Workshop',-42,-24,-24,-7,-1,-1,-4.93,-1,4.5,.17,3);
+    const {partition:p,fit,place:t,ammo}=house('Workshop',-42,-24,-24,-7,-1,-1,-4.93,-1,4.5,.17,3);
     p(true,7.47,5,16.66,[10.2]);p(false,7.51,.34,12.9,[4,10],F);
-    t('lathe',4.04,8.5,1.9,4.63,0,1.71);t('rack',10.5,6.5,1.16,4,0,1.92);
+    t('lathe',4.04,8.5,1.9,4.63,0,1.71);fit('rack',12.16,7.945,'-u');
     t('table',6,12,4.36,1.29,F);ammo(8.83,5.2,F);
     p(false,4.41,.34,12.91,[3.75,10.26]);p(false,12.87,.34,7.35,[4.96]);
     p(true,7.16,.34,7.4,[3.21],F);p(true,9.24,7.63,16.66,[11.75],F);
     t('lathe',4.4,4.19,1.46,3.67,F,1.64);
   }
   {
-    const {partition:p,place:t}=house('Grid Control',-11,6,22,40,-1,1,-4.79,1,5.14,0,3);
+    const {partition:p,fit,place:t}=house('Grid Control',-11,6,22,40,-1,1,-4.79,1,5.14,0,3);
     p(true,5.63,.34,17.66,[4.18,13],F);
     t('bank',6,6.62,4.52,1.48,0,2.32);t('bank',7.6,11.4,4.76,1.55,0,2.32);
-    t('radio',8.52,8.6,1.42,4.61,F,1.53);
+    fit('radio',6.427,8.6,'+u',F);
     // A double dogleg forces a choice between the two switch aisles.
     p(false,4.84,.34,8.39,[4.36]);p(false,13.51,3.45,11.89,[7.53]);
-    p(true,10.25,.34,8.48,[4.08]);t('rack',3.14,9.65,1.28,3.12,0,1.91);
+    p(true,10.25,.34,8.48,[4.08]);fit('rack',1.135,9.325,'+u');
     p(false,5.64,5.74,11.93,[9.41],F);p(false,12.29,5.74,11.93,[8.12],F);
   }
   {

@@ -236,6 +236,8 @@ function walk(p,dx,dz,solid){
   p.y=Math.max(0,feet-top);
 }
 
+// Every playable sill has a stable ID in the shared map survey.
+export const windowKey=q=>Math.round(q.x*1000)+','+Math.round(q.z*1000);
 // Both client prediction and host simulation commit to the same short vault.
 // Only marked sills and repairable boards can be crossed. Check the clear
 // width, the departure segment and the street-side landing before takeoff.
@@ -249,6 +251,7 @@ export function vaultPlan(p,dx,dz,solid){
     const alongX=b.w<b.d,offset=alongX?b.x-p.x:b.z-p.z;
     const sign=Math.sign(offset),extent=(alongX?b.w:b.d)*.5;
     if(Math.abs(offset)>extent+1.45||sign*(alongX?dx:dz)<.32)continue;
+    if(window&&solid.windowBoards?.some(w=>w.hp>0&&w.key===windowKey(b)))continue;
     const lateral=alongX?p.z:p.x;
     const aim=clamp(lateral,(alongX?b.z0:b.x0)+.45,(alongX?b.z1:b.x1)-.45);
     if(Math.abs(aim-lateral)>.24)continue;
@@ -488,7 +491,12 @@ function arena(id,name){
 export const arenas={town:arena('town','Old Town'),pier:arena('pier','Pier 13'),blackwater:arena('blackwater','Blackwater'),
   ashfield:arena('ashfield','Ashfield'),vesper:arena('vesper','The Vesper')};
 export const arenaFor=id=>Object.hasOwn(arenas,id)?arenas[id]:arenas.pier;
-export const solids=(a,hp)=>layers(a.fixed.concat(a.bars.filter((b,i)=>!b.disabled&&hp?.[i]!==0)),a.houses,a.climbs,a.ramps,a);
+export function solids(a,hp,windowBoards=[]){
+  const solid=layers(a.fixed.concat(a.bars.filter((b,i)=>!b.disabled&&hp?.[i]!==0)),a.houses,a.climbs,a.ramps,a);
+  // The sill already blocks walking. Only vault planning needs the boards.
+  solid.windowBoards=windowBoards;
+  return solid;
+}
 // Compatibility exports for the portable editor. Matches read the selected arena.
 export const blocks=arenas.pier.blocks,stations=arenas.pier.stations,starts=arenas.pier.starts;
 const pierSolids=solids(arenas.pier);

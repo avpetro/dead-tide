@@ -1,6 +1,8 @@
 import * as T from 'three';
+import {plant,treeLine} from 'tide/botany.js';
 import {paper,seed,H,PI,TAU} from 'tide/scenery.js';
 import {packProp} from 'tide/packs.js';
+import {backLot,streetLamp,galleryDoor,waterTank} from 'tide/street-kit.js';
 import {car,wheel} from 'tide/evacuation.js';
 
 const black=0x161e21,iron=0x36444a,steel=0x788781,bronze=0xb8763e,white=0xdfdbc9,
@@ -278,8 +280,8 @@ function placeStreets(ctx,plants){
     if(detail==='tree'){
       // Forked trunks at street level. Keep the nearest branches above
       // the walking path and root each species in its actual substrate.
-      const bare=marsh&&i%3!==0,s=h*(.129+rand()*.035);
-      plants.tree(x,z,s,!(ash&&i%3===0),bare,i%2?'lace':'leaf');
+      const bare=marsh&&i%4===1,s=h*(.152+rand()*.043);
+      plants.tree(x,z,s,false,bare,marsh?'cypress':ash&&i%7===0?'fir':i%2?'elm':'oak');
       if(town){
         cyl(x,.009,z,.79,.052,iron,'iron',20);
         cyl(x,.03,z,.6,.025,0x8b7256,'mulch',15);
@@ -293,7 +295,7 @@ function placeStreets(ctx,plants){
           const u=x+l*Math.cos(t),v=z+l*Math.sin(t);
           if(marsh){
             rod([x,.36+rand()*.69,z],[u,-.14,v],.108,0x726951,'bark',.38,5);
-            if(q%2===1)plane(u,.13,v,.52,.72,0x91b076,'frond',t,.36,0,[.046,.141,.22,.793]);
+            if(q%2===1)plant(k,'reeds',u,-.042,v,.73,.81,t,0xebd891);
           }else if(q%2===0)packProp(scene,'grass',u,-.04,v,.25+rand()*.21,rand()*PI);
           plants.shoot(u,-.051,v,marsh?1.63:.77);
         }
@@ -312,14 +314,22 @@ function placeStreets(ctx,plants){
           }
         }else prop('buoy',1.28,-.11);
       }else if(detail==='hedge'){
-        box(0,h*.405,0,w-.08,h*.81,d*.84,0x505a36,'turf');
-        for(let u=-w*.5+.26;u<w*.5;u+=.62){
-          const p=k.position(u,h-.61,0);packProp(scene,'bush',p.x,p.y,p.z,.48+rand()*.12,rand()*PI);
+        // Keep the occluding core inside the leaves even when the wind
+        // turns the outermost branchlets away from the player.
+        box(0,h*.391,0,w-.32,h*.78,d*.64,0x46562e,'turf');
+        for(let u=-w*.5+.29;u<w*.5;u+=.59){
+          plants.hedge(u,h-.62,0,.54+rand()*.1);
           for(const j of sides){
-            const bend=.22+rand()*.48,ink=rand()>.5?0xbab378:0x91a061;
-            plane(u,.49*h,d*j*.44,1.12,h*.98,ink,'ivy',.47*j,.16*j,bend*j);
-            plane(u,.82*h,d*j*.29,.91,.69,ink,'leaf',.91*j,.49*j,bend*j);
+            const bend=(rand()-.5)*.52,ink=rand()>.5?0xddd081:0xb9c079;
+            for(let row=0;row<2;row++){
+              const v=u+(row?.157:-.08);
+              plane(v,h*(.26+.37*row),d*j*(.46+.04*rand()),1.31,1.19,ink,
+                'canopy',j*(.18-rand()*.36),-.072*j,bend*j,[row*.5,0,.5,.5]);
+            }
           }
+        }
+        for(const j of sides)for(const y of [.27,.62]){
+          plane(j*(w*.5-.03),y*h,0,d*1.41,h*.74,0xb4ba76,'canopy',j*H,0,j*.19,[0,0,.5,.5]);
         }
       }else if(detail==='bus')coach(k,w,d,h);
       else if(detail==='van')prop(b.skin?'ambulance':'van',Math.min(h,w*.49,d*.95),0,yaw+H);
@@ -399,8 +409,7 @@ function placeStreets(ctx,plants){
         for(let u=-w*.5+.1;u<w*.5;u+=.37)box(u,h*.5,0,.334,h,.119,white,'clapboard');
         for(const y of [.334,h-.31])box(0,y,.093,w,.136,.12,wood,'wood');
       }else if(detail==='lamp'){
-        prop(town?'lamp':'streetlamp',h,0,yaw+i%4*H);
-        light.lamp(0,h-.77,0,7.13,town?0xffb458:0xbbdeff,2.9);
+        streetLamp(k,light,a,x,z,h);
       }else if(detail==='rock'){
         prop('rocks',Math.min(w*.35,h),-.11);
       }else if(detail==='bench'){
@@ -443,38 +452,8 @@ function placeStreets(ctx,plants){
   }
 }
 
-// Two irregular silhouettes share one small cutout for the distant
-// treeline. Reserve real geometry for the trees players can reach.
-function pineLine(materials){
-  const rand=seed(72466);
-  const map=paper(512,512,c=>{
-    c.lineCap='round';
-    function line(x,y,u,v,r,color){
-      c.beginPath();c.moveTo(x,y);c.lineTo(u,v);
-      c.lineWidth=r;c.strokeStyle=color;c.stroke();
-    }
-    for(let j=0;j<2;j++){
-      const x=128+j*256;
-      line(x,508,x,36,8,'#594a38');
-      line(x,165,x,14,4,'#414d32');
-      for(let i=0;i<92;i++){
-        const t=i/92,y=27+t*(j?373:316),sign=i%2?1:-1;
-        const span=sign*(12+101*Math.pow(t,.73))*(.52+rand()*.48);
-        const fall=11+rand()*32;
-        line(x,y,x+span,y+fall,3,'#293f30');
-        for(let n=0;n<24;n++){
-          const u=n/24,px=x+u*span,py=y+u*fall;
-          const thick=3+(1-u)*9;
-          line(px,py,px+sign*(7+rand()*17),py+rand()*27-9,thick,
-            ['#42593b','#324933','#78865b','#203b2e'][rand()*4|0]);
-        }
-      }
-    }
-  });
-  const m=materials.flat('mistPines',map,{alphaTest:.46,side:T.DoubleSide});
-  m.userData.gain=.78;
-}
-function skyline(ctx){
+function skyline(ctx,plants){
+  treeLine(ctx);
   const {a,scene,k,light}=ctx;
   const {box,cyl,plane,at,rod,bulb,arch,sign,ring}=k;
   const rand=seed(37651),town=a.id==='town',marsh=a.id==='blackwater',ash=a.id==='ashfield';
@@ -516,12 +495,13 @@ function skyline(ctx){
       for(let j=-2;j<=2;j++){
         const x=j*18.9;
         box(x,5.97,-50.69,9.3,.256,3.46,0x693f28,'wainscot');
-        const plant=k.position(x-3.1,6.13,-50.68),suite=k.position(x+2.92,6.13,-50.69);
+        const suite=k.position(x+2.92,6.13,-50.69);
         const table=k.position(x,6.13,-50.21),seat=k.position(x+1.21,6.13,-50.53);
-        packProp(scene,'palm',plant.x,plant.y,plant.z,2.26,i*H);
+        plants.palm(x-3.1,-50.68,.76,true,6.13);
         packProp(scene,'table',table.x,table.y,table.z,.74,i*H);
         packProp(scene,'chair',seat.x,seat.y,seat.z,1.27,i*H-H);
-        packProp(scene,j===0?'bed':'armchair',suite.x,suite.y,suite.z,j===0?.99:1.15,i*H);
+        packProp(scene,'armchair',suite.x,suite.y,suite.z,1.15,i*H-.71);
+        galleryDoor(k,x);
         const c=(i+j+4)%3===0?0x89716a:bronze;
         box(x,7.13,-48.96,9.29,.091,.094,c,'brass');
         for(let q=-8;q<=8;q++)cyl(x+q*.57,6.6,-48.96,.026,1.06,c,'brass',6);
@@ -540,14 +520,10 @@ function skyline(ctx){
       const f=side*H,X=Math.sin(f),Z=Math.cos(f);
       for(let i=0;i<5;i++){
         const u=i*22-44,v=64+rand()*4;
-        add('house'+(1+(i+side)%3),u*Z-v*X,-.32,-u*X-v*Z,8.42+rand()*4,f);
-      }
-      for(let i=0;i<24;i++){
-        const u=rand()*134-67,v=58+rand()*22;
-        add(i%4?i%2?'oakFall':'oak':'pine',u*Z-v*X,-.4,-u*X-v*Z,7+rand()*11,rand()*PI);
+        backLot(k,a.id,u*Z-v*X,-u*X-v*Z,f,i+side,rand());
       }
     }
-    add('waterTower',-3,-.12,-69,32);
+    waterTank(k,-3,-84,1.23);
     add('ambulance',19,-.21,-56,2.68,-.91);
     add('car',14,-.21,-55,1.78,.53);
     add('signal',12,-.15,-55,4.7);
@@ -582,19 +558,15 @@ function skyline(ctx){
     // the playable clock roof. String lights link the actual shop corners.
 
     for(let side=0;side<4;side++)at(0,0,0,side*H,()=>{
-      for(let i=-4;i<=4;i++){
-        const x=i*13.68,z=-62-1.8*rand(),h=6.51+rand()*9,col=[0xca9c75,0x905439,0xc1be93,0x8fa3a9][(i+4+side)%4];
-        box(x,h*.5,z,13.51,h,9.7,col,'plaster');
-        for(const j of sides)box(x+j*3.4,h+1.31,z,7.42,.317,10.41,0x884c33,'slate',0,0,-.387*j);
-        box(x-4.45,h+.88,z-1,.88,4.3,1.24,red,'brick');
-        for(let y=3.93;y<h-.65;y+=3.24)for(let m=-2;m<=2;m++){
-          const u=x+m*2.45;
-          box(u,y,z+4.89,1.183,1.83,.14,rand()>.76?0x9c6332:0x232836,'ink');
-          box(u,y-.97,z+5.04,1.37,.168,.4,white,'trim');
-        }
+      // Stop before the return at each corner and give the northern
+      // bell tower a street frontage of its own.
+      for(let i=0;i<8;i++){
+        if(!side&&i===3)continue;
+        const x=(i-3.5)*13.58,z=-62-1.8*rand();
+        backLot(k,a.id,x,z,0,i+side,rand());
       }
     });
-    at(-6,0,-63,0,()=>{
+    at(-6.79,-.245,-63,0,()=>{
       box(0,10.3,0,8,20.6,7,0xd1ad7d,'brick');
       for(const y of [15.6,19.8,27.3])box(0,y,0,8.85,.56,8.07,white,'cement');
       for(const j of sides)for(const v of sides)box(3.3*j,23.52,3.18*v,.96,7.43,.96,0xe6ccaf,'cement');
@@ -622,24 +594,15 @@ function skyline(ctx){
     }
     add('crypt',-54.7,-.23,-24,5.83,H);
     for(let i=0;i<14;i++)add(i%4?'gravestone':'cross',-53.87-2.1*(i%2),-.2,-20+2.6*i,i%4?1.42:1.86,H+.2*rand());
-    for(let i=0;i<8;i++)add(i%3===2?'dinette':'oak',54.32,-.22,i*13-46,i%3===2?3:8.11,rand()*PI);
+    for(let i=2;i<8;i+=3)add('dinette',54.32,-.22,i*13-46,3,rand()*PI);
   }else if(marsh){
     // Flooded pine forest. The west works stack and east turbines provide
     // different compass silhouettes through the same moving mist.
-    pineLine(ctx.materials);
-    for(let i=0;i<211;i++){
-      const a=TAU*rand(),r=(58+rand()*37)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
-      const x=Math.cos(a)*r,z=Math.sin(a)*r,h=8+rand()*16;
-      if(i%6===0)add(i%12===0?'deadTree':'pine',x,-1.34,z,h*.7,a);
-      else for(const yaw of [a+H,a+.36]){
-        plane(x,h*.5-1.34,z,h*.43,h,i%3===1?0xb5d4ac:0x889572,'mistPines',yaw,0,.02*Math.cos(a),[.5*(i%2),0,.5,1]);
-      }
-    }
     for(let i=0;i<54;i++){
       const a=TAU*rand(),r=(53.5+rand()*8.74)/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
       add('boulder',Math.cos(a)*r,-1.08,Math.sin(a)*r,.95+rand()*1.34,a);
     }
-    add('factory',-71,-.24,-8,23,H);
+    backLot(k,a.id,-71,-8,H,0,.38);
     add('smokestack',-64,-.24,-26,28);
     add('tank',-63,-.32,16,8.3);
     for(const b of a.props.filter(p=>p.detail==='pump'))for(const j of sides){
@@ -647,7 +610,7 @@ function skyline(ctx){
       add('rocks',b.x-j*.84,-.09,b.z+.77,.29,rand()*PI);
     }
     for(let i=0;i<3;i++)add('turbine',74,-1,34-i*29,26+4*i,H);
-    add('waterTower',17,-1,-63,21);
+    waterTank(k,17,-63,.82);
     for(const b of a.props.filter(b=>b.detail==='basin'))for(let i=0;i<16;i++){
       const x=b.x+(rand()-.5)*b.w,z=b.z+(rand()-.5)*b.d;
       add('grass',x,-.12,z,.27+rand()*.41,rand()*PI);
@@ -662,8 +625,9 @@ function skyline(ctx){
     for(let i=0;i<6;i++)add('cone',55.8,0,13+1.45*i,.82);
     add('tug',31,-1.26,69,13.1,.68);
     for(let i=0;i<13;i++)add('buoy',i*9-54,-.973,61+rand()*4,1.7);
-    add('office3',76,-.28,64,18.93,-.39);
-    for(let i=0;i<9;i++)add(i%3===1?'office2':'office1',98+rand()*8,-1.21,17*i-74,17+rand()*18,-H);
+    box(95,-.589,-4,33,.97,177,0x757f84,'cement');
+    backLot(k,a.id,76,64,-.39,1,.41);
+    for(let i=0;i<9;i++)backLot(k,a.id,98+rand()*5,17*i-74,-H,i,rand());
     for(let z of [-28,18]){
       at(58,0,z,H,()=>{
         box(0,-.17,0,32,.41,12,steel,'cement');
@@ -740,6 +704,6 @@ function motion(ctx){
 export function furnishDistrict(ctx,plants){
   placeStreets(ctx,plants);
   ctx.k.flush('Street furniture');
-  skyline(ctx);
+  skyline(ctx,plants);
   return motion(ctx);
 }

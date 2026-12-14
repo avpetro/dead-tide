@@ -106,23 +106,48 @@ export function interior(k,light,hotel){
         break;
       }
       case 'bed':case 'cot':{
-        const sick=detail==='cot',base=sick?.63:.52;
-        box(0,.35,0,short,.46,long,old,sick?'trim':'paint');
-        box(0,base,0,short+.01,.3,long,ivory,'paint');
-        box(0,.72,-long*.48,short+.032,1.19,.112,sick?cloth:wood,'trim');
-        box(0,.97,-long*.454,short-.14,.61,.051,sick?0xb7beb6:0xb7814e,'leather');
-        box(0,base+.163,long*.135,short+.058,.12,long*.7,sick?0x768577:hotel?0x815049:0x505860,'paint',.02);
-        box(0,base+.238,-long*.185,short+.061,.05,.245,cloth,'paint',-.024);
-        for(const j of [-1,1]){
-          bulb(j*short*.232,base+.235,-long*.312,short*.224,.14,.366,pale,'plaster',j*.057,0,.03,9);
-          box(j*short*.51,base*.76,long*.17,.04,base*.94,long*.53,sick?0x768577:hotel?0x815049:0x505860,'paint',0,.032);
-        }
-        if(sick){
-          for(const u of [-1,1])for(const v of [-1,1]){
-            cyl(short*.46*u,.718,long*.477*v,.032,.953,cloth,'trim');
-            ring(short*.46*u,.1,long*.423*v,.082,.03,ink,'paint',H);
+        // Reserve one side of the existing bed footprint for a nightstand.
+        // Rotating the room rotates the light and the blanket with the bed.
+        const sick=detail==='cot',side=b.house%2?-1:1;
+        const base=sick?.63:.52,width=sick?short:short-.68;
+        const blanket=sick?0x768577:hotel?0x815049:[0x53616a,0x656b4c,0x78624f][b.house%3];
+        const center=(short-width)*.5*side;
+        at(center,0,0,0,()=>{
+          const head=-long*.5;
+          box(0,.317,0,width,.41,long-.115,old,sick?'trim':'wood');
+          box(0,base,0,width+.012,.288,long-.096,ivory,'plaster');
+          box(0,.703,head+.057,width+.059,1.21,.106,sick?cloth:wood,'trim');
+          box(0,.969,head+.132,width-.088,.565,.059,sick?0xb7beb6:0x946347,'leather');
+          if(!sick){
+            box(0,1.306,head+.061,width+.071,.049,.125,old,'trim');
+            for(let i=-2;i<=2;i++)bulb(.241*i,1.087,head+.163,.022,.022,.011,brass,'brass',0,0,0,6);
           }
-          bulb(.16,base+.159,-long*.274,.287,.024,.35,0x4d1914,'paint');
+          box(0,base+.173,long*.132,width+.071,.112,long*.673,blanket,'plaster');
+          box(0,base+.232,-long*.168,width+.053,.058,.235,pale,'paint',-.022);
+          // Unmade quilt, double hem and a folded wool throw.
+          for(let i=-2;i<=2;i++){
+            const u=width*i*.175;
+            bulb(u,base+.212,.189,.029,.026,.541,blanket,'plaster',i*.028,0,0,6);
+          }
+          box(0,base+.251,long*.343,width+.062,.044,.416,cloth,'plaster',.011);
+          for(const j of [-1,1]){
+            box(0,base+.276,long*.343+j*.168,width+.056,.008,.024,ivory,'paint',.011);
+            bulb(j*width*.229,base+.229,-long*.313,width*.216,.123,.307,pale,'plaster',j*.069,0,.042,10);
+            box(j*(width*.5+.018),base*.847,long*.134,.03,base*.99,long*.635,blanket,'plaster',0,.032);
+          }
+          if(sick){
+            for(const u of [-1,1])for(const v of [-1,1]){
+              cyl(width*.46*u,.718,long*.477*v,.032,.953,cloth,'trim');
+              ring(width*.46*u,.1,long*.423*v,.082,.03,ink,'paint',H);
+            }
+            bulb(.16,base+.159,-long*.274,.287,.024,.35,0x4d1914,'paint');
+          }
+        });
+        if(!sick){
+          const left=-side*(short*.5-.316),back=-long*.5+.381;
+          casework(left,0,back,.535,.562,.62);
+          lamp(left,.627,back-.02,.731,hotel||b.house%3!==2);
+          for(let j=0;j<2;j++)box(left,.641+.036*j,back+.197,.173,.03,.113,j?cloth:old,'trim',j*.19);
         }
         break;
       }
@@ -139,14 +164,22 @@ export function interior(k,light,hotel){
         break;
       }
       case 'table':case 'desk':{
-        box(0,.919,0,long,.103,short,wood,'trim');
+        // Put the seat inside the footprint, pulled up under the desktop.
+        const study=b.fitted,depth=study?short-.33:short,center=study?-.165:0;
+        box(0,.919,center,long,.103,depth,wood,'wood');
         for(const u of [-1,1])for(const v of [-1,1])
-          cyl((long*.5-.118)*u,.444,(short*.5-.103)*v,.057,.9,old,'trim');
+          cyl((long*.5-.118)*u,.444,center+(depth*.5-.103)*v,.057,.9,old,'trim');
+        if(study)chair(-.062,short*.5-.29,PI,hotel?0x803936:0x42625e);
         if(detail==='desk'){
-          casework(long*.32,0,0,long*.26,short*.9,.874);
-          lamp(-long*.32,.976,0,.92,rnd()>.25);
-        }else cyl(-long*.3,1.118,0,.119,.28,0x92988e,'trim');
-        for(let j=0;j<4;j++)page((rnd()-.51)*long*.34,.983+j*.009,rnd()*.32-.2,rnd()*.46);
+          casework(long*.32,0,center,long*.26,depth*.88,.874);
+          lamp(-long*.32,.976,center,.92,rnd()>.25);
+          for(let j=0;j<5;j++){
+            const x=.574+j*.09,target=1.13+.022*Math.sin(j*3.75);
+            box(x,target,center-.26,.081,2*(target-.97),.201,[0x674a37,0x4a5c57,0x573427][j%3],'leather');
+            box(x,1.042,center-.158,.078,.011,.008,brass,'brass');
+          }
+        }else cyl(-long*.3,1.118,center,.119,.28,0x92988e,'trim');
+        for(let j=0;j<4;j++)page((rnd()-.51)*long*.34,.983+j*.009,center+rnd()*.24-.12,rnd()*.46);
         break;
       }
       case 'piano':piano(long,short);break;

@@ -2,6 +2,7 @@ import {dist,layer,clear,sameLevel,toBox,solids,stats} from 'tide/shared.js';
 import {fieldKits,windfalls,gifts,waveFor,kitLeft,manifest,recallCost,recallTarget} from 'tide/field-kits.js';
 import {supplies,syncComet} from 'tide/stock.js';
 import {useItem} from 'tide/actions.js';
+import {patchWindows} from 'tide/climbers.js';
 
 function notify(g,p,text){g.emit('notice',{id:p.id,text})}
 export function initKit(p){
@@ -34,7 +35,7 @@ export function finishRepair(g,p,j){
   const prior=g.bars[j],bonus=p.repairPaid>=4?0:prior===0?55:prior<=70?25:0;
   if(bonus)p.repairPaid++;
   p.points+=bonus;p.repairs++;
-  g.repair[j]=0;g.bars[j]=100;g.solid=solids(g.arena,g.bars);
+  g.repair[j]=0;g.bars[j]=100;g.solid=solids(g.arena,g.bars,g.wires);
   g.emit('mended',{id:p.id,bar:j,bonus,rebuilt:!prior});
 }
 export function activateKit(g,p){
@@ -44,7 +45,7 @@ export function activateKit(g,p){
   const near=(q,r)=>sameLevel(p,q)&&dist(p,q)<=r&&clear(p,q,0,g.solid);
   let text='';
   if(p.kit==='repair'){
-    let n=0;
+    let n=patchWindows(g,p);
     for(const [j,b] of g.arena.bars.entries()){
       if(b.gate!=null&&(g.op?.gates&(1<<b.gate)))continue;
       if(b.disabled||g.bars[j]>=100||!sameLevel(p,b)||toBox(p,b)>7||

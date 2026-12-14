@@ -181,7 +181,7 @@ function wallTrim(k,h,b,hotel,rnd,light){
       box(0,3.493,j*(edge+.061),length,.163,.121,hotel?0x674432:0xd7cbbb,'trim');
       if(hotel){
         box(0,3.378,j*(edge+.067),length,.054,.096,bronze,'brass');
-        if(j===1&&wall&&length>1.91&&rnd()<.66){
+        if(j===1&&wall&&length>1.91&&rnd()<.66&&!(b.bottom&&length>4&&kitAvailable())){
           sconce(k,light,0,2.399,edge+.057,rnd()>.16,.96);
         }else if(j<0&&length>3.84&&rnd()<.71&&!serviceWall(h,b,hotel)){
           // Recessed framed landscape.
@@ -300,7 +300,7 @@ export function structure(k,a,h,light,furnish){
     }
   }
   if(hotel){if(!kitAvailable())hvac(k,roof)}
-  else{if(!kitAvailable())rafters(k,h,roof);porch(k,h,light);frontGable(k,h,roof)}
+  else{if(!kitAvailable())rafters(k,h,roof);porch(k,h,light);if(!kitAvailable())frontGable(k,h,roof)}
   for(const b of h.pieces){
     if(b.wing!=null||b.kind==='barricade')continue;
     if(b.kind==='furniture'){furnish.furniture(b);continue}

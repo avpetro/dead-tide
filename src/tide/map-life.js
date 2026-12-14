@@ -7,6 +7,7 @@ import {skybridge,chandelier,clock} from 'tide/vesper.js';
 import {entrances} from 'tide/director.js';
 import {installPacks,packTexture} from 'tide/packs.js';
 import {furnishDistrict} from 'tide/streetscape.js';
+import {paving} from 'tide/street-kit.js';
 
 const dark=0x182632,black=0x151b1a,rust=0xa45132,blue=0x207087,steel=0x76837e,oak=0x70422b,
   gold=0xc89656,white=0xe3ddc6,amber=0xffbf65,teal=0x48decb,red=0xbe392a,pair=[-1,1];
@@ -144,14 +145,20 @@ function terrain({a,k,light,materials}){
       for(let u=-len/2+.45;u<len/2;u+=.63)patch(u,0,.034,wide-.51,.009,0x322b24);
     }
   }
-  // Turf and leaves stop at the asphalt. Keep all growth below knee height.
-  if(a.id==='ashfield')for(let i=0;i<1120;i++){
-    const x=rand()*102-51,z=rand()*102-51;
-    if(a.strips.some(h=>x>h.x0&&x<h.x1&&z>h.z0&&z<h.z1)||a.houses.some(h=>x>h.x0&&x<h.x1&&z>h.z0&&z<h.z1))continue;
-    const s=.19+rand()*.36;
-    plane(x,s*.34,z,s*1.7,s,0x93944b,'shoot',rand()*PI);
-    if(i%3===0)plane(x,-.013,z,.38,.27,0xa76428,'ivy',rand()*PI,-H,0,[.027,.663,.164,.292]);
+  // Single rooted tufts instead of the whole sprig contact sheet.
+  // Allow 1.62 m of sidewalk plus half a tuft along each road.
+  if(a.id==='ashfield'){
+    const yards=[...a.houses.flatMap(h=>[h,...h.wings]),a.hall,...a.ramps];
+    const {shoot}=grove(k,seed(11391));
+    for(let i=0;i<1120;i++){
+      const x=rand()*102-51,z=rand()*102-51;
+      const close=(h,r)=>x>h.x0-r&&x<h.x1+r&&z>h.z0-r&&z<h.z1+r;
+      if(a.strips.some(h=>close(h,h.detail==='road'?1.97:.32))||yards.some(h=>close(h,.4)))continue;
+      shoot(x,-.026,z,.48+rand()*.46);
+      if(i%3===0)plane(x,-.013,z,.38,.27,0xa76428,'ivy',rand()*PI,-H,0,[.027,.663,.164,.292]);
+    }
   }
+  paving(k,a);
   k.flush('Surface',false);
   return animate;
 }

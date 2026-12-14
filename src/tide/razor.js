@@ -1,70 +1,153 @@
+// The serialized "wire" slot holds one wooden barricade per window.
+// Shared geometry and one instanced draw cover every plank in the district.
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {plankCount} from 'tide/climbers.js';
 
-// Merged once for the match. A single instanced draw represents every
-// installed window on a map, with its own wear tint and remaining height.
-function wireMesh(){
-  const parts=[];
-  function shade(g,col){
-    const n=g.attributes.position.count,color=new T.Color(col),arr=new Float32Array(3*n);
-    for(let i=0;i<n;i++)color.toArray(arr,i*3);
-    g.setAttribute('color',new T.BufferAttribute(arr,3));
-    parts.push(g);
-  }
-  const tau=Math.PI*2;
-  for(const row of [0,1]){
-    const shape=[];
-    for(let i=0;i<=120;i++){
-      const u=i/120,theta=tau*(10*u+row*.3);
-      const x=u-.5,y=.32+.55*row+.291*Math.sin(theta)-.079*Math.sin(Math.PI*u);
-      const z=.14*Math.cos(theta);
-      shape.push(new T.Vector3(x*3,y,z));
-      if(i%5===0){
-        for(const dir of [-1,1])shade(new T.BoxGeometry(.005,.14,.014).rotateZ(.27*dir).translate(x,y,z),0x887e6e);
-      }
+function pine(){
+  // Longitudinal grain bends around knots. The last texel is reserved
+  // for metal fittings, which use the same draw as the rough-sawn timber.
+  const width=512,height=96,bytes=new Uint8Array(width*height*4);
+  let seed=2647;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+    const x=i/width,y=j/height;
+    let grain=y+.021*Math.sin(8*x+y*3)+.026*Math.sin(17*x+y*5),shade=1;
+    for(const [a,b] of [[.29,.37],[.823,.76]]){
+      const d=Math.hypot((x-a)*6,y-b);
+      grain+=(y-b)*Math.exp(-14*d*d);
+      shade*=1-.61*Math.exp(-135*d*d);
     }
-    // Normalize the channel after bending it so the facade's width
-    // scales the loop spacing without inflating the wire diameter.
-    shade(new T.TubeGeometry(new T.CatmullRomCurve3(shape),160,.011,4,false).scale(1/3,1,1),0x8d8c82);
-    shade(new T.BoxGeometry(1,.027,.025).translate(0,.26+.57*row,.119),0x74706a);
+    const g=grain*125+.33*Math.sin(27*x+y*6);
+    const ring=Math.abs(Math.sin(g*.47+.27*Math.sin(g*.19)));
+    const fiber=.08*Math.sin(g*1.45+x*6)+.08*Math.sin(g*3.7);
+    const edge=Math.min(y,1-y,x*8,(1-x)*8);
+    const wear=(edge<.055?.89+random()*.47:.95)+.1*Math.cos(18*x+7*y);
+    const value=wear*shade*(.84+fiber+random()*.22-(ring<.14?.23:0));
+    const ind=(i+j*width)*4;
+    bytes[ind]=166*value;bytes[ind+1]=126*value;bytes[ind+2]=88*value;bytes[ind+3]=255;
   }
-  for(const s of [-1,1]){
-    shade(new T.BoxGeometry(.021,1.19,.063).translate(.493*s,.58,0),0x665a4d);
-    for(const y of [.18,.79,.90])shade(new T.BoxGeometry(.022,.065,.065).translate(.493*s,y,0),0xd69343);
+  bytes.fill(255,bytes.length-4);
+  const tex=new T.DataTexture(bytes,width,height);
+  tex.colorSpace=T.SRGBColorSpace;
+  tex.generateMipmaps=tex.needsUpdate=true;
+  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+  return tex;
+}
+
+function plank(){
+  const profile=new T.Shape();
+  profile.moveTo(-.5,-.133);
+  // Check splits and chipped corners read from either side of the opening.
+  for(const [x,y] of [[-.09,-.132],[-.07,-.122],[.11,-.134],[.495,-.133],
+    [.498,-.04],[.402,-.029],[.5,-.019],[.497,.105],[.49,.13],[.2,.133],
+    [-.12,.126],[-.49,.132],[-.5,.09],[-.498,.045],[-.368,.037],[-.5,.029]]){
+    profile.lineTo(x,y);
   }
-  shade(new T.BoxGeometry(.116,.16,.025).translate(0,.805,.15),0xd59a53);
-  for(const side of [-1,1]){
-    for(let i=-1;i<=1;i++)shade(new T.BoxGeometry(.014,.133,.01).rotateZ(.241).translate(i*.029,.805,.15+.016*side),0x3a352e);
+  profile.closePath();
+  const wood=new T.ExtrudeGeometry(profile,{depth:.064,bevelSize:.003,bevelThickness:.003,
+    bevelSegments:1}).translate(0,0,-.032);
+  const {position,uv,normal}=wood.attributes;
+  const tint=new T.BufferAttribute(new Float32Array(position.count*3),3);
+  for(let i=0;i<position.count;i++){
+    uv.setXY(i,.499+position.getX(i)*.977,.5+position.getY(i)*3.55);
+    const k=Math.abs(normal.getZ(i))>.88?1:.69;
+    tint.setXYZ(i,k,k,k);
+  }
+  wood.setAttribute('color',tint);
+  const parts=[wood];
+  for(const face of [-1,1])for(const end of [-1,1])for(const y of [-.064,.07]){
+    const cap=new T.CylinderGeometry(.016,.022,.012,7).toNonIndexed()
+      .rotateX(face*Math.PI*.5).scale(.32,1,1).translate(end*(.454+y*.065),y,face*.036);
+    const n=cap.attributes.position.count;
+    const colors=new T.BufferAttribute(new Float32Array(n*3),3);
+    for(let i=0;i<n;i++){
+      cap.attributes.uv.setXY(i,1,1);
+      colors.setXYZ(i,.164,.148,.133);
+    }
+    cap.setAttribute('color',colors);parts.push(cap);
   }
   const g=mergeGeometries(parts);
-  for(const p of parts)p.dispose();
+  for(const part of parts)part.dispose();
   return g;
 }
-let shape;
-const material=new T.MeshStandardMaterial({vertexColors:true,metalness:.26,roughness:.51,emissive:0x17130c});
+
+const heights=[1.04,2.76,2.12,1.37],tilts=[.02,-.056,.035,-.013];
+const colors=[0xe5c8ac,0xad9e8c,0xe4dcd2,0xf9e9d8];
+let shared,material;
 export function buildWire(scene,arena){
-  let mesh,last='';
-  const transform=new T.Object3D(),color=new T.Color();
+  let mesh,shards,last='',previous=new Map(),lastAge=-1;
+  const impacts=[],transform=new T.Object3D(),color=new T.Color();
+  function breakAt(w,row,t){
+    if(!shards){
+      shards=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({color:0xac7848}),96);
+      shards.frustumCulled=false;scene.add(shards);
+    }
+    if(impacts.length>=8)impacts.shift();
+    impacts.push({w,row,t});
+  }
+  function splinters(t){
+    if(!impacts.length)return;
+    let n=0;
+    while(impacts.length&&t-impacts[0].t>.49)impacts.shift();
+    for(const {w,row,t:start} of impacts){
+      const u=t-start;
+      for(let i=0;i<12;i++){
+        const a=i*11.4+row;
+        const across=(.32+u*1.7)*Math.sin(a),away=.475+u*(.5+i*.098);
+        transform.position.set(w.x+across*w.dz-away*w.dx,
+          w.floor+heights[row]+u*(1.5*Math.cos(a)-7.5*u),w.z-across*w.dx-away*w.dz);
+        transform.rotation.set(a+4.9*u,7*u,a*.65);
+        const k=1-u/.5;
+        transform.scale.set((.11+.018*i)*k,.044*k,.027*k);
+        transform.updateMatrix();shards.setMatrixAt(n++,transform.matrix);
+      }
+    }
+    shards.count=n;shards.visible=n>0;
+    if(n)shards.instanceMatrix.needsUpdate=true;
+  }
   return function update(t,state){
     const wires=state.wires||[];
+    if(state.age<lastAge){
+      impacts.length=0;
+      if(shards)shards.visible=false;
+      previous.clear();last='reset';
+    }
+    lastAge=state.age;
     if(!wires.length&&!mesh)return;
     const signature=wires.map(w=>w.key+'@'+w.hp).join(';');
-    if(last===signature)return;
-    last=signature;
-    if(!mesh){
-      mesh=new T.InstancedMesh(shape??=wireMesh(),material,arena.fixed.upper.filter(b=>b.kind==='sill').length);
-      mesh.frustumCulled=false;scene.add(mesh);
+    if(last!==signature){
+      last=signature;
+      if(!mesh){
+        material??=new T.MeshStandardMaterial({map:pine(),vertexColors:true,roughness:.88});
+        mesh=new T.InstancedMesh(shared??=plank(),material,4*arena.fixed.upper.filter(b=>b.kind==='sill').length);
+        mesh.frustumCulled=false;mesh.receiveShadow=true;
+        scene.add(mesh);
+      }
+      let n=0;
+      const next=new Map();
+      for(const w of wires){
+        const count=plankCount(w);
+        if(count)next.set(w.key,{w,count});
+        const angle=Math.atan2(w.dx,w.dz);
+        for(let i=0;i<count;i++){
+          const j=(i+Math.abs(Math.floor(w.x+w.z)))%4;
+          transform.rotation.set(0,angle,tilts[i],'YXZ');
+          transform.position.set(w.x-w.dx*.454,w.floor+heights[i],w.z-w.dz*.454);
+          transform.scale.set(w.width+.46,i===2?1.18:1,1);
+          transform.updateMatrix();mesh.setMatrixAt(n,transform.matrix);
+          mesh.setColorAt(n++,color.setHex(colors[j]));
+        }
+      }
+      for(const [key,{w,count}] of previous){
+        const left=next.get(key)?.count||0;
+        if(count>left&&!state.ruins?.[w.house]?.down)breakAt(w,count-1,t);
+      }
+      previous=next;
+      mesh.visible=n>0;mesh.count=n;
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
     }
-    mesh.visible=wires.length>0;mesh.count=wires.length;
-    for(let i=0;i<wires.length;i++){
-      const w=wires[i],wear=(100-w.hp)/100;
-      transform.rotation.set(0,Math.atan2(w.dx,w.dz),.09*wear);
-      transform.position.set(w.x,w.floor+.85,w.z);
-      transform.scale.set(w.width,1-.36*wear,1);
-      transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
-      mesh.setColorAt(i,color.setRGB(1,1-wear*.78,1-wear*.87));
-    }
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    splinters(t);
   }
 }
