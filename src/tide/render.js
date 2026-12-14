@@ -1,0 +1,490 @@
+import {ChestRig,cameraFov} from 'tide/chest-rig.js';
+import {activeEmote} from 'tide/emote-cards.js';
+import {drawEmotes} from 'tide/emotes.js';
+import {availableObjectives} from 'tide/operations.js';
+import {buildCrossroads} from 'tide/crossroads.js';
+import {activeFinish,createFinishFX} from 'tide/finish-fx.js';
+import {playSurface} from 'tide/audio.js';
+import {createInfectedFX,ruptureColor} from 'tide/infected-fx.js';
+import {createImpacts} from 'tide/impact-marks.js';
+import {buildEffects} from 'tide/effects.js';
+import {remotePose} from 'tide/remote-motion.js';
+import {district} from 'tide/ruins.js';
+import {buildDemolition} from 'tide/demolition.js';
+import {buildWire} from 'tide/razor.js';
+import {buildVendor} from 'tide/vendor.js';
+import {storeFor} from 'tide/stores.js';
+import {buildEntrances} from 'tide/entrances.js';
+import {createField} from 'tide/field.js';
+import {createCameraPass,projectLens,lensFov} from 'tide/camera.js';
+import {createSquadMarkers} from 'tide/squad-markers.js';
+import {placeCases} from 'tide/evidence.js';
+import {buildBelow} from 'tide/subway.js';
+import {baseFov,sightView,createLens,effectiveZoom} from 'tide/optics.js';
+import * as T from 'three';
+import {createActor,prepareActors} from 'tide/actors.js';
+import {createGear} from 'tide/gear.js';
+import {contact,gift} from 'tide/yard.js';
+import {createWarden} from 'tide/warden.js';
+import {buildStations} from 'tide/stations.js';
+import {guns,prices,arenaFor,dist,clear,sameLevel,houseAt,stats,slamRadius,forgeCosts} from 'tide/shared.js';
+const $=id=>document.getElementById(id);
+const lerp=T.MathUtils.lerp;
+// One draw for all visible status effects. The actors share skin materials,
+// so tinting them directly would change the whole crowd on a single hit.
+function createStatusEffects(){
+  const pool=new T.InstancedMesh(new T.OctahedronGeometry(1),
+    new T.MeshBasicMaterial({toneMapped:false}),420);
+  pool.frustumCulled=pool.visible=false;
+  pool.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const fleck=new T.Object3D(),fire=new T.Color(0xff4408),spark=new T.Color(0xffb633);
+  const frost=new T.Color(0x42cbff),ice=new T.Color(0xd9fbff);
+  function add(e,pos,t,far){
+    const scale=e.kind==='warden'?2.4:e.kind==='brute'||e.kind==='blister'||e.kind==='wretch'?1.25:1;
+    const count=far?4:9;
+    for(let i=0;i<count&&pool.count<pool.instanceMatrix.count;i++){
+      const hot=e.burning&&(!e.chilled||i%2===0);
+      const phase=i*.618+(Number(e.id)||0)*.137;
+      const u=(t*(hot?1.55:.78)+phase)%1;
+      const angle=phase*5+t*(hot?1.4:-1.1),radius=scale*(.34+.1*u);
+      const size=scale*(.46+.54*Math.sin(Math.PI*u))*(far?.055:.038);
+      fleck.position.set(pos.x+radius*Math.cos(angle),pos.y+scale*(.38+1.6*(hot?u:1-u)),pos.z+radius*Math.sin(angle));
+      fleck.rotation.set(0,angle,hot?.24*Math.sin(angle):angle*1.8);
+      fleck.scale.set(size,size*(hot?3.4:1.65),size);
+      fleck.updateMatrix();
+      pool.setMatrixAt(pool.count,fleck.matrix);
+      pool.setColorAt(pool.count++,hot?(u<.56?fire:spark):(i%2?frost:ice));
+    }
+  }
+  function finish(){
+    pool.visible=pool.count>0;
+    if(pool.visible)pool.instanceMatrix.needsUpdate=pool.instanceColor.needsUpdate=true;
+  }
+  return {pool,add,finish};
+}
+export async function graphics(){
+  await document.fonts.load('44px Anton');
+  await prepareActors();
+  const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,powerPreference:'high-performance',alpha:false});
+  renderer.autoClear=false;
+  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false;
+  const lens=createLens(),pass=createCameraPass(T,renderer);
+  const rig=new ChestRig();
+  let curve=0,hall;
+  const cam=new T.PerspectiveCamera(baseFov,innerWidth/innerHeight,.052,290);
+  const status=createStatusEffects(),infected=createInfectedFX();
+  const gear=createGear(),levels=new Map;
+  let scene,yard,arena,updateStations,updateCases,visibility,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,gesture=0,castKind;
+  const ring=new T.Group(),rings=[];
+  for(const [inner,outer,opacity] of [[0,1,.09],[.977,1,.82],[.935,.948,.54],[.94,1,.92]]){
+    const mesh=new T.Mesh(new T.RingGeometry(inner,outer,96),new T.MeshBasicMaterial({color:0xff4308,transparent:true,depthWrite:false,opacity,side:T.DoubleSide,toneMapped:false,blending:T.AdditiveBlending}));
+    mesh.rotation.x=-Math.PI/2;mesh.renderOrder=8;rings.push(mesh);ring.add(mesh)
+  }
+  // Three objective sites may be offered together in Ashfield. Keep the
+  // ground rings in the depth buffer's coordinate system so upper floors
+  // and roofs correctly occlude objectives on lower ones.
+  const zone=new T.Group(),areas=[];
+  for(let i=0;i<3;i++){
+    const target=new T.Group();
+    for(const [r1,r2,opacity] of [[0,.97,.084],[.977,1,.88],[.921,.932,.61],[.871,.908,.98]]){
+      const disc=new T.Mesh(new T.RingGeometry(r1,r2,96,1,Math.PI/2),new T.MeshBasicMaterial({color:0xffc551,transparent:true,opacity,depthWrite:false,toneMapped:false}));
+      disc.rotation.x=-Math.PI/2;disc.renderOrder=5;target.add(disc);
+    }
+    areas.push(target);zone.add(target);
+  }
+  let listener=null;
+  const impacts=createImpacts((material,point)=>playSurface(material,point,listener));
+  const trails=createFinishFX();
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let fxMotion=1;
+  const pulse=new T.PointLight(0xff5c0d,0,10,1.7);
+  let shockLife=0,atImpact=false;
+  function shockColor(strain){
+    const color=ruptureColor(strain);
+    for(const arc of rings)arc.material.color.setHex(color);
+    pulse.color.setHex(color);
+  }
+  function select(map){
+    if(arena&&arena.id===map)return;
+    if(scene)reset();
+    arena=arenaFor(map);
+    if(!levels.has(arena.id)){
+      const area=new T.Scene();
+      const env=buildCrossroads(area,arena);
+      const landmark=env.hall;
+      const damage=buildDemolition(area,arena);
+      const hideSurface=buildBelow(area,arena);
+      const showGates=buildEntrances(area,arena);
+      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm),placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena),buildEffects(area)])
+    }
+    [scene,yard,updateStations,updateCases,visibility,hall,updateGates,updateField,updateVendor,updateDamage,updateWire,effects]=levels.get(arena.id);
+    scene.add(flash,ring,pulse,zone,status.pool,impacts.root,trails.root,infected.root);ring.visible=false;
+    bakeShadows()
+  }
+  const actors=new Map,items=new Map,labels=new Map;
+  const squad=createSquadMarkers($('tags'));
+  const mask=new T.Vector3();
+  let mode=1,scale=1,windowTime=0,frames=0,fast=0;
+  function bakeShadows(){
+    if(!scene||!mode)return;
+    // Only static architecture casts into this texture. Actors use contact shadows.
+    const target=Math.min(renderer.capabilities.maxTextureSize,[0,1536,2048,4096][mode]);
+    scene.traverse(o=>{
+      if(!o.isDirectionalLight||!o.castShadow||o.shadow.mapSize.x===target)return;
+      o.shadow.map?.dispose();o.shadow.map=null;
+      o.shadow.mapSize.setScalar(target);o.shadow.needsUpdate=true;
+    });
+    renderer.shadowMap.needsUpdate=true;
+  }
+  function resize(){
+    // Cap the real pixel count as well as pixel ratio. A laptop on a
+    // high-DPI monitor must not allocate a 6K HDR target by accident.
+    const base=Math.min([.9,1.16,1.45,1.88][mode],Math.max(devicePixelRatio,[1,1,1.18,1.35][mode]),
+      Math.sqrt([880000,2073600,3600000,8294400][mode]/Math.max(1,innerWidth*innerHeight)),
+      renderer.capabilities.maxTextureSize/Math.max(innerWidth,innerHeight,1));
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,base*scale);
+    cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+  }
+  // Hysteresis avoids oscillating resolution when the GPU is at its budget.
+  let prioritize=false;
+  function pace(dt){
+    if((mode>=2&&!prioritize)||dt<=0)return;
+    windowTime+=dt;frames++;
+    if(windowTime<.72)return;
+    const ms=1000*windowTime/frames,old=scale;windowTime=frames=0;
+    fast=ms<17.8?fast+1:0;
+    if(ms>22)scale=Math.max(.64,scale-(ms>32?.18:.09));
+    else if(fast>=5){scale=Math.min(1,scale+.06);fast=0}
+    if(old!==scale)resize();
+  }
+  addEventListener('resize',resize);resize();
+  function setQuality(q,adaptive=false){
+    const previous=mode;mode=[0,1,2,3].includes(q)?q:1;
+    prioritize=adaptive;
+    scale=1;fast=frames=windowTime=0;renderer.shadowMap.enabled=mode>0;
+    if(previous!==mode){
+      pass.reset(mode===0);
+      // Release shadow targets for previously visited maps on a tier change.
+      for(const [level] of levels.values())level.traverse(o=>{
+        if(!o.shadow?.map)return;
+        o.shadow.map.dispose();o.shadow.map=null;
+      });
+      bakeShadows();
+    }
+    resize()
+  }
+  const flash=new T.PointLight(0xff8a30,0,7,1.8);
+  let recoil=0,shake=0,ads=0,elapsed=0,activeGun,progress=0;
+  let activeReload=null;
+  const tint=new T.Color(),start=new T.Vector3(),tip=new T.Vector3();
+  const from=[0,0,0],to=[0,0,0];
+  function event(ev,p,players){
+    listener=p;
+    infected.event(ev,p);
+    if(ev.type==='horror'){
+      const d=dist(ev,p);
+      if(ev.act==='burst'){
+        // The ruptured body is replaced by airborne debris.
+        const a=actors.get(ev.id);
+        if(a){removeActor(a);actors.delete(ev.id)}
+        if(d<12)shake=Math.max(shake,.042*(1-d/12));
+      }else if(ev.prey===p.id&&(ev.act==='pin'||ev.act==='pull')){
+        shake=Math.max(shake,.047);
+      }
+    }
+    if(ev.id===p.id&&(ev.type==='kill'||ev.type==='helped')){
+      const style=activeFinish(p);
+      $('bonus').style.color=style.id==='field'?'':'#'+style.accent.toString(16).padStart(6,'0');
+      if(ev.type==='kill'&&style.id!=='field'&&fxMotion>0){
+        const pos=actors.get(ev.e)?.root.position;
+        if(pos)trails.eliminate(ev.x,pos.y+(ev.head?1.53:1.13),ev.z,style,ev.head);
+      }
+    }
+    if(ev.type==='cast'&&p.id===ev.id){gesture=.48;castKind=ev.kind}
+    if(ev.type==='detonate'){
+      effects?.explode(ev);
+      const d=dist(p,ev);
+      if(d<19)shake=Math.max(shake,.058*(1-d/19));
+      if(d<29){atImpact=true;flash.position.set(ev.x,ev.floor+.36,ev.z);flash.color.setHex(0xff8635);flash.intensity=105}
+    }
+    if(ev.type==='assist'){
+      updateField?.burst?.(ev.device);
+      trails.trace([ev.x,ev.floor+1.08,ev.z],ev.point,0xffc37d);
+    }
+    if(ev.type==='shock'||ev.type==='blast'){
+      shockColor(ev.strain);shockLife=.43;ring.position.set(ev.x,(ev.floor||0)+.07,ev.z);
+      pulse.position.copy(ring.position);pulse.position.y+=1.25;
+      if(dist(p,ev)<12)shake=.055
+    }
+    if(ev.type==='shot'){
+      const self=ev.id===p.id;
+      const owner=self?p:players.find(q=>q.id===ev.id);
+      const style=activeFinish(owner,ev.gun),custom=style.id!=='field';
+      if(self&&!ev.alreadyPlayed){
+        gear.fire();atImpact=false;
+        const comet=ev.gun==='rocket';
+        recoil=comet?.052:ev.gun==='breaker'?.035:.016;
+        flash.intensity=(comet?42:23)*(.25+.75*fxMotion);
+        flash.color.setHex(comet?0xff773d:0xffae67);
+        if(custom)flash.color.lerp(tint.setHex(style.accent),.51);
+      }
+      // A local preview has no impact. Keep the confirmed impact, even if
+      // the first-person animation has already played.
+      if(ev.preview||!Array.isArray(ev.point))return;
+      const end=ev.point;
+      if(owner&&!self){
+        start.set(owner.x,(owner.y||0)+(owner.floor||0)+1.37-.58*(owner.crouch||0),owner.z);
+        trails.trace(start.toArray(from),end,custom?style.accent:0xffcf83);
+      }else if(custom&&self&&ads<.32&&fxMotion>0){
+        // A short glint in front of the view model. Never trace back to the
+        // camera center or across the scope, even during a quick turn.
+        start.set(.135,-.112,-.71).applyMatrix4(cam.matrixWorld);
+        tip.fromArray(end);
+        if(tip.distanceToSquared(start)>1.44){
+          tip.lerp(start,.37);
+          trails.trace(start.toArray(from),tip.toArray(to),style.accent,.073,.005);
+        }
+      }
+      impacts.confirm(ev,p);
+      if(ev.hit&&!ev.surface)for(let i=0;i<(fxMotion?5:2);i++){
+        for(let j=0;j<3;j++)to[j]=end[j]+(Math.random()-.5)*.6+(j===1?.13:0);
+        trails.trace(end,to,custom?style.accent:0xff5725,.107,.015);
+      }
+    }else if(ev.type==='hurt'&&ev.id===p.id)shake=.045;
+    else if(ev.type==='land'&&ev.id===p.id)rig.land(Math.max(.5,-rig.vy/11));
+  }
+  function removeActor(a){
+    scene.remove(a.root,a.shade);a.shade.geometry.dispose();a.shade.material.dispose();a.dispose?.()
+  }
+  function removeItem(g){scene.remove(g);g.children[0].material.map.dispose();for(const s of g.children)s.material.dispose()}
+  function reset(){
+    impacts.reset();effects?.reset();infected.reset();gesture=0;updateField?.(0,{});
+    status.pool.visible=false;
+    squad.reset();
+    activeReload=null;
+    pass.reset();curve=0;rig.reset();
+    for(const a of actors.values())removeActor(a);actors.clear();
+    trails.reset();listener=null;shockLife=0;flash.intensity=pulse.intensity=0;ring.visible=false;
+    for(const g of items.values())removeItem(g);items.clear();
+    for(const l of labels.values())l.remove();labels.clear();recoil=shake=ads=0;activeGun=null;progress=0;lens(0,0);
+  }
+  function label(key,x,y,z,txt,color){
+    projectLens(mask.set(x,y,z).project(cam),curve);if(Math.abs(mask.x)>.98||Math.abs(mask.y)>.93||mask.z>1||mask.z<0)return;
+    let d=labels.get(key);
+    if(!d){d=document.createElement('div');labels.set(key,d);$('tags').append(d)}
+    d.hidden=false;d.style.left=(50+mask.x*50)+'%';d.style.top=(50-mask.y*50)+'%';d.style.color=color;
+    if(d.textContent!==txt)d.textContent=txt;
+  }
+  const frustum=new T.Frustum(),matrix=new T.Matrix4(),bounds=new T.Sphere();
+  function draw(dt,state,p,ctrl){
+    select(state.map||'pier');
+    if(rig.actor!==undefined&&rig.actor!==p.id){
+      ads=recoil=gesture=progress=shake=0;activeReload=null;activeGun=null;
+      pass.reset();
+    }
+    visibility(p,ctrl,elapsed);
+    pace(dt);const t=elapsed+=dt;
+    const arena=district(state.map||'pier',state.ruins);
+    impacts.update(dt,arena,state);
+    const {stations}=arena;
+    updateVendor(t,p);updateWire(t,state);
+    shake=Math.max(shake,updateDamage(t,state,p,renderer)||0);
+    const boss=state.enemies.find(e=>e.kind==='warden');
+    const load=p.loadout.find(g=>g.id===p.gun),gun=stats(load);
+    ring.visible=!!boss?.charge||shockLife>0;
+    if(boss?.charge){
+      shockColor(boss.strain);shockLife=0;
+      ring.position.set(boss.x,(boss.floor||0)+.064,boss.z);ring.scale.setScalar(slamRadius);
+      rings[3].scale.setScalar(boss.charge);rings[0].material.opacity=.06+.15*boss.charge;
+      for(let i=1;i<4;i++)rings[i].material.opacity=ctrl.steady?.85:.76+.17*Math.sin(t*13);
+      pulse.position.set(boss.x,(boss.floor||0)+1.25,boss.z);pulse.intensity=10+48*boss.charge;
+    }else if(shockLife>0){
+      shockLife=Math.max(0,shockLife-dt);
+      const f=shockLife/.43;
+      rings[3].scale.setScalar(1);ring.scale.setScalar(slamRadius*(1.04-f*.28));rings[0].material.opacity=.4*f;
+      for(let i=1;i<4;i++)rings[i].material.opacity=f;
+      pulse.intensity=f*95
+    }else pulse.intensity=0;
+    const guest=!!ctrl.observer||!state.solo&&!state.paused&&(state.dedicated||state.host!=null&&state.host!==p.id);
+    const sprint=p.speed>6.8&&!p.vault;
+    if(activeGun!==p.gun){if(activeGun)ads=Math.min(ads,.23);progress=recoil=0;activeGun=p.gun;activeReload=null}
+    if(p.reload>0){
+      const elapsed=Math.max(0,gun.reload-p.reload);
+      if(guest){
+        // Render between prediction ticks. Absorb small corrections without
+        // replaying the start of the animation or changing the ammo timer.
+        const seq=p.reloadSeq??0;
+        if(seq!==activeReload){activeReload=seq;progress=elapsed}
+        else{
+          const rate=T.MathUtils.clamp(1+(elapsed-progress)*4,.65,1.25);
+          progress=Math.min(gun.reload,Math.max(progress,elapsed,Math.min(progress+dt*rate,elapsed+.12)));
+        }
+      }else progress=progress===0?elapsed:Math.max(elapsed,Math.min(progress+dt,elapsed+.049));
+    }else{progress=0;activeReload=null}
+    const flip=activeEmote(p,state.age)==='flip';
+    const aiming=ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
+    // A finite transition aligns hands, field of view and input on the same frame.
+    const zoom=effectiveZoom(gun.zoom,load.sight);
+    const raise=zoom===4?.22:zoom===2?.19:p.gun==='tempest'?.21:.155;
+    ads=T.MathUtils.clamp(ads+(aiming?dt/raise:-dt/.14),0,1);
+    const pose=ads*ads*(3-2*ads);
+    const view=sightView(gun,ads,load.sight);
+    ctrl.lookScale=view.sensitivity*lerp(1,ctrl.adsSpeed||1,pose);
+    const hideGear=lens(gun.zoom,ads,load.sight);
+    const body=rig.update(p,ctrl,dt,pose,view.zoom,shake,recoil);
+    const hdr=mode!==0&&pass.available;
+    const effect=hdr&&ctrl.bodyLens!==false?1:0;
+    const field=cameraFov(ctrl.cameraFov||baseFov,view.zoom);
+    curve=effect*(.082+.0007*(field-baseFov))*(1-pose);
+    cam.userData.curve=curve;
+    const fov=lensFov(field+3.25*body.rush*body.freedom,curve);
+    if(Math.abs(cam.fov-fov)>.0001){cam.fov=fov;cam.updateProjectionMatrix()}
+    cam.rotation.set(body.pitch,body.yaw,body.roll,'YXZ');
+    cam.position.set(body.x,body.y,body.z);
+    cam.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    if(!atImpact){flash.position.copy(cam.position);flash.position.addScaledVector(cam.getWorldDirection(mask),.62)}
+    flash.intensity*=Math.exp(-19*dt);recoil*=Math.exp(-15*dt);shake*=Math.exp(-11*dt);
+    for(const l of labels.values())l.hidden=true;
+    effects.update(t,state,dt,label);
+    status.pool.count=0;
+    const busy=state.enemies.length>=24;
+    const active=new Set;
+    function actor(e,player){
+      active.add(e.id);
+      let a=actors.get(e.id);
+      const y=(e.floor||0)+(e.y||0);
+      const giant=e.kind==='warden';
+      bounds.center.set(e.x,y+(giant?2.2:1),e.z);
+      bounds.radius=giant?4.5:e.kind==='wretch'?2.78:e.kind==='blister'?2.24:1.85;
+      const visible=frustum.intersectsSphere(bounds);
+      if(!a&&!visible)return;
+      if(!a){
+        a=giant?createWarden(e.strain):createActor(player?'player':e.kind,player?e.slot:e.id);
+        a.dead=0;a.shade=contact(giant?4.6:e.kind==='blister'?2.4:e.kind==='brute'?2.1:1.6);
+        a.root.position.set(e.x,y,e.z);a.root.rotation.y=e.yaw+(player?Math.PI:0);
+        if(e.kind!=='warden')yard.dress?.(a.root);
+        scene.add(a.root,a.shade);actors.set(e.id,a)
+      }
+      const pos=a.root.position,wasVisible=a.root.visible;
+      a.root.visible=a.shade.visible=visible;
+      if(!visible){a.remote=null;return}
+      // Keep detailed faces and a full-rate gait when they fill the scope.
+      const distance2=bounds.center.distanceToSquared(cam.position)/(view.zoom*view.zoom);
+      const far=!player&&distance2>(mode>=2?(busy?400:1024):mode?(busy?142:185):88);
+      a.setFar?.(far);
+      const online=!state.solo&&!state.paused;
+      const poseTime=online?remotePose(a,e,state,dt,arena):state.age;
+      if(!online){
+        const k=wasVisible?1-Math.exp(-24*dt):1;
+        a.remote=null;
+        pos.x=lerp(pos.x,e.x,k);pos.z=lerp(pos.z,e.z,k);pos.y=lerp(pos.y,y,k);
+      }
+      if(!player&&(e.burning||e.chilled))status.add(e,pos,t,far);
+      const da=e.yaw+(player?Math.PI:0)-a.root.rotation.y;
+      const turn=a.remote?.snap?1:1-Math.exp(-(online?21:13)*dt);
+      a.root.rotation.y+=Math.atan2(Math.sin(da),Math.cos(da))*turn;
+      const climb=e.vault?.climb?e.vault.t/e.vault.len:e.climb||0;
+      if(climb||e.act==='leap')a.shade.visible=false;
+      a.shade.position.set(pos.x,(e.floor||0)+.019,pos.z);
+      a.dead=T.MathUtils.damp(a.dead,player&&e.hp<=0?1:0,5,dt);
+      a.delta=(a.delta||0)+dt;
+      if(!far||a.delta>=(busy||distance2>=576?.05:.033)){
+        // Keep the local walk cycle advancing between guest snapshots. Pulling
+        // it back toward the same old foot position every frame causes stutter.
+        const gait=guest&&a.lastPoseAge===state.age?undefined:e.gait;
+        const speed=(e.speed||0)*(a.remote?.gait??1);
+        a.update(a.delta,player?t:poseTime,speed,(e.attack||0)/.42,(e.hurt||0)/.18,a.dead,e.charge||0,climb,gait,e.rest,e,poseTime);
+        a.lastPoseAge=state.age;a.delta=0
+      }
+    }
+    for(const e of state.enemies)actor(e,false);
+    status.finish();
+    for(const q of state.players)if(q.id!==p.id)actor(q,true);
+    infected.update(dt,state,p,actors,fxMotion);
+    squad.update(state.players,p,actors,cam,curve,hideGear,state.age);
+    for(const [id,a] of actors)if(!active.has(id)){
+      a.dead+=dt*1.7;
+      if(id===p.id||a.dead>1.5||typeof id==='string'){removeActor(a);actors.delete(id);continue}
+      a.update(dt,t,0,0,0,Math.min(1,a.dead));a.root.position.y=a.shade.position.y-.019-Math.max(0,a.dead-1);
+    }
+    for(const q of state.items){
+      if(!items.has(q.id)){const g=gift(q.kind);items.set(q.id,g);scene.add(g)}
+      const obj=items.get(q.id);obj.position.set(q.x,(q.floor||0)+1+Math.cos(3*t)*.13,q.z);obj.visible=q.life>3||Math.sin(t*12)>0;
+    }
+    for(const [id,g] of items)if(!state.items.some(q=>q.id===id)){removeItem(g);items.delete(id)}
+    updateCases(state,p,label);
+    const operation=state.operation,goals=availableObjectives(arena.mission,state.map,operation);
+    const evacuation=operation?.status==='evac';
+    const radius=evacuation?4.3:state.map==='town'&&!operation?.carrier&&operation?.status==='active'?2.1:2.7;
+    for(let i=0;i<areas.length;i++){
+      const target=goals[i],area=areas[i];
+      area.visible=!!target;
+      if(!target)continue;
+      area.position.set(target.x,(target.floor||0)+.079,target.z);
+      area.scale.setScalar(radius);
+      const [fill,outer,inner,arc]=area.children;
+      const color=evacuation?0x54ffbf:operation.status==='offer'?0x83deff:0xffc551;
+      for(const part of [fill,outer,inner])part.material.color.setHex(color);
+      fill.material.opacity=ctrl.steady?.09:.09+.038*Math.sin(t*3.8);
+      const progress=goals.length===1||arena.mission.nodes[operation.picked]===target?operation.progress||0:0;
+      arc.visible=progress>0;arc.material.color.setHex(0xdbffdf);
+      if(arc.visible)arc.geometry.setDrawRange(0,6*Math.ceil(96*progress));
+    }
+    const alarm=arena.alarm;
+    if(state.alarm>0){
+      label('source',alarm.target.x,2.7,alarm.target.z,alarm.name.toUpperCase()+'  •  '+Math.ceil(state.alarm)+'s','#ffba8d');
+    }else if(!state.alarmUsed&&dist(p,alarm)<13&&dist(p,alarm)>2.2&&Math.abs(p.floor)<1){
+      label('alarm',alarm.x,2.1,alarm.z,alarm.name.toUpperCase()+'  •  '+alarm.cost+' CR','#ffb089');
+    }
+    const locating=ctrl.locate>performance.now();
+    const post=storeFor(arena),range=dist(p,post);
+    if(range>2.6&&(range<14||locating||state.phase==='break'))
+      label('post',post.x,3.46,post.z,post.name.toUpperCase()+'  /  SUPPLIES   •   '+Math.round(range)+' m','#80ffc3');
+    if(!p.vault&&p.floor===0)for(const [index,l] of arena.ladders.entries()){
+      if(dist(p,l)<9&&(p.x-l.x)*l.dx+(p.z-l.z)*l.dz>.15)
+        label('ladder'+index,l.x,3.3,l.z,'↑  ROOF','#ffdc89');
+    }
+    for(const [i,q] of stations.entries()){
+      const d=dist(p,q);
+      if(sameLevel(p,q)&&d>2.45&&d<(q.id==='forge'?16:12)&&clear(p,q,0,q.id==='forge'?arena.blocks.filter(b=>!b.bottom):arena.fixed)){
+        if(q.id==='forge'){
+          const tip=gun.special?'SWITCH TO UPGRADE':'UPGRADE  •  '+(forgeCosts[load.level||0]||'MAX');
+          label('st'+i,q.x,(q.floor||0)+2.58,q.z,tip,'#e4afff');continue
+        }
+        const ammo=q.id==='ammo'||p.loadout.some(g=>g.id===q.id);
+        const stored=p.inventory?.[q.id]||p.owned?.includes(q.id);
+        const tip=ammo?'AMMO  •  '+prices.ammo:guns[q.id].name.toUpperCase()+'  •  '+(stored?'FREE':q.cost);
+        label('st'+i,q.x,(q.floor||0)+.97,q.z,tip,ammo?'#ffdd90':'#a1f5fe');
+      }
+    }
+    fxMotion=reduced?.matches?0:body.motion;
+    trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
+    yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
+    const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);
+    gear.update(dt,{time:t,player:p,stateAge:state.age,flip,inside,map:state.map,floor:p.floor||0,
+      bob:body.bob,motion:body.motion,crouch:body.crouch,landing:body.landing,
+      strafe:body.strafe,turn:body.turn,turnY:body.turnY,lean:body.lean,acceleration:body.acceleration,grounded:!p.y&&!p.vault,vertical:p.vy||0,climb:p.vault?.climb?Math.sin(Math.PI*p.vault.t/p.vault.len):0,gesture,kind:castKind,speed:p.speed,aim:pose,sprint:(sprint||!!p.vault)&&!p.reload,reload:Math.min(1,progress/gun.reload),aspect:cam.aspect,
+      charge:load.mag/gun.mag,swayX:ctrl.swayX,swayY:ctrl.swayY,visible:p.hp>0});
+    gesture=Math.max(0,gesture-dt);
+    updateGates(t,state);updateField(t,state,p,label,dt,arena);
+    hall?.(t,renderer,cam,mode,p);
+    yard.reflect?.(renderer,cam,mode===1&&scale<.89?0:mode);
+    if(hdr)pass.begin(mode>=2,scale>=.9,mode===3);
+    renderer.clear();renderer.render(scene,cam);
+    if(hdr&&mode>=2)pass.shadeWorld(cam);
+    if((hdr&&mode>=2)||(p.hp>0&&!hideGear))renderer.clearDepth();
+    if(p.hp>0&&!hideGear)renderer.render(gear.scene,gear.camera);
+    if(hdr)pass.end(dt,curve,effect,!!ctrl.steady,t,body.turn*body.freedom,body.turnY*body.freedom);
+    drawEmotes(state,ctrl.observer||p,actors,cam,curve,hideGear,renderer,dt);
+  }
+  // Warm up programs while the title art is visible.
+  function warm(map){
+    const [x,z]=arenaFor(map).starts[0];
+    const p={x,y:0,z,floor:0,id:'test',hp:100,speed:0,gun:'spark',loadout:[{id:'spark',mag:14}]};
+    draw(.01,{map,age:0,players:[p],enemies:[{id:0,x:0,z:2,yaw:0,kind:'walker',burning:true},{id:1,x:1,z:-5,yaw:0,kind:'walker'}],items:[],wires:[],ruins:[],supports:[],flying:[],lures:[]},p,{pitch:0,yaw:0,aim:false});reset();
+  }
+  return {draw,event,reset,setQuality,warm,select,camera:cam,get distortion(){return curve}}
+}
