@@ -1,0 +1,17 @@
+{
+  "name": "dead-tide-squad-server",
+  "private": true,
+  "version": "16.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "python3 build.py",
+    "predev": "npm run build",
+    "dev": "wrangler dev --local",
+    "predeploy": "npm run build",
+    "deploy": "wrangler deploy",
+    "test": "node --test --test-concurrency=3 test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

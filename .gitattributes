@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.bin binary
+*.ttf binary
+*.mp3 binary
+*.jpg binary
+*.webp binary
+assets/** -text
+vendor/** linguist-vendored
+src/tide/pack-data.js linguist-generated
+src/tide/pack-textures.js linguist-generated
+src/tide/field-audio.js linguist-generated

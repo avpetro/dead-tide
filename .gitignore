@@ -1,0 +1,12 @@
+# Local dependencies, caches, and Cloudflare state
+node_modules
+.wrangler/
+.dev.vars*
+.env*
+*.log
+__pycache__/
+.DS_Store
+
+# Rebuilt together by npm run build
+/public/index.html
+/server/simulation.mjs
