@@ -1,4 +1,4 @@
-# Dead Tide v22.0
+# Dead Tide v23.0
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -28,7 +28,7 @@ Enemies approach from 24 directions. Some head for the generator, others climb a
 
 Open a built defense with **E** to buy tier II or III. Each tier restores full health and adds half its original durability. Posts gain damage and capacity, wire slows enemies for longer, and fences absorb more damage. Use the workshop to upgrade your own gear.
 
-The four lit approaches lead across an eight-meter moat. Survivors and infected can also wade across. Listen for water and watch the upper windows even after securing every bridge. The tactical map shows each bridge, the helipad and both patrols. Press **B** for directions to the trader.
+The four lit approaches lead across an eight-meter moat. Survivors wade across. Infected can enter anywhere, swim through the deep channel at 76% of their normal pursuit speed, then stand up on the opposite bank. Watch for wakes and listen for splashes on either side of you. Aim at the head and shoulders above the water. The four wooden crossings are still faster. Place equipment on dry ground. Raised drawbridges block boss shockwaves, but swimmers can still reach the upper windows. The tactical map shows each bridge, the helipad and both patrols. Press **B** for directions to the trader.
 
 The map also tracks an optional mystery, **The Fifth Voice**. Search the woods for three ranger tapes. Look for blue lights and listen for the playback deck. The squad earns $450 each for completing the set once per run.
 
@@ -127,9 +127,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v22 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v23 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **22.0** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **23.0** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -141,7 +141,7 @@ Cloudflare runs the online simulation at 40 Hz. The room leader can leave withou
 
 ## Graphics and responsiveness
 
-Blackpine uses [Poly Haven surfaces](CREDITS.md), a moonlit sky, local lamps and low mist. Its [water shader](src/tide/keep-river.js) estimates reflections of the moon, building and lamps in one pass to avoid rendering every enemy a second time. During a crowd the renderer simplifies distant models and updates their poses less often, with detail restored as you aim in.
+Blackpine uses [Poly Haven surfaces](CREDITS.md), a moonlit sky, local lamps and low mist. Its [water shader](src/tide/keep-river.js) estimates reflections of the moon, building and lamps in one pass to avoid rendering every enemy a second time. [Swimming](src/tide/moat.js) uses a shared shoreline model so clients need no extra position messages. All wakes, ripples and spray share one bounded draw call. During a crowd the renderer simplifies distant models and updates their poses less often, with detail restored as you aim in.
 
 Under **Settings → Graphics**, choose **Ultra · cinematic** for fine surface relief, higher resolution shadows, depth-aware contact shading and highlight bloom. The extra detail runs on each player's graphics hardware. The game caps the render buffer at about 8.3 million pixels. Enable **Adjust resolution to keep gameplay smooth** on High or Ultra for a steadier frame rate during a rush. Adaptive remains the default.
 
