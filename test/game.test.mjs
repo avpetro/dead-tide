@@ -33,7 +33,21 @@ const until=async (ready,limit=8000)=>{
 test('the packaged client plays an active wave with four seats and one quiet connection',async t=>{
   const health=await fetch(base+'/health');
   assert.equal((await health.json()).hz,40);
-  assert.equal(await (await fetch(base+'/')).text(),page);
+  // Cloudflare splits the portable game's photographs out of the HTML.
+  // Verify the response and reconstruct the offline file byte for byte.
+  const served=await (await fetch(base+'/')).text();
+  assert.equal(served,readFileSync('hosted/index.html','utf8'));
+  assert.ok(Buffer.byteLength(served)<25*1024*1024);
+  const urls=new Set([...served.matchAll(/"(\.\/textures\/[\w.-]+\.jpg)"/g)].map(m=>m[1]));
+  assert.ok(urls.size>0);
+  const inline=new Map();
+  for(const url of urls){
+    const response=await fetch(new URL(url,base));
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('content-type'),/^image\/jpeg/);
+    inline.set(url,'data:image/jpeg;base64,'+Buffer.from(await response.arrayBuffer()).toString('base64'));
+  }
+  assert.equal(served.replace(/\.\/textures\/[\w.-]+\.jpg/g,url=>inline.get(url)),page);
   const sessions=[];
   function connect(name,code){
     const link=serverLink();
