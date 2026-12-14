@@ -130,7 +130,7 @@ test('Helipad launch and upgrades work by click or key and reject a changed tier
   p.points=9000;key('Digit1');
   key('KeyE');keep.drones=[{slot:0,launched:0}];click('patrol1');
   assert.ok(!keepOpen());assert.match(hint(),/second drone/);
-  key('KeyE');click('patrol2');keep.drones.push({slot:1,launched:3});
+  key('KeyE');click('frost2');keep.drones.push({slot:1,launched:3,frost:true});
   assert.match(hint(),/Both drones/);
   key('KeyE');assert.ok(!keepOpen());
   walk(0);const u=keep.units[0]={kind:'sentry',level:0,hp:220,max:220};
@@ -140,7 +140,7 @@ test('Helipad launch and upgrades work by click or key and reject a changed tier
   u.hp=10;key('KeyE');key('Digit2');
   u.level=2;u.hp=u.max;key('KeyE');key('Digit1');
   assert.ok(keepOpen(),'no accidental dismantle on key 1');key('Digit3');
-  assert.deepEqual(messages,['keep:27:patrol1','keep:27:patrol2','keep:0:upgrade1-sentry','keep:0:upgrade2-sentry','keep:0:remove']);
+  assert.deepEqual(messages,['keep:27:patrol1','keep:27:frost2','keep:0:upgrade1-sentry','keep:0:upgrade2-sentry','keep:0:remove']);
 });
 
 test('The two patrol models and their animated rotors are reused as snapshots change',()=>{

@@ -32,7 +32,7 @@ if(fortified){
   builder.points=1000000;
   for(const q of keepSites()){
     const id=q.type==='roof'?'sentry':q.type==='field'?(q.index%2?'wire':'fence'):null;
-    const choices=id?[id,'upgrade1-'+id,'upgrade2-'+id]:q.type==='helipad'?['patrol1','patrol2']:[];
+    const choices=id?[id,'upgrade1-'+id,'upgrade2-'+id]:q.type==='helipad'?['patrol1','frost2']:[];
     if(!choices.length)continue;
     Object.assign(builder,{x:q.x,z:q.z,floor:q.floor});
     for(const option of choices)apply(game,builder,{type:'interact',choice:'keep:'+q.index+':'+option});

@@ -416,3 +416,31 @@ test('Tier three boosts automatic, mounted and field defense effects in play',()
     }
   }
 });
+
+test('The Frost patrol slows a bounded group without piercing cover or waking a Wretch',()=>{
+  const {g,p}=setup();
+  stand(p,27);p.points=9000;
+  const opts=keepChoices(sites[27],keepState(g),p);
+  assert.deepEqual(opts.map(q=>[q.id,q.cost]),[['patrol1',4500],['frost1',4500]]);
+  use(g,p,27,'frost1');use(g,p,27,'frost1');
+  assert.equal(p.points,4500);
+  const [d]=g.keep.drones;
+  assert.deepEqual(keepState(g).drones,[{slot:0,launched:0,frost:true}]);
+  const {x,z}=dronePose(d,4);
+  const target={...enemy(0),x,z,floor:0};
+  const quiet={...target,kind:'wretch',id:202,x:x+.3};
+  const distant={...target,id:203,x:x+5};
+  const covered={...target,id:204,x:x-3};
+  const frozen={...target,id:205,x:x+1,chillUntil:9};
+  const group=Array.from({length:8},(_,i)=>({...target,id:210+i,z:z+(i+1)*.45}));
+  g.foes=[target,quiet,distant,covered,frozen,...group];
+  g.solid.push({x0:x-2,x1:x-1.7,z0:z-1,z1:z+1,bottom:0,h:3});
+  g.age=4;g.phase='wave';g.wave=1;tickKeep(g);
+  assert.equal(target.hp,1949);
+  assert.equal(target.chillUntil,5.65);
+  assert.ok(g.events.some(e=>e.type==='assist'&&e.frost&&e.drone===0));
+  for(const e of [quiet,distant,covered])assert.equal(e.chillUntil,undefined);
+  assert.equal(frozen.chillUntil,9);
+  assert.equal(group.filter(e=>e.chillUntil>4).length,5);
+  assert.ok(group.every(e=>e.hp===2000));
+});
