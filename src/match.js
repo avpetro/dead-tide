@@ -1,8 +1,8 @@
 import {swimDepth} from 'tide/moat.js';
-import {initBridges,crankBridge,bridgeState,damageBridge,tickBridges} from 'tide/drawbridges.js';
+import {initBridges,serviceBridges,crankBridge,bridgeState,damageBridge,tickBridges} from 'tide/drawbridges.js';
 import {slash} from 'tide/melee.js';
 import {useTape} from 'tide/blackpine-tapes.js';
-import {orderKeep,leaveKeep,initKeep,keepState,tickKeep,keepAction,keepWave,keepTarget} from 'tide/keep.js';
+import {orderKeep,leaveKeep,initKeep,serviceField,keepState,tickKeep,keepAction,keepWave,keepTarget} from 'tide/keep.js';
 import {defenseTarget,finishDefense,useDefense} from 'tide/defense.js';
 import {generatorTarget,maintain,attackCore,coreState} from 'tide/stronghold.js';
 import {reelTarget} from 'tide/reel.js';
@@ -167,9 +167,9 @@ export class Match{
     this.lastHit=this.bars.map(()=>-5);
     this.solid=solids(this.arena,this.bars,this.wires);
   }
-  damageBar(j,amount){
+  damageBar(j,amount,source){
     if(!this.bars[j])return;
-    if(this.drawbridges)return damageBridge(this,j,amount);
+    if(this.drawbridges)return damageBridge(this,j,amount,source);
     if(amount<100&&protectedBar(this,j))amount*=.45;
     this.bars[j]=Math.max(0,this.bars[j]-amount);
     this.lastHit[j]=this.age;this.repair[j]=0;
@@ -679,7 +679,7 @@ export class Match{
       const j=e.board;e.board=null;
       if(this.bars[j]&&toBox(e,this.arena.bars[j])<.98&&sameLevel(e,this.arena.bars[j])){
         const impact=e.kind==='warden'?100:e.kind==='brute'?50:25;
-        this.damageBar(j,impact*(twistAt(this)==='Brittle timber'?2:1));
+        this.damageBar(j,impact*(twistAt(this)==='Brittle timber'?2:1),'melee');
       }
     }
     if(t.core&&attackCore(this,e,t))return;
@@ -952,6 +952,8 @@ export class Match{
           else this.phase='won';
           return;
         }
+        // A single maintenance pass at the transition, regardless of team size.
+        if(this.keep){serviceBridges(this);serviceField(this)}
         resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=difficultyFor(this).rest+(this.keep?6:0);this.alarm=0;this.alarmUsed=false;this.emit('clear',{wave:this.wave});
         for(const p of all){p.hp=100;p.points+=150;p.revive=0;p.grace=3;
           for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
