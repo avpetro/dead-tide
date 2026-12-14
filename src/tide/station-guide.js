@@ -8,11 +8,11 @@ export function stationRoom(a,p){
   if(!inside(p,h))return 'Perimeter';
   if(stationLevel(p)==='Roof')return 'Roof';
   const room=h.rooms.find(q=>stationLevel(q)===stationLevel(p)&&inside(p,q));
-  return room?.name||(stationLevel(p)==='2F'?'Landing':'Generator hall');
+  return room?.name||(stationLevel(p)==='2F'?'Gallery':'Generator hall');
 }
 
 const sites=keepSites(),generator={x:0,z:0,floor:0};
-const radio=sites.find(q=>q.type==='radio'),drop=sites.find(q=>q.type==='drop');
+const drop=sites.find(q=>q.type==='drop');
 const delivery=sites.find(q=>q.type==='delivery');
 // Select one task at a time. An urgent repair takes precedence over the
 // standing radio prompt, but a delivery remains marked until collected.
@@ -38,16 +38,15 @@ export function stationGuide(s,p,a){
     const ammo=a.stations.find(q=>q.id==='ammo'&&stationLevel(q)===floor);
     if(ammo)markers.push({q:ammo,title:'Ammo',color:'#ffcf68'});
   }
-  if(!markers.length&&!k.ordered)markers.push({q:radio,title:'Supply radio',color:'#80efd5'});
   const open=s.bars.filter(v=>!v).length;
   const info=urgent?'Generator hall · E repair $100':
     worst?(priority>=2?'Under attack · ':'Repair now · ')+worst.name:
     order?.eta===0?'Collect order · west roof pad':
-    k.drop?'Collect team crate · roof center':
+    k.drop?'Collect team crate · east roof':
     order?'Trader drop in '+Math.ceil(order.eta)+'s · west roof':
-    k.eta>0?'Team drop in '+Math.ceil(k.eta)+'s · roof center':
+    k.eta>0?'Team drop in '+Math.ceil(k.eta)+'s · east roof':
     markers[0]?.title==='Ammo'?'Ammo low · '+stationRoom(a,markers[0].q):
     !k.ordered?'Free team drop · Signal room (1F)':
-    open?open+' gate'+(open>1?'s':'')+' open · K to board':'Gates secure · watch the windows';
+    open?open+' bridge'+(open>1?'s':'')+' down · hold E at wheel':'Bridges raised · watch the windows';
   return {hp,active,urgent,info,markers:markers.filter(m=>dist(m.q,p)>2.35||stationLevel(m.q)!==stationLevel(p))};
 }

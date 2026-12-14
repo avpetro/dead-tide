@@ -4,12 +4,13 @@ import * as T from 'three';
 import {seed,TAU,H,clamp} from 'tide/scenery.js';
 import {districtMesh} from 'tide/sculpt.js';
 import {grove} from 'tide/vegetation.js';
+import {riverSurface} from 'tide/keep-river.js';
 
 function mountains(scene,random){
   const pos=[],rgb=[],index=[];
   for(let j=0;j<3;j++){
     const n=512,r=119-j*20,high=29-7*j,base=pos.length/3;
-    const haze=scene.fog.color,rock=new T.Color([0x708399,0x596e81,0x3b525c][j]);
+    const haze=scene.fog.color,rock=new T.Color([0x1a2a39,0x0e1927,0x0a1321][j]);
     for(let i=0;i<n;i++){
       const a=TAU*i/n,dx=Math.sin(a),dz=Math.cos(a);
       const u=a+2.1*j;
@@ -28,11 +29,21 @@ function mountains(scene,random){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setIndex(index);
-  const rim=new T.Mesh(g,new T.MeshBasicMaterial({fog:false,vertexColors:true,side:T.DoubleSide}));
+  // Keep the three silhouettes in clear weather. During a whiteout,
+  // let the same exponential fog that covers the trees erase the ridge.
+  const ridge=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  ridge.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`
+      #if defined(USE_FOG) && defined(FOG_EXP2)
+        float mist=.19+.81*smoothstep(.017,.034,fogDensity);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,mist);
+      #endif`);
+  };
+  const rim=new T.Mesh(g,ridge);
   rim.name='Serrated ridge';scene.add(rim);
 }
 
-function woodline(scene,mats,k,random,arena){
+function woodline(scene,mats,k,random,arena,light){
   // A few dozen close trunks, then three denser bands of distant trees.
   // Each stand shares the original Blender geometry and per-instance tint.
   const groups=new Map(),v=new T.Object3D(),{hedge}=grove(k,random);
@@ -49,8 +60,24 @@ function woodline(scene,mats,k,random,arena){
     }
   }
   const trunks=arena.props.filter(b=>b.detail==='tree');
-  for(const [i,b] of trunks.entries())tree(b.x,b.z,b.h*.106,i%3===1?'fir':'fir-far',true);
-  for(const [r,n] of [[52,85],[61,92],[72,119]]){
+  for(const [i,b] of trunks.entries()){
+    tree(b.x,b.z,b.h*.106,i%3===1?'fir':'fir-far',true);
+    // Face the service lights into the field from the existing trunks.
+    // No posts in a lane, even with a full pack arriving at that angle.
+    if(i%9!==3)continue;
+    k.at(b.x,3.73,b.z,Math.atan2(-b.x,-b.z),()=>{
+      const cool=i%18===3,bulb=cool?0xafdfff:0xffb568;
+      k.box(0,.23,.13,.21,.82,.24,0x705d4c,'iron');
+      k.rod([0,.47,.16],[0,.47,1.13],.069,0x675047,'iron');
+      k.rod([0,-.06,.17],[0,.47,.81],.042,0x896647,'iron');
+      k.cyl(0,.29,1.07,.34,.29,0x596354,'iron',10,.33);
+      k.cyl(0,.09,1.07,.16,.23,bulb,'glow',8);
+      k.cyl(0,-.04,1.07,.18,.058,0x59483d,'trim',8);
+      k.plane(0,.06,1.31,2.03,1.91,bulb,'shine');
+      light.lamp(0,-.26,1.29,8.3,bulb,5.7);
+    });
+  }
+  for(const [r,n] of [[54,85],[62,92],[73,119]]){
     for(let i=0;i<n;i++){
       const theta=(i+.8*random())*TAU/n,dist=r+random()*4;
       const x=Math.cos(theta)*dist,z=Math.sin(theta)*dist;
@@ -65,97 +92,143 @@ function woodline(scene,mats,k,random,arena){
     mesh.castShadow=true;mesh.receiveShadow=true;
     for(const [i,row] of rows.entries()){
       mesh.setMatrixAt(i,row.matrix);
-      mesh.setColorAt(i,new T.Color(leaf?row.tint:0x978781));
+      mesh.setColorAt(i,new T.Color(leaf?row.tint:0xb4a89b));
     }
     scene.add(mesh);
   }
 }
 
-function ripples(mats){
-  // Two independent drifting grain scales avoid a repeating grid. One
-  // tiny linear noise texture is shared by every section of the moat.
-  const rnd=seed(78304),noise=new T.DataTexture(Uint8Array.from({length:128*128},()=>rnd()*256),128,128,T.RedFormat);
-  noise.minFilter=noise.magFilter=T.LinearFilter;
-  noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.needsUpdate=true;
-  const m=mats.all.moat=new T.ShaderMaterial({
-    uniforms:{surface:{value:noise},clock:{value:0}},
-    vertexShader:`varying vec3 local;
-      void main(){
-        local=position;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec3 local;
-      uniform float clock;
-      uniform sampler2D surface;
-      void main(){
-        vec2 uv=local.xz;
-        vec2 b=uv*vec2(.019,.056)+vec2(.002,-.008)*clock;
-        vec2 c=uv.yx*vec2(.097,.023)+vec2(.007,.003)*clock;
-        vec2 waves=vec2(texture2D(surface,b).r,texture2D(surface,c).r)-.5;
-        vec3 n=normalize(vec3(.17*waves.x,1.,.15*waves.y));
-        vec3 v=normalize(cameraPosition-local);
-        float sky=pow(1.-clamp(dot(v,n),0.,1.),3.);
-        vec3 reflection=reflect(-v,n);
-        float sun=pow(max(0.,dot(reflection,normalize(vec3(-58.,33.,-43.)))),64.);
-        float bank=1.-smoothstep(1.55,2.05,abs(max(abs(uv.x),abs(uv.y))-22.));
-        vec3 water=mix(vec3(.019,.09,.081),vec3(.32,.48,.6),sky)+sun*vec3(1.2,.74,.3);
-        gl_FragColor=vec4(water*(.27+.73*bank)*(.77+.32*waves.y+.18*waves.x),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  });
-  return m.uniforms.clock;
+// Vary the waterline gently but meet the fixed, flat decks and corner
+// seams exactly. The same contour places the pebbles and reed clusters.
+function contour(side,t,outer){
+  const x=t*23+side*54+(outer?17:0);
+  const wave=.18*Math.sin(.96*x)+.092*Math.sin(2.59*x)+.042*Math.cos(5.71*x);
+  return wave*clamp(9*Math.abs(t)-1.62)*clamp(18*(1-Math.abs(t)));
 }
 
-function moat(k,light,random,banks){
-  for(const b of banks)if(b.kind==='moat')k.plane(b.x,.006,b.z,b.w,b.d,0xffffff,'moat',0,-H);
-  const {plane,box,at,cyl,shade}=k;
-  for(let j=0;j<4;j++)at(0,0,0,j*H,()=>{
-    for(const side of [-1,1]){
-      for(let i=0;i<14;i++){
-        const x=side*(3+i*1.48+random()*.85),z=(i%2?24:20)+random()*.43-.21;
-        if(Math.abs(x)>19.9&&z<22)continue;
-        const s=.071+random()*.24;
-        k.bulb(x,.015,z,s*1.52,s*.61,s,0x8d9084,'cement',random()*H,0,0,5);
-        if(random()>.33)k.put(districtMesh('botany-reeds-leaves'),x,-.064,z,.61,.47+random()*.35,.61,0xa5ae83,'canopy',random()*H);
+function banks(k,wall,crossing){
+  const {z0:inner,z1:outer}=crossing,steps=120;
+  for(let side=0;side<4;side++)k.at(0,0,0,side*H,()=>{
+    // Rows are [distance, elevation, inner/outer contour weight, colour].
+    // Each strip shares its edge vertices with the next. World-space UVs
+    // line the stones up with the submerged gravel in the river shader.
+    function strip(name,rows){
+      const xyz=[],uv=[],rgb=[],indices=[],n=rows.length;
+      for(let i=0;i<=steps;i++){
+        const t=i*2/steps-1;
+        for(let j=0;j<n;j++){
+          const [d,height,weight,tint]=rows[j];
+          const r=d+Math.abs(weight)*contour(side,t,weight>0);
+          xyz.push(t*r,height,r);
+          uv.push(t,j/(n-1));
+          rgb.push(...new T.Color(tint).toArray());
+          if(i&&j){
+            const v=i*n+j;
+            indices.push(v-n-1,v-n,v-1,v-1,v-n,v);
+          }
+        }
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+      g.setIndex(indices);g.computeVertexNormals();
+      k.put(g,0,0,0,1,1,1,0xffffff,name);
+    }
+    const left=[inner-1.16,0,-.8,0xb7bda4],right=[outer+1.16,0,.8,0xb7bda4];
+    const stonesA=[inner-.46,.024,-1,0xb8afa0],stonesB=[outer+.46,.024,1,0xb8afa0];
+    strip('turf',[[wall,0,0,0x94b395],[inner-1.74,0,0,0xc3c6aa],left]);
+    strip('silt',[left,stonesA]);
+    strip('shingle',[stonesA,[inner-.18,.031,-1,0xc5c1ac],[inner+.08,-.004,-1,0x687e81]]);
+    strip('moat',[[inner,.006,-1,0xffffff],[outer,.006,1,0xffffff]]);
+    strip('shingle',[[outer-.08,-.004,1,0x687e81],[outer+.18,.031,1,0xc5c1ac],stonesB]);
+    strip('silt',[stonesB,right]);
+    strip('turf',[right,[outer+2,0,0,0xc3c6aa],[36,0,0,0xc5debc],[46,0,0,0x90ab91],[90,0,0,0x465450]]);
+  });
+  k.flush('Blackpine banks',false);
+}
+
+// Blend the forest mud into turf on the dry side and wet gravel at
+// the waterline. The silt slope rises 24 mm inwards on either bank.
+function bankMaterials(mats){
+  const mud=mats.photo('silt','mud_forest',2.94,1.7,.67,.64,'mud_forestN');
+  const stone=mats.photo('shingle','river_small_rocks',2.48,1.7,.44,.83,'river_small_rocksN');
+  mud.onBeforeCompile=s=>{
+    s.uniforms.grass={value:mats.all.turf.map};
+    s.uniforms.pebbles={value:stone.map};
+    s.vertexShader='varying float stony;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      stony=position.y/.024;`);
+    s.fragmentShader='varying float stony;uniform sampler2D grass,pebbles;\n'+s.fragmentShader
+      .replace('#include <map_fragment>',`
+        vec3 soil=sqrt(texture2D(map,vMapUv).rgb);
+        vec3 blades=texture2D(grass,vMapUv*(2.94/4.26)).rgb;
+        vec3 rocks=texture2D(pebbles,vMapUv*(2.94/2.48)).rgb;
+        float t=stony+(soil.g-.14)*1.4*stony*(1.-stony);
+        vec3 bank=mix(.95*blades,soil,smoothstep(.0,.49,t));
+        diffuseColor.rgb*=mix(bank,rocks,smoothstep(.49,1.,t));`);
+  };
+}
+
+function crossings(k,light,random,crossing){
+  const pebble=new T.IcosahedronGeometry(1);
+  const {box,at,cyl}=k,{w,z:mid,z0:inner,z1:outer,d}=crossing;
+  for(let side=0;side<4;side++)at(0,0,0,side*H,()=>{
+    for(const radius of [inner,outer]){
+      for(let i=0;i<35;i++){
+        const t=(random()-.5)*1.96;
+        const r=radius+contour(side,t,radius===outer);
+        if(Math.abs(t*r)<w/2+.67)continue;
+        const x=t*r,z=r+(radius===outer?1:-1)*(.51*random()-.23);
+        const size=.059+.22*random()**2;
+        for(let j=0;j<3;j++){
+          const s=size/(1+j*.86);
+          k.put(pebble,x+j*.18,.009,z+random()*.21,s*1.44,s*.64,s,0xb3b1a5,'shingle',random()*H,.2,random()*.55);
+        }
+        if(random()<.45)k.put(districtMesh('botany-reeds-leaves'),x,-.064,z,.67,.51+random()*.34,.71,0xa5ae83,'canopy',random()*H);
       }
     }
-    plane(0,.011,22,6,4.3,0x5b4b42,'iron',0,-H);
-    for(let i=0;i<16;i++)box(0,.013,20.018+i*.264,6,.052,.251,i%3?0xc7a278:0xe6c198,'clapboard');
-    for(const s of [-1,1]){
-      box(s*2.82,.044,22,.23,.05,4.33,0x716553,'iron');
-      for(const z of [20,24]){
-        cyl(3*s,.31,z,.137,.62,0x816349,'bark',8);
-        cyl(3*s,.63,z,.16,.104,0x674330,'iron',8);
-        cyl(3*s,.695,z,.095,.05,0xffb257,'glow',8);
-        light.lamp(3*s,.82,z,2.95,0xff9734,5.3);
-        shade(3*s,.023,z,1.5,1.5);
+    // Continuous timber from the drawbridge toe to the dry landing.
+    const length=d+.45,n=32;
+    box(0,.004,inner+length/2,w,.018,length,0x4c3f36,'iron');
+    for(let i=0;i<n;i++){
+      const z=inner+(i+.5)*length/n;
+      box(0,.016,z,w,.052,length/n-.012,[0xb59073,0xd3b291,0xbba388][i%3],'clapboard');
+    }
+    for(const sign of [-1,1]){
+      const x=sign*w/2;
+      box(x-.076*sign,.056,inner+length/2,.146,.041,length,0x695e52,'iron');
+      for(const z of [inner+.3,mid,outer-.3]){
+        cyl(x,.26,z,.13,.55,0x8b674a,'bark',8);
+        for(const y of [.16,.51,.81])cyl(x,y,z,.142,.079,0x6a5747,'iron',8);
+        cyl(x,.66,z,.104,.21,0xffb85d,'glow',8);
+        cyl(x,.88,z,.17,.085,0x70554a,'iron',8,.46);
+        for(const s of [-1,1])box(x+.096*s,.66,z,.026,.25,.036,0x6a5641,'trim');
+        for(const angle of [0,H])k.plane(x,.66,z,1.27,1.14,0xff9e43,'mist',angle);
+        light.lamp(x,.79,z,3.36,0xffa253,4.1);
       }
     }
   });
+  k.flush('Timber crossings');
 }
 
 export function forest(scene,arena,mats,k,light){
-  const random=seed(78261),{plane}=k,{shoot,hedge}=grove(k,random);
+  const random=seed(78261),{shoot,hedge}=grove(k,random);
   mountains(scene,random);
-  const water=ripples(mats);
-  mats.all.shoot.emissive.set(0x283315);
-  // Two complete rings of lawn separated by a shallow ford.
-  for(let i=0;i<4;i++)k.at(0,0,0,i*H,()=>{
-    const radius=arena.houses[0].x1;
-    plane((20-radius)*.5,0,(20+radius)*.5,20+radius,20-radius,0xc3dcac,'turf',0,-H);
-    plane(33,0,57,114,66,0xb2d7a8,'turf',0,-H);
-  });
-  k.flush('Clearing',false);
-  moat(k,light,random,arena.strips);
-  k.flush('Ford');
-  woodline(scene,mats,k,random,arena);
-  for(let i=0;i<2600;i++){
-    const a=random()*TAU,r=16+random()*32,x=r*Math.cos(a),z=r*Math.sin(a);
-    const d=Math.max(Math.abs(x),Math.abs(z));
-    if(d<arena.houses[0].x1+.35||d>19.95&&d<24.06)continue;
-    if(r>39&&random()>.67)hedge(x,0,z,.77+random()*1.23);
-    else shoot(x,-.03,z,.25+random()*(r>34?1.11:.45));
+  const crossing=arena.strips.find(s=>s.detail==='boardwalk'&&s.z>0);
+  bankMaterials(mats);
+  const water=riverSurface(mats,crossing);
+  mats.all.canopy.emissive.set(0x0a1218);
+  mats.all.shoot.emissive.set(0x090f15);
+  banks(k,arena.houses[0].x1,crossing);
+  crossings(k,light,random,crossing);
+  woodline(scene,mats,k,random,arena,light);
+  for(let i=0;i<2800;i++){
+    const a=random()*TAU,r=16+random()*36,x=r*Math.cos(a),z=r*Math.sin(a);
+    const d=Math.max(Math.abs(x),Math.abs(z)),t=Math.min(Math.abs(x),Math.abs(z));
+    if(d<arena.houses[0].x1+.35||d>crossing.z0-.69&&d<crossing.z1+.69||t<2.4&&d<26)continue;
+    if(r>43&&random()>.67)hedge(x,0,z,.77+random()*1.23);
+    else shoot(x,-.03,z,.25+random()*(r>36?1.11:.45));
   }
   k.flush('Bramble and fern',false);
   return water;

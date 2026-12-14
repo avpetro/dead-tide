@@ -1,3 +1,5 @@
+import {MAX_HORDE} from 'tide/frames.js';
+
 // Campaign tuning lives beside the simulation so a private room, a weekly
 // contract and an offline run all interpret a given seed in the same way.
 const rules={
@@ -36,9 +38,12 @@ const twists=[
   {name:'Whiteout',hint:'Snow closes in on the streets'}
 ];
 const threat={walker:1,runner:1,sprinter:2,brute:3,warden:6,skitter:2,reel:3,wretch:3,blister:2};
-export function waveSize(number,squad){
+export function waveSize(number,squad,station=false){
   const size=cards[number-1]?.size??(128+Math.max(0,Math.min(16,number-8))*8);
-  return Math.ceil(size*(1+.55*(Math.max(1,squad)-1)));
+  // Grow the reserve separately from the number simulated on screen.
+  // Four more per wave from 5–20, then two through wave 52.
+  const reserve=station?4*Math.max(0,Math.min(16,number-4))+2*Math.max(0,Math.min(32,number-20)):0;
+  return Math.ceil((size+reserve)*(1+.55*(Math.max(1,squad)-1)));
 }
 
 // Counter-based draws avoid changing future spawns when someone takes an
@@ -93,7 +98,7 @@ export function opening(game,n){
   const card=waveCard(game,n);
   // Each boss enters halfway through its wave. Split the
   // previous file there so its named approach has its own warning.
-  return card.boss&&!game.hunt?Math.ceil(waveSize(n,game.players.size)/2):0;
+  return card.boss&&!game.hunt?Math.ceil(waveSize(n,game.players.size,game.keep)/2):0;
 }
 export function bossDue(game,n,spawned){
   if(game.extracting||!waveCard(game,n).boss)return false;
@@ -108,7 +113,7 @@ export function scaleQueue(game,size){
   const run=game.run;
   if(!game.left||size===run.size||!size)return;
   run.size=size;
-  run.base=game.hunt?6+size*3:waveSize(game.wave,size);
+  run.base=game.hunt?6+size*3:waveSize(game.wave,size,game.keep);
   game.left=Math.max(1,Math.ceil((1-run.progress)*run.base-1e-7));
   game.total=game.spawned+game.left;
   if(run.half>game.spawned){
@@ -125,12 +130,22 @@ export function lanes(game,n){
   return Math.min(4,1+(size>1?1:0)+(size>3?1:0)+(n>=2?1:0)+(n>=7||rank===2?1:0));
 }
 
+// Raise the pressure gradually once defenders can afford their first upgrades.
+// A downed teammate reduces new arrivals without removing live enemies.
+function reinforcement(wave){
+  return Math.max(0,Math.min(16,wave-5));
+}
+export function stationLimit(wave,standing){
+  return Math.min(MAX_HORDE,32+2*reinforcement(wave),48+6*(Math.max(1,standing)-1));
+}
 function budget(game,wave){
   const rank=difficultyFor(game).rank;
   let standing=0;
   for(const p of game.players.values())if(p.hp>0)standing++;
   const size=Math.max(1,standing);
-  const cap=Math.min(44,10+Math.min(17,wave*2)+4*(size-1)+rank*3);
+  const extra=game.keep?2*reinforcement(wave):0;
+  const cap=Math.min(44,10+Math.min(17,wave*2)+4*(size-1)+rank*3)+extra;
+  const limit=game.keep?stationLimit(wave,size):40;
   const emergencies=Math.min(6,1+Math.floor(size/2)+(wave>=2||game.hunt?1:0)+(wave>=5?1:0)+(rank===2?1:0));
   let used=0,special=0,boss,urgent=false;
   for(const e of game.foes){
@@ -141,7 +156,7 @@ function budget(game,wave){
     if(e.kind==='warden'){boss=e;urgent=!!(urgent||e.charge>0||e.echo)}
     if(e.act==='pin'||e.act==='pull'||e.act==='prime')urgent=true;
   }
-  return {used,cap,free:cap-used,boss,special,emergencies,
+  return {used,cap,limit,free:cap-used,boss,special,emergencies,
     respite:!!urgent||game.run?.quietUntil>game.age||standing<game.players.size||game.ruins?.some(v=>v?.fall&&!v.down)};
 }
 
@@ -149,7 +164,7 @@ export function hordeLimit(game){
   const a=budget(game,game.wave);
   // Reserve space for the entire boss before announcing its approach.
   if(bossDue(game,game.wave,game.spawned)&&(a.free<6||a.special>=a.emergencies))return game.foes.length;
-  return Math.min(game.arena?.id==='fortress'?32:40,game.foes.length+Math.max(0,a.free));
+  return Math.min(a.limit,game.foes.length+Math.max(0,a.free));
 }
 
 export function mutationSlot(game,n,spawned){
@@ -199,8 +214,10 @@ export function pressureState(game){
 export function spawnBeat(game,pack,boss){
   const card=waveCard(game,game.wave),size=game.players.size;
   const keep=game.arena?.id==='fortress';
-  const total=card.beat*difficultyFor(game).tempo*(keep?.72:1)/(1+.55*(size-1));
-  const within=Math.max(.205,Math.min(.58,total*.42));
+  // Denser files leave a readable warning before each change of direction.
+  const density=keep?reinforcement(game.wave)/16:0;
+  const total=card.beat*difficultyFor(game).tempo*(keep?.72-.26*density:1)/(1+.55*(size-1));
+  const within=Math.max(.205-.105*density,Math.min(.58,total*.42));
   const occupied=game.foes.length,pressed=game.rush>0;
   if(pack.count)return pressed?within*.75:within;
   if(keep)return boss?2.1:Math.max(.88,Math.min(3,pack.size*total-(pack.size-1)*within));

@@ -1,3 +1,4 @@
+import {bridgeHint} from 'tide/drawbridges.js';
 import {impactFeedback} from 'tide/impact.js';
 import {keepHint} from 'tide/keep-ui.js';
 import {tapeHint,playTape} from 'tide/tapes-sound.js';
@@ -16,7 +17,7 @@ import {fieldKits,windfalls,gifts,kitLeft,waveFor,recallCost} from 'tide/field-k
 import {entries,inspectable,countFound} from 'tide/trail.js';
 import {squadMap} from 'tide/squad-map.js';
 import {parts} from 'tide/attachments.js';
-import {arenaFor,colors,drops,dist,nearby,nearRescue,gateOccupied,guns,clamp,stats,tiers,benefits,slamRadius,blisterRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
+import {arenaFor,colors,drops,dist,nearby,nearRescue,guns,clamp,stats,tiers,benefits,slamRadius,blisterRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
 import {sound,setEnvironment,playFinish} from 'tide/audio.js';
 const $=id=>document.getElementById(id),cache=new Map;
 function set(i,v){
@@ -319,7 +320,7 @@ export function feedback(e,p,s,me=p){
     if(e.type==='wire'){
       if(e.install&&e.id===me.id){
         const spent=e.kit?'  ·  Kit used':e.cost?'  ·  −$'+e.cost:'';
-        notice((e.gate?'Gate':'Window')+(e.repaired?' repaired':' boarded')+spent,1300);
+        notice((e.upgrade?'Window braced':e.repaired?'Window repaired':'Window boarded')+spent,1300);
       }else if(!e.install&&distance<12&&(e.broken||e.left===1)){
         notice(e.broken?'Window breached':'One plank left',1200);
       }
@@ -349,9 +350,21 @@ export function feedback(e,p,s,me=p){
     sound(a.cue,clamp(1.15-dist(p,a.target)/64,.25,1),pan(a.target));
     if(e.start)notice(a.name+' active  •  Drawing the horde for 11s',2100)
   }
+  if(e.type==='patrol'){
+    sound('pickup',.82);
+    notice('Drone '+(e.slot+1)+'  ·  Forest patrol online',1900);
+  }
+  if(e.type==='bridge'){
+    const b=district(s.map,s.ruins).bars[e.bar];
+    if(b&&dist(p,b)<22)sound(e.action==='turn'?'winch':'bridgeLock',1-dist(p,b)/24,pan(b));
+    if(e.id===me.id&&e.cost){
+      const verb=e.action==='raise'?'raised':e.action==='repair'?'repaired':'reinforced';
+      notice('Drawbridge '+verb+'  ·  −$'+e.cost,1450);
+    }
+  }
   if(e.type==='wood'){
     const b=district(s.map,s.ruins).bars[e.bar];
-    if(b?.openInitially&&e.broken)notice((b.dx?b.dx>0?'East':'West':b.dz>0?'South':'North')+' gate breached',1300);
+    if(b?.openInitially&&e.broken)notice((b.dx?b.dx>0?'East':'West':b.dz>0?'South':'North')+' drawbridge down',1500);
     if(b&&dist(p,b)<24)sound(e.broken?'collapse':'plank',clamp(1-dist(p,b)/26,.12,1)*(e.broken?1:.87),pan(b))
   }
   if(e.type==='wave'&&!s.hunt){
@@ -432,6 +445,10 @@ export function stepMaterial(a,p,house,span,roof,wing,atHall){
   }
   if(roof)return p.floor>roofHeight?'metal':'stone';
   if(span)return 'carpet';
+  if(a.id==='fortress'&&p.floor===0){
+    if(house)return 'stone';
+    if(a.bars.some(b=>toBox(p,b)<=b.h&&Math.abs((p.x-b.x)*b.dz-(p.z-b.z)*b.dx)<1.9))return 'wood';
+  }
   if(house||wing&&p.floor<wing.h)return a.id==='vesper'?'carpet':a.id==='pier'?'stone':'wood';
   if(p.floor>.05){
     const b=a.fixed.platforms?.find(q=>Math.abs(q.h-p.floor)<.02&&toBox(p,q)<.36);
@@ -523,7 +540,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   $('health').style.setProperty('--ally',solo?'#f4f4e9':colors[p.slot]);
   const trading=atStore(p,a),vendor=storeFor(a),distance=Math.round(dist(p,vendor));
   const lead=$('trailhead');
-  lead.hidden=trading||!!p.held||!p.hp||!(i.locate>now||s.phase==='break');
+  lead.hidden=trading||!!p.held||!p.hp||!(i.locate>now||!s.keep&&s.phase==='break');
   if(!lead.hidden){
     set('trailhead','<b>'+wayTo(p,vendor,i.yaw)+'</b> '+vendor.name+' · Trader  '+distance+' m'+(below?' · Street level':''));
   }
@@ -636,16 +653,16 @@ export function hud(dt,s,p,i,solo,code,collisions){
   else if(p.reload>0)hint='';
   else if(!clip.mag&&!clip.stock)hint='<kbd>Q</kbd>Switch weapon'+(spec.special?'<small>Comet empty · B to find the trader · Supplies</small>':'');
   else if(clip.mag<spec.mag&&clip.mag<=Math.max(2,spec.mag*.2)&&clip.stock)hint='<kbd>R</kbd>Reload';
-  const windowSlot=nearbyWindow(p,a,s.wires),gate=st?.id==='gate'&&a.bars[st.bar];
-  const opening=gate?st:windowSlot;
-  if(opening&&st?.id!=='revive'&&!clue){
-    const count=plankCount(opening),{cost,kit}=windowQuote(p,opening);
-    const vault=gate?hop&&!hop.climb:hop?.window||hop?.climb==='window';
-    const status=count?(gate?'Gate  ·  ':'')+count+'/4 planks':gate?'Open gate':'Open window';
-    const action=count===4?'':'  ·  <kbd>K</kbd>'+(count?'Repair':'Board up')+'  /  '+(kit?'1 kit':'$'+cost);
-    hint=(vault?'<kbd>Space</kbd>Vault  ·  ':'')+status+action;
-    if(gate&&!count&&gateOccupied(gate,s.players,s.enemies))hint='<kbd>K</kbd>Clear the gate before boarding';
-    else if(cost>p.points)hint+='<small>Need $'+(cost-p.points)+' more</small>';
+  const windowSlot=nearbyWindow(p,a,s.wires);
+  if(st?.id==='gate')hint=bridgeHint(s,p,st.bar,a);
+  else if(windowSlot&&st?.id!=='revive'&&!clue){
+    const {cost,kit,upgrade}=windowQuote(p,windowSlot);
+    const vault=hop?.window||hop?.climb==='window',count=plankCount(windowSlot);
+    const status=count?(windowSlot.reinforced?'Braced  ·  ':'')+count+'/4 planks':'Open window';
+    const action=upgrade?'Brace for 2× strength':windowSlot.hp<100?count?'Repair':'Board up':'';
+    hint=(vault?'<kbd>Space</kbd>Vault  ·  ':'')+status;
+    if(action)hint+='  ·  <kbd>K</kbd>'+action+'  /  '+(kit?'1 kit':'$'+cost);
+    if(cost>p.points)hint+='<small>Need $'+(cost-p.points)+' more</small>';
   }
   const post=!s.keep&&nearPost(p,a,collisions),rescue=nearRescue(p,s.players,collisions);
   if(rescue){
@@ -672,7 +689,9 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const construction=keepHint(s,me,collisions,!!(rescue||st?.id==='revive'||trading||i.board));
   if(construction!=null){hint=construction;$('prompt').dataset.kind='keep'}
   set('prompt',me.hp&&!p.held&&!p.vault&&(!trading||rescue||st?.id==='revive')?hint:'');
-  $('help').textContent=construction!=null||mounted||p.held||post||rescue?'':s.age<15?'X  Melee   ·   B  Trader   ·   E  Interact   ·   M  Map':s.age<32?(s.keep?'Walk into ladders   ·   K  Board gates or windows':'Miniguns   ·   Hold M for windows and roofs   ·   P to mount'):'';
+  const suppressHelp=construction!=null||mounted||p.held||post||rescue||s.keep&&(s.age<7||s.age>14||hint);
+  $('help').textContent=suppressHelp?'':s.age<15?'X  Melee   ·   B  Trader   ·   E  Interact   ·   M  Map':
+    s.age<32?'Miniguns   ·   Hold M for windows and roofs   ·   P to mount':'';
   observerStrip(s,me,p,clip,i.board);
   $('effects').textContent=(s.alarm>0?a.alarm.name+'  '+Math.ceil(s.alarm)+'s    ':'')+Object.entries(s.buffs).filter(([,n])=>n>0).map(([k,n])=>drops[k].name+'  '+Math.ceil(n)+'s').join('   •   ');
   set('team',s.players.filter(q=>q.id!==p.id).map(q=>squadRow(q,p,i.yaw,me)).join(''));

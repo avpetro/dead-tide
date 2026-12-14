@@ -3,8 +3,11 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {plankCount} from 'tide/climbers.js';
+import {windowBands,windowInset} from 'tide/shared.js';
 
-function pine(){
+let grainMap;
+export function pine(){
+  if(grainMap)return grainMap;
   // Longitudinal grain bends around knots. The last texel is reserved
   // for metal fittings, which use the same draw as the rough-sawn timber.
   const width=512,height=96,bytes=new Uint8Array(width*height*4);
@@ -32,7 +35,7 @@ function pine(){
   tex.colorSpace=T.SRGBColorSpace;
   tex.generateMipmaps=tex.needsUpdate=true;
   tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
-  return tex;
+  grainMap=tex;return tex;
 }
 
 function plank(){
@@ -74,9 +77,26 @@ function plank(){
 
 const heights=[1.04,2.76,2.12,1.37],tilts=[.02,-.056,.035,-.013];
 const colors=[0xe5c8ac,0xad9e8c,0xe4dcd2,0xf9e9d8];
+// A steel strap and rivets stay attached to each reinforced plank. It
+// disappears with that plank when the second hit breaks it loose.
+function straps(){
+  const parts=[];
+  for(const face of [-1,1])for(const end of [-1,1]){
+    const x=end*.405;
+    parts.push(new T.BoxGeometry(.036,.24,.025).translate(x,0,face*.043));
+    for(const y of [-.075,.075]){
+      parts.push(new T.CylinderGeometry(.012,.014,.019,6).rotateX(face*Math.PI/2)
+        .scale(.6,1,1).translate(x,y,face*.063));
+    }
+  }
+  const g=mergeGeometries(parts);
+  for(const part of parts)part.dispose();
+  return g;
+}
 let shared,material;
-export function buildWire(scene,arena){
-  let mesh,shards,last='',previous=new Map(),lastAge=-1;
+export function buildWire(scene,arena,dressProp){
+  const fortress=arena.id==='fortress',rows=fortress?windowBands:heights,inset=fortress?windowInset:.454;
+  let mesh,shards,braces,last='',previous=new Map(),lastAge=-1;
   const impacts=[],transform=new T.Object3D(),color=new T.Color();
   function breakAt(w,row,t){
     if(!shards){
@@ -96,7 +116,7 @@ export function buildWire(scene,arena){
         const a=i*11.4+row;
         const across=(.32+u*1.7)*Math.sin(a),away=.475+u*(.5+i*.098);
         transform.position.set(w.x+across*w.dz-away*w.dx,
-          w.floor+heights[row]+u*(1.5*Math.cos(a)-7.5*u),w.z-across*w.dx-away*w.dz);
+          w.floor+rows[row]+u*(1.5*Math.cos(a)-7.5*u),w.z-across*w.dx-away*w.dz);
         transform.rotation.set(a+4.9*u,7*u,a*.65);
         const k=1-u/.5;
         transform.scale.set((.11+.018*i)*k,.044*k,.027*k);
@@ -115,16 +135,18 @@ export function buildWire(scene,arena){
     }
     lastAge=state.age;
     if(!wires.length&&!mesh)return;
-    const signature=wires.map(w=>w.key+'@'+w.hp).join(';');
+    const signature=wires.map(w=>w.key+'@'+w.hp+(w.reinforced?'r':'')).join(';');
     if(last!==signature){
       last=signature;
       if(!mesh){
         material??=new T.MeshStandardMaterial({map:pine(),vertexColors:true,roughness:.88});
-        mesh=new T.InstancedMesh(shared??=plank(),material,4*arena.fixed.upper.filter(b=>b.kind==='sill').length);
+        const finish=fortress?material.clone():material;
+        if(fortress){finish.emissive.setHex(0x21180f);dressProp?.(finish)}
+        mesh=new T.InstancedMesh(shared??=plank(),finish,4*arena.fixed.upper.filter(b=>b.kind==='sill').length);
         mesh.frustumCulled=false;mesh.receiveShadow=true;
         scene.add(mesh);
       }
-      let n=0;
+      let n=0,m=0;
       const next=new Map();
       for(const w of wires){
         const count=plankCount(w);
@@ -132,11 +154,19 @@ export function buildWire(scene,arena){
         const angle=Math.atan2(w.dx,w.dz);
         for(let i=0;i<count;i++){
           const j=(i+Math.abs(Math.floor(w.x+w.z)))%4;
-          transform.rotation.set(0,angle,tilts[i],'YXZ');
-          transform.position.set(w.x-w.dx*.454,w.floor+heights[i],w.z-w.dz*.454);
-          transform.scale.set(w.width+.46,i===2?1.18:1,1);
+          transform.rotation.set(0,angle,fortress?tilts[i]*.08:tilts[i],'YXZ');
+          transform.position.set(w.x-w.dx*inset,w.floor+rows[i],w.z-w.dz*inset);
+          transform.scale.set(w.width+.46,fortress?2.22:i===2?1.18:1,1);
           transform.updateMatrix();mesh.setMatrixAt(n,transform.matrix);
           mesh.setColorAt(n++,color.setHex(colors[j]));
+          if(w.reinforced){
+            if(!braces){
+              braces=new T.InstancedMesh(straps(),new T.MeshStandardMaterial({
+                color:0x91a6af,metalness:.42,roughness:.6,emissive:0x101317}),mesh.instanceMatrix.count);
+              dressProp?.(braces.material);braces.frustumCulled=false;scene.add(braces);
+            }
+            braces.setMatrixAt(m++,transform.matrix);
+          }
         }
       }
       for(const [key,{w,count}] of previous){
@@ -144,6 +174,9 @@ export function buildWire(scene,arena){
         if(count>left&&!state.ruins?.[w.house]?.down)breakAt(w,count-1,t);
       }
       previous=next;
+      if(braces){
+        braces.visible=m>0;braces.count=m;braces.instanceMatrix.needsUpdate=true;
+      }
       mesh.visible=n>0;mesh.count=n;
       mesh.instanceMatrix.needsUpdate=true;
       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;

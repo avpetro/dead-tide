@@ -129,7 +129,7 @@ export function layers(all,houses,climbs,ramps,survey={}){
   all.ramps=ramps;
   all.below=all.filter(b=>b.bottom===-depth);
   all.climbs=climbs;
-  all.vaults=all.filter(b=>b.kind==='sill'||b.kind==='barricade');
+  all.vaults=all.filter(b=>b.kind==='sill'||b.kind==='barricade'&&!b.openInitially);
 
   all.ground=all.filter(b=>!b.bottom);
   all.upper=all.filter(b=>b.bottom===storey);
@@ -508,9 +508,28 @@ Object.defineProperty(arenas,'fortress',{get:()=>keepArena??=arena('fortress','B
 export function solids(a,hp,windowBoards=[]){
   const bars=a.bars.filter((b,i)=>!b.disabled&&(hp?.[i]??(b.openInitially?0:100))>0);
   const solid=layers(a.fixed.concat(bars),a.houses,a.climbs,a.ramps,a);
-  // The sill already blocks walking. Only vault planning needs the boards.
-  solid.windowBoards=windowBoards;
+  if(a.id==='fortress')solid.windowBase=solid.length;
+  syncWindowPanels(solid,windowBoards);
   return solid;
+}
+// The sill already blocks walking. Add narrow upper-storey panels to
+// 3D traces only, so a missing board opens exactly that firing slit.
+// Order is bottom, top, upper middle, lower middle (last removed first).
+export const windowBands=[1.13,2.93,2.33,1.73];
+export const windowInset=.23;
+export function syncWindowPanels(solid,wires){
+  solid.windowBoards=wires;
+  if(solid.windowBase==null)return;
+  const key=wires.map(w=>w.key+'@'+Math.ceil(w.hp/25)).join(';');
+  if(key===solid.panelKey)return;
+  solid.panelKey=key;
+  solid.length=solid.windowBase;
+  for(const w of wires){
+    const x=w.x-windowInset*w.dx,z=w.z-windowInset*w.dz;
+    const width=w.dx?.08:w.width,depth=w.dz?.08:w.width;
+    for(let i=0;i<4&&w.hp>25*i;i++)solid.push({kind:'plank',x,z,w:width,d:depth,
+      x0:x-width/2,x1:x+width/2,z0:z-depth/2,z1:z+depth/2,bottom:storey+windowBands[i]-.3,h:.6});
+  }
 }
 // Compatibility exports for the portable editor. Matches read the selected arena.
 export const blocks=arenas.pier.blocks,stations=arenas.pier.stations,starts=arenas.pier.starts;
@@ -565,16 +584,26 @@ export function nearRescue(p,players,solid){
   }
   return nearest;
 }
-// Gate planks use the same authority and collision data as district barriers.
-// Keep them out of the free hold-to-repair path, including when fully open.
+// A single winch shaft passes through the right jamb. The inside and
+// outside handwheels share a price, operator and physical coordinates.
+export const crankOffset=2.34;
 export function nearbyGate(p,a,hp){
   if(a.id!=='fortress'||!(p.hp>0)||p.floor||p.held||p.vault||p.post!=null||p.y>.12)return;
-  const bar=a.bars.findIndex(b=>b.openInitially&&!b.disabled&&toBox(p,b)<1.92&&clear(p,b,0,a.fixed));
+  const bar=a.bars.findIndex(b=>{
+    if(!b.openInitially||b.disabled)return false;
+    const side=(p.x-b.x)*b.dx+(p.z-b.z)*b.dz<0?-.33:.33;
+    const wheel={x:b.x-b.dz*crankOffset+b.dx*side,z:b.z+b.dx*crankOffset+b.dz*side};
+    return dist(p,wheel)<1.62&&clear(p,wheel,0,a.fixed);
+  });
   if(bar>=0)return {id:'gate',bar,hp:hp?.[bar]||0};
 }
 export function gateOccupied(b,players,enemies){
-  const inWay=q=>sameLevel(q,b)&&(toBox(q,b)<.42||q.vault&&
-    intersect(q.x,q.z,q.vault.tx-q.x,q.vault.tz-q.z,b,R)<=1);
+  // Keep the entire moving deck clear. Also cover the threshold and
+  // incoming landings so no player is trapped inside a new solid.
+  const sweep={x0:b.x0+Math.min(0,b.dx*b.h),x1:b.x1+Math.max(0,b.dx*b.h),
+    z0:b.z0+Math.min(0,b.dz*b.h),z1:b.z1+Math.max(0,b.dz*b.h)};
+  const inWay=q=>sameLevel(q,b)&&(toBox(q,sweep)<R+.02||q.vault&&
+    intersect(q.x,q.z,q.vault.tx-q.x,q.vault.tz-q.z,sweep,R)<=1);
   return players.some(inWay)||enemies.some(q=>q.hp!==0&&inWay(q));
 }
 export function nearby(p,players,a=arenas.pier,hp,solid=solids(a,hp)){

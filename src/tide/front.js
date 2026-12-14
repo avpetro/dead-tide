@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
-  fortress:['Northern woods','Forest siege','Defend the generator against waves from the woods. Board gates and build on the roof.'],
+  fortress:['Northern woods','After midnight','Raise the drawbridges, launch drone patrols and protect the generator until your last stand.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
   town:['Fountain square','Sundown','Carry medicine through market alleys. Protect the courier.'],
@@ -185,7 +185,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V21.0</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V22.0</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;

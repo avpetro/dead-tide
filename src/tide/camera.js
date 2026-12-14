@@ -180,10 +180,10 @@ export function createCameraPass(T,renderer){
       // Log luminance keeps a glint or single lamp from blacking out a room.
       gl_FragColor=vec4(min(c,vec3(6.))*smoothstep(.42,1.6,y),log2(clamp(y,.008,4.)));
     }`);
-  const meterMat=material({shine:{value:light.texture},last:{value:null},delta:{value:0},start:{value:true},steady:{value:false}},`
+  const meterMat=material({midnight:{value:false},shine:{value:light.texture},last:{value:null},delta:{value:0},start:{value:true},steady:{value:false}},`
     uniform sampler2D shine,last;
     uniform float delta;
-    uniform bool start,steady;
+    uniform bool start,steady,midnight;
     void main(){
       // Meter the centre of the frame rather than the sky, the player's
       // hands or the corners. Work in stops to treat light/dark transitions
@@ -197,10 +197,12 @@ export function createCameraPass(T,renderer){
         ev+=w*clamp(textureLod(shine,p,4.).a,-5.75,1.35);
         weights+=w;
       }
-      float target=clamp((-3.22-ev/weights)*.39,-.71,.88);
+      // Leave unlit forest in shadow when the player looks away from
+      // a lamp. Restrict gain, never the user's field of view or aim.
+      float target=clamp((-3.22-ev/weights)*.39,-.71,midnight?.58:.88);
       float prev=log2(max(.25,texture2D(last,vec2(.5)).r));
       // Protect bright detail quickly, ease back into a dim interior.
-      float response=1.-exp(-delta*(target<prev?5.5:2.2));
+      float response=1.-exp(-delta*(target<prev?5.5:midnight?1.55:2.2));
       float value=exp2(steady?0.:start?target:mix(prev,target,response));
       gl_FragColor=vec4(value,0.,0.,1.);
     }`);
@@ -354,9 +356,10 @@ export function createCameraPass(T,renderer){
       }
       renderer.setRenderTarget(frame);
     },
-    end(dt,curve,amount,steady,t,turn=0,turnY=0){
+    end(dt,curve,amount,steady,t,turn=0,turnY=0,midnight=false){
       stage(light,down);
       const a=meterMat.uniforms;
+      a.midnight.value=midnight;
       a.last.value=meter[i].texture;a.start.value=first;a.delta.value=Math.min(.1,dt);a.steady.value=steady;
       first=false;i=1-i;stage(meter[i],meterMat);
       const d=display.uniforms;

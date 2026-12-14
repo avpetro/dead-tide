@@ -1,11 +1,12 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {dronePose} from 'tide/drone-flight.js';
 import {dist,clear} from 'tide/shared.js';
 import {keepSites,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
 
 const steel=0x57666a,trim=0xa7b2a6,iron=0x222e32,rubber=0x11181b,teal=0x276467,
   paint=0xcc8338,amber=0xffb763,mint=0x76ffdc,ivory=0xf2e3bd,PI=Math.PI,TAU=2*PI;
-const shell=new T.MeshStandardMaterial({vertexColors:true,metalness:.26,roughness:.68,side:T.DoubleSide});
+const shell=new T.MeshStandardMaterial({vertexColors:true,emissive:0x14202c,metalness:.26,roughness:.68,side:T.DoubleSide});
 const lamp=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide});
 const library=new Map();
 
@@ -57,21 +58,124 @@ function plate(type){
       for(const s of [-1,1])for(const z of [-.2,.23])
         add(new T.BoxGeometry(.51,.012,.144).rotateY(s*.55),c,.212*s,.07,z,true);
     }else if(drop){
-      for(const s of [-1,1])box(c,s*.36,.069,0,.14,.008,1.1,true);
-      box(c,0,.069,0,.67,.008,.14,true);
+      box(c,0,.069,0,.236,.008,1.08,true);
+      box(c,0,.069,0,1.08,.008,.236,true);
     }
     if(type==='field')for(let j=-6;j<=6;j++)if(Math.abs(j)>0){
       box(c,j,.054,0,.35,.012,.048,true);
     }
   });
 }
-function barrier(q,wire){
-  return prop('barrier-'+q.width+wire,(add,box)=>{
+function helipad(){
+  return prop('helipad',(add,box,disc)=>{
+    disc(rubber,.03,2.17,.058);disc(steel,.06,2.11,.046);disc(iron,.082,1.89,.012);
+    const ring=(r,w,c,start=0,len=TAU,lit=false)=>
+      add(new T.RingGeometry(r,r+w,Math.ceil(len*14),1,start,len).rotateX(-PI/2),c,0,.097,0,lit);
+    ring(1.48,.095,ivory);ring(1.65,.022,paint);
+    for(let i=0;i<16;i++){
+      const a=i*PI/8,x=Math.cos(a),z=-Math.sin(a);
+      ring(1.8,.065,i%2?rubber:paint,a+.01,PI/8-.02);
+      const fixture=(r,y,c,w,h,d,lit)=>
+        add(new T.BoxGeometry(w,h,d).rotateY(a),c,x*r,y,z*r,lit);
+      fixture(2,.09,rubber,.17,.055,.25);
+      fixture(2,.12,i%4?mint:amber,.083,.035,.19,true);
+      if(i%4)continue;
+      ring(1.92,.017,mint,a+.102,PI/2-.204,true);
+      for(const s of [-1,1]){
+        const b=a+s*.19;
+        add(new T.BoxGeometry(.18,.012,.065).rotateY(b),ivory,Math.cos(b)*1.69,.106,-Math.sin(b)*1.69);
+      }
+    }
+    // Split stencil, flat on the deck. Cargo pads carry different symbols.
+    for(const s of [-1,1])for(const t of [-1,1])
+      box(ivory,s*.534,.099,t*.465,.284,.014,.865,true);
+    box(ivory,0,.099,0,.79,.014,.274,true);
+  });
+}
+function aircraft(root){
+  const body=prop('drone',(add,box,disc)=>{
+    const hull=(c,x,y,z,w,h,d)=>add(new T.SphereGeometry(1,12,7).scale(w,h,d),c,x,y,z);
+    hull(iron,0,0,-.08,.468,.332,.875);
+    hull(teal,0,.135,-.165,.484,.29,.77);
+    hull(0x0e2028,0,.106,.402,.399,.25,.47);
+    hull(steel,0,.132,.53,.365,.111,.377);
+    box(mint,0,.064,.884,.28,.039,.026,true);
+    box(paint,0,.401,-.154,.104,.037,.458);
+    box(iron,0,.065,-.925,.24,.181,.466);
+    box(steel,0,.084,-1.109,.762,.058,.198);
+    box(amber,0,.075,-1.222,.174,.042,.031,true);
+    disc(rubber,-.301,.207,.137);disc(steel,-.382,.176,.062);
+    disc(amber,-.425,.121,.033,true);
+    add(new T.TorusGeometry(.155,.012,5,20).rotateX(PI/2),mint,0,-.402,0,true);
+    for(const s of [-1,1]){
+      // Twin ducted fans. The cowl, ribs, skid and nav lamps share one shell.
+      const x=1.088*s,light=s<0?0xff6b50:mint;
+      for(const f of [-1,1]){
+        add(new T.BoxGeometry(.89,.105,.135).rotateY(s*f*.53),steel,s*.595,.042,f*.31);
+        box(steel,.35*s,-.297,f*.333,.065,.467,.07,false,s*.45);
+        box(amber,.44*s,-.506,f*.475,.071,.042,.051,true);
+      }
+      box(iron,.44*s,-.511,0,.085,.074,.951);
+      box(paint,.32*s,.157,-1.092,.055,.24,.2,false,-s*.34);
+      for(const [r,w,y,c] of [[.624,.073,.12,steel],[.617,.045,.061,rubber],[.63,.019,.189,paint]])
+        add(new T.TorusGeometry(r,w,6,32).rotateX(PI/2),c,x,y,0);
+      add(new T.CylinderGeometry(.103,.151,.177,10),iron,x,.176,0);
+      for(let i=0;i<3;i++)box(iron,s*.437,.148,-.345+i*.121,.067,.1,.046);
+      box(iron,s*1.707,.107,0,.113,.167,.298);
+      box(light,s*1.765,.12,0,.085,.068,.18,true);
+      for(const f of [-1,1])box(light,x,.112,f*.676,.256,.065,.058,true);
+    }
+  });
+  const fans=[-1,1].map(s=>{
+    const rotor=prop('rotor',(add)=>{
+      for(let i=0;i<3;i++){
+        const a=i*TAU/3;
+        for(const [start,len,c] of [[.305,.45,rubber],[.535,.042,ivory]]){
+          add(new T.BoxGeometry(len,.023,.105).rotateX(.18).rotateY(a),c,
+            start*Math.cos(a),0,-start*Math.sin(a));
+        }
+      }
+    });
+    rotor.position.set(1.088*s,.176,0);body.add(rotor);
+    return rotor;
+  });
+  const burst=prop('drone-pulse',add=>{
+    add(new T.TorusGeometry(.26,.034,5,16).rotateX(PI/2),amber,0,0,0,true);
+  });
+  burst.position.y=-.46;body.add(burst);
+  body.visible=false;body.name='Forest patrol';root.add(body);
+  return {body,fans,burst,flash:0};
+}
+function fly(m,d,age,dt,steady,cam){
+  const {body,fans,burst}=m;
+  body.visible=!!d&&age>=d.launched;
+  if(!body.visible){m.flash=0;return}
+  const {x,y,z,yaw}=dronePose(d,age),t=age-d.launched;
+  // A survivor can be standing on the symbol during takeoff. Avoid a
+  // frame inside the fuselage when the drone rises past their eyes.
+  if(t<2&&Math.abs(cam.position.y-y)<.7&&Math.abs(cam.position.x-x)<2&&Math.abs(cam.position.z-z)<1.4){
+    body.visible=false;return;
+  }
+  body.position.set(x,y,z);
+  const bank=steady?0:Math.min(1,t*.4);
+  body.rotation.set(bank*(.069+.028*Math.sin(t*2)),yaw,bank*.14*Math.sin(t*.74),'YXZ');
+  fans[0].rotation.y=steady?0:t*19;fans[1].rotation.y=-fans[0].rotation.y;
+  burst.visible=m.flash>0&&!steady;
+  if(burst.visible)burst.scale.setScalar(2-10*m.flash);
+  m.flash=Math.max(0,m.flash-dt);
+}
+
+function barrier(q,wire,level){
+  return prop('barrier-'+q.width+wire+level,(add,box)=>{
     const span=q.width/8,h=wire?.81:1.54;
     for(let j=0;j<=8;j++){
       const x=(j-4)*span;
       box(iron,x,h/2,0,.14,h,.16);box(steel,x,.125,0,.23,.25,.22);
       box(paint,x,h-.076,0,.16,.165,.18);box(amber,x,h-.012,0,.17,.033,.19,true);
+      for(let k=0;k<level;k++){
+        box(teal,x,h*.46+k*.21,0,.204,.168,.227);
+        box(mint,x,h*.46+k*.21,0,.214,.034,.237,true);
+      }
       if(wire||j===8)continue;
       for(let i=0;i<4;i++){
         const shade=[0x624c39,0x816247,0x876c52,0x745740][(i+j)%4];
@@ -197,7 +301,7 @@ function drawDrop(m,order,t,dt,steady,cam){
 function sentry(){
   const rig=prop('robot',(add,box,disc)=>{
     disc(iron,.109,.432,.19);disc(teal,.25,.311,.146);disc(steel,.495,.173,.36);
-    disc(paint,.61,.208,.084);disc(iron,.73,.225,.131);
+    disc(mint,.322,.298,.022,true);disc(paint,.61,.208,.084);disc(iron,.73,.225,.131);
     for(const s of [-1,1])box(steel,s*.236,.363,0,.08,.52,.195,false,s*.47);
   });
   const head=prop('head',(add,box)=>{
@@ -205,6 +309,7 @@ function sentry(){
     box(steel,0,-.212,0,.693,.102,.566);box(amber,0,.088,-.317,.43,.044,.015,true);
     for(const s of [-1,1]){
       box(steel,.401*s,.015,0,.151,.339,.47);
+      for(const z of [-.119,0,.119])box(amber,.48*s,.015,z,.013,.085,.032,true);
       box(paint,.401*s,.15,0,.161,.064,.471);
       box(iron,.404*s,0,.24,.129,.197,.277);
       box(amber,.404*s,0,.389,.07,.143,.024,true);
@@ -238,6 +343,10 @@ export function makeKeepFX(scene){
     base.position.set(q.x,q.floor,q.z);base.rotation.y=Math.atan2(q.dx,q.dz);
     root.add(base);
     if(radio){base.add(desk);return {q}}
+    if(q.type==='helipad'){
+      base.add(helipad());
+      return {q,flights:[aircraft(root),aircraft(root)]};
+    }
     base.add(plate(q.type));
     if(drop||q.type==='delivery')return landing(base,q);
     const cross=plus.clone(),danger=warning.clone();
@@ -246,12 +355,15 @@ export function makeKeepFX(scene){
     return {base,q,cross,danger,kind:null,flash:0};
   });
   scene.add(root);
-  let last=0;
+  let last=0,clock=0;
   function draw(t,state,p,view,label,solid,cam){
     const k=state.keep;
     root.visible=!!k;
     if(!k)return;
     const dt=Math.min(.1,t-last);last=t;
+    // Smooth staggered room snapshots. Never extrapolate through a pause.
+    const age=state.age||0;
+    clock=state.paused||Math.abs(age-clock)>.3?age:Math.min(age+.06,clock+dt+(age-clock)*.2);
     const show=p.hp>0&&p.post==null&&!p.held&&!p.vault;
     let chosen=null,score=Infinity;
     for(const m of stations){
@@ -266,11 +378,27 @@ export function makeKeepFX(scene){
         drawDrop(m,order,t,dt,view.steady,cam);
         continue;
       }
-      if(m.kind!==kind){
+      if(m.flights){
+        m.flights.forEach((flight,i)=>fly(flight,k.drones?.[i],clock,dt,view.steady,cam));
+        continue;
+      }
+      const level=u?.level||0;
+      if(m.kind!==kind||m.level!==level){
+        if(m.bands)base.remove(m.bands);
+        m.bands=null;m.level=level;
+        if(q.type==='roof'&&level){
+          m.bands=prop('tier-'+level,(add)=>{
+            for(let j=0;j<level;j++){
+              const r=.713+j*.079;
+              add(new T.RingGeometry(r,r+.039,48).rotateX(-PI/2),amber,0,.074,0,true);
+            }
+          });
+          base.add(m.bands);
+        }
         if(m.model)base.remove(m.model);
         m.kind=kind;m.model=null;m.flash=0;
         if(kind==='sentry')m.model=sentry();
-        if(kind==='fence'||kind==='wire')m.model=barrier(q,kind==='wire');
+        if(kind==='fence'||kind==='wire')m.model=barrier(q,kind==='wire',level);
         if(m.model)base.add(m.model);
         cross.visible=!kind;
       }
@@ -286,21 +414,22 @@ export function makeKeepFX(scene){
           head.rotation.x=on?.26:.58;
         }
       }
-      if(!near||d>23)continue;
-      const y=q.floor+(kind?2.08:.82);
+      if(!near||!low||d>(u.attacked?16:7))continue;
+      const y=q.floor+2.08;
       point.set(q.x,y,q.z).project(cam);
       if(point.z<0||point.z>1||Math.abs(point.x)>.82||Math.abs(point.y)>.85)continue;
       const cost=d+Math.abs(point.x)*9-(u?.attacked?24:low?4:0);
       if(cost>=score||!clear(p,q,0,solid))continue;
-      const word=u?.attacked?'UNDER ATTACK  ·  '+Math.ceil(100*u.hp/u.max)+'%':u?keepCatalog[kind].name.toUpperCase()+'  ·  '+Math.ceil(100*u.hp/u.max)+'%':
-        q.type==='roof'?'BUILD PAD':'FIELD SITE';
-      chosen=[q.x,y,q.z,word+'  /  '+Math.ceil(d)+' m',low?'#ff936b':q.type==='roof'?'#88ffdc':'#ffce8d'];
+      const word=u.attacked?'UNDER ATTACK':keepCatalog[kind].name.toUpperCase();
+      chosen=[q.x,y,q.z,word+'  ·  '+Math.ceil(100*u.hp/u.max)+'%','#ff936b'];
       score=cost;
     }
     if(chosen)label('keep-pad',...chosen);
   }
   draw.fire=e=>{
     const m=stations[e.post];
+    const flight=m?.flights?.[e.drone];
+    if(flight){flight.flash=.14;return}
     if(!m?.model?.head||!e.point)return;
     const [x,y,z]=e.point,dx=x-m.q.x,dz=z-m.q.z;
     m.model.head.rotation.set(-Math.atan2(y-m.q.floor-1.08,Math.hypot(dx,dz)),

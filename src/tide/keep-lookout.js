@@ -1,24 +1,9 @@
 // The old ranger lookout still carries the reserve repeater. The two fire
 // platforms flank a pair of enclosed copper-roofed observation cabins.
-import {PI,H,TAU,paper} from 'tide/scenery.js';
+import {PI,H,TAU} from 'tide/scenery.js';
 
 const steel=0x403d38,ivory=0xbbb9b0,red=0x993b26,moss=0x388c88,bronze=0xb88a51;
 const sides=[-1,1];
-export function stationSigns(mats){
-  const crest=paper(384,512,(c,w,h)=>{
-    c.fillStyle='#113a36';c.fillRect(0,0,w,h);
-    c.strokeStyle='#e4bb70';c.lineWidth=10;c.strokeRect(14,14,356,484);
-    c.fillStyle='#f6dc9a';c.textAlign='center';
-    c.font='bold 49px Cond';c.fillText('BLACKPINE',192,83,311);
-    c.font='288px Anton';c.fillText('04',192,391,302);
-    c.font='bold 40px Cond';c.fillText('FOREST  SERVICE',192,468,310);
-    for(const y of [112,411])c.fillRect(39,y,306,4);
-  });
-  mats.flat('station04',crest);
-  const beacon=mats.flat('beacon',null);
-  beacon.userData.gain=4.7;
-}
-
 function mast(k){
   const {at,rod,box,cyl,plane,ring}=k;
   const bay=1.42,half=i=>1.04-.108*i;
@@ -113,16 +98,20 @@ export function towers(k,h,light){
         }
         for(let i=0;i<13;i++)box(s*1.91,.43+i*.79,2.104,i%2?.45:.72,.75,.113,ash,'cement');
       }
-      if(lookout){
-        box(0,9.37,2.197,1.8,2.45,.132,bronze,'brass');
-        plane(0,9.37,2.274,1.72,2.37,0xffffff,'station04');
-        for(const y of [5.08,5.29,5.5,5.71,5.92,6.13])box(0,y,2.16,1.42,.19,.14,moss,'iron',0,-.39);
+      const inward=t.x*Math.sin(a)+t.z*Math.cos(a)<0;
+      if(inward){
+        // Hoods direct a warm pool down onto the roof, leaving clean
+        // sightlines between the firing positions and the hatch.
+        box(0,10.21,2.31,1.41,.145,.49,steel,'iron',0,.22);
+        box(0,10.123,2.35,1.22,.07,.243,0xffc273,'glow',0,.22);
+        plane(0,10.02,2.56,3.14,1.13,fire,'shine');
+        light.lamp(0,9.86,3.57,8.7,0xffc373,5.6);
       }else{
-        rod([-.91,9.92,2.25],[.91,9.92,2.25],.055,bronze,'brass');
-        plane(0,7.31,2.235,1.51,5.24,0xffffff,'pennant');
+        for(const y of [5.08,5.29,5.5,5.71,5.92,6.13])box(0,y,2.16,1.42,.19,.14,moss,'iron',0,-.39);
+        light.lamp(0,5.85,2.92,6.36,0xffb862,1.92);
+        light.lamp(0,9.45,3.37,3.37,0xffae52,1.89);
       }
       k.mark(7,0,3.7,2.106,3.4,6.6);
-      light.lamp(0,9.45,3.37,3.37,0xffae52,1.89);
     });
     if(lookout)cabin(k,light,t===relay);
     else{

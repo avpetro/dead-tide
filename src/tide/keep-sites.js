@@ -4,7 +4,7 @@ import {roofHeight} from 'tide/roofs.js';
 
 const sites=[];
 function add(type,x,z,name,dx=0,dz=1,width=1){
-  const floor=type==='roof'||type==='drop'||type==='delivery'?roofHeight:0;
+  const floor=type==='roof'||type==='drop'||type==='delivery'||type==='helipad'?roofHeight:0;
   sites.push({index:sites.length,type,x,z,floor,dx,dz,width,name,house:0,
     place:'Blackpine Station',pitch:-Math.atan2(floor+.47,16)});
 }
@@ -14,17 +14,24 @@ for(const [dx,dz,label] of sides)for(const t of [-6.6,6.6])
 for(const [dx,dz,label] of sides)for(const t of [-19.5,-6.5,6.5,19.5])
   add('field',dx*26-dz*t,dz*26+dx*t,label+' perimeter',dx,dz,12.8);
 add('radio',4,-6,'Supply radio');
-add('drop',0,0,'Roof drop');
+add('drop',4,0,'Roof drop');
 add('delivery',-4,0,'Trader delivery');
+add('helipad',0,0,'Drone helipad');
 export const keepSites=()=>sites;
 
 export const keepCatalog={
-  sentry:{name:'Sentry',cost:1450,max:220,limit:120,detail:'Automatic · 120 pulses per wave'},
-  minigun:{name:'Minigun',cost:425,max:280,limit:160,detail:'Mount with P · 160 shots per wave'},
-  comet:{name:'Comet',cost:675,max:250,limit:8,detail:'Mount with P · 8 bursts per wave'},
-  wire:{name:'Barbed wire',cost:125,max:145,detail:'Slows and hurts infected passing through'},
-  fence:{name:'Fence',cost:225,max:385,detail:'Holds infected back until it breaks'}
+  sentry:{name:'Sentry',cost:1450,upgrades:[1100,1800],max:220,limit:120,detail:'Automatic · 120 pulses per wave'},
+  minigun:{name:'Minigun',cost:425,upgrades:[325,550],max:280,limit:160,detail:'Mount with P · 160 shots per wave'},
+  comet:{name:'Comet',cost:675,upgrades:[500,850],max:250,limit:8,detail:'Mount with P · 8 bursts per wave'},
+  wire:{name:'Barbed wire',cost:125,upgrades:[100,175],max:145,detail:'Slows and hurts infected passing through'},
+  fence:{name:'Fence',cost:225,upgrades:[175,300],max:385,detail:'Holds infected back until it breaks'}
 };
+// Gain a fixed fraction of the base stats at each tier, avoiding compounded
+// rounding and keeping both the menu and the wave reset on the same formula.
+export function defenseStats(kind,level=0){
+  const {max,limit=0}=keepCatalog[kind],power=1+level*.25;
+  return {max:Math.round(max*(1+level*.5)),limit:limit*power,power};
+}
 const choices=ids=>ids.map(id=>({id,...keepCatalog[id]}));
 const roof=choices(['sentry','minigun','comet']),field=choices(['wire','fence']);
 export function deliveryFor(keep,p){
@@ -40,11 +47,24 @@ export function keepChoices(site,keep,p){
     const pod=deliveryFor(keep,p);
     return pod?.eta===0?[{id:'claim',name:'Collect order',cost:0,detail:'Already paid'}]:[];
   }
+  if(site.type==='helipad'){
+    const n=keep.drones?.length||0;
+    return n>=2?[]:[{id:'patrol'+(n+1),name:n?'Launch second drone':'Launch patrol drone',
+      cost:4500,detail:'Hunts in the woods every wave · '+(n+1)+' of 2'}];
+  }
   const unit=keep.units[site.index];
   if(!unit)return site.type==='roof'?roof:field;
   const out=[];
   if(unit.hp<unit.max)out.push({id:'repair',name:'Repair',detail:'Restore full health',
     cost:Math.ceil(keepCatalog[unit.kind].cost*.5*(unit.max-unit.hp)/unit.max)});
+  const level=unit.level||0,cost=keepCatalog[unit.kind].upgrades[level];
+  if(cost){
+    const {max,limit}=defenseStats(unit.kind,level+1);
+    const detail=limit?limit+' charges · +25% base damage':
+      unit.kind==='wire'?'+25% base damage and slow time':'Blocks '+10*(level+1)+'% of damage';
+    out.push({id:'upgrade'+(level+1)+'-'+unit.kind,name:'Upgrade to tier '+(level+2),cost,
+      detail:'Full '+max+' HP · '+detail});
+  }
   out.push({id:'remove',name:'Dismantle',cost:0,detail:'Builder only · no refund'});
   return out;
 }

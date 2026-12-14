@@ -703,6 +703,17 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     return;
   }
   switch(type) {
+    case 'winch':
+      air(0,.32,.22,420,172,1.8,.04);
+      tone(.02,.3,.056,143,212,'triangle',.032);
+      for(const t of [0,.13,.24])latch(t,.48,.68);
+      break;
+    case 'bridgeLock':
+      latch(0,.82,.58);
+      tone(.012,.33,.42,119,47,'triangle');
+      air(.01,.36,.69,480,130,.92);
+      bell(.055,.3,358,.54);
+      break;
     case 'tapeSignal':
       air(0,.21,.18,2700,930,1.38);
       tone(.04,.19,.11,740,718,'triangle');

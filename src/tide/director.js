@@ -88,7 +88,7 @@ export function planPack(match,alive,wave,left){
     for(let j=0;j<gates.length;j++){
       const site=gates[(base+j)%gates.length];
       if(!safe(site))continue;
-      const count=Math.min(left,boss?1:Math.min(5,2+Math.floor(wave/3)+Math.floor(alive.length/3)));
+      const count=Math.min(left,boss?1:Math.min(8,2+Math.floor(wave/3)+Math.floor(alive.length/3)));
       return {wave,index,site,announced:match.age,last:prev?.site,focus:focus.id,count,size:count};
     }
     return null;
@@ -126,7 +126,7 @@ export function planPack(match,alive,wave,left){
 export function packPosition({site,count,size}){
   const {x,z,floor,dx,dz,depth}=site;
   if(site.kind==='grate')return {x,z,floor,rise:1,yaw:0,gate:null};
-  const lane=[0,.79,-.79,.35,-.35,1][size-count];
+  const lane=[0,.79,-.79,.35,-.35,1,-1.24,1.55][size-count];
   const gate={x:x+lane*dz,z:z-lane*dx};
   return {x:gate.x-depth*dx,z:gate.z-depth*dz,floor,gate,rise:0,yaw:Math.atan2(dx,dz)};
 }

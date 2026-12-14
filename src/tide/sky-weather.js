@@ -4,16 +4,52 @@ import * as T from 'three';
 import {scan,seed} from 'tide/scenery.js';
 
 const profiles={
-  fortress:  {sun:0xffbb8f,str:2.37,dir:[-58,33,-43],upper:0xb3d3ff,bounce:0x858979,ambient:1.31,haze:0x899eac,mist:.0118,top:0x304367,glint:0xff884b},
+  fortress:  {moon:true,sun:0xb0dcff,str:.8,dir:[-34,39,-68],upper:0x9dcdf7,bounce:0x70758a,ambient:.52,haze:0x21374c,mist:.0162,top:0x060e21,glint:0xb6dfff},
   ashfield:  {sun:0xffe0ad,str:3.44,dir:[52,52,34],upper:0xb6dbff,bounce:0xb19571,ambient:1.68,haze:0xd8c9af,mist:.010,top:0x72a5ca,glint:0xffcd82},
   town:      {sun:0xffb979,str:4.59,dir:[-35,29,-69],upper:0xb6ceff,bounce:0xc18463,ambient:1.84,haze:0xe8b08d,mist:.0126,top:0x5c627e,glint:0xff692b},
   pier:      {sun:0xd5ebff,str:3.18,dir:[-41,71,13],upper:0xb8d2f7,bounce:0x799597,ambient:1.77,haze:0x91b6cb,mist:.012,top:0x335f84,glint:0xcef8ff},
   blackwater:{sun:0xffe6af,str:2.65,dir:[8,46,-62],upper:0xb7e3e0,bounce:0x607b64,ambient:1.26,haze:0x82a49b,mist:.018,top:0x2e5456,glint:0xfde79a},
   vesper:    {sun:0x9dbcd7,str:.24,dir:[42,74,-36],upper:0xacc5da,bounce:0xa47c60,ambient:.284,haze:0x121219,mist:.0198}
 };
+// The red channel separates high cloud from blue sky in the panorama.
+// Stars use a world-fixed stereographic projection, so the weather slides
+// in front of them and turning through the panorama seam stays continuous.
+const moonlight=`
+  float cover=smoothstep(.09,.73,clouds.r);
+  float sky=smoothstep(.0,.26,high);
+  float angle=length(p-sun);
+  vec3 c=mix(haze,zenith,smoothstep(.01,.64,high));
+  c+=glint*(.058*exp(-angle*3.1)+.29*exp(-angle*26.));
+  if(detail>.5){
+    vec2 grid=p.xz*79./(1.+high);
+    vec3 h=fract(floor(grid).xyx*vec3(.1031,.1030,.0973));
+    h+=dot(h,h.yxz+33.33);
+    vec3 dice=fract((h.xxy+h.yxx)*h.zyx);
+    vec2 q=fract(grid)-(.24+.52*dice.xy);
+    float dotSize=clamp(length(fwidth(grid))*.39,.024,.13);
+    float spark=exp(-dot(q,q)/(dotSize*dotSize));
+    c+=mix(glint,vec3(1.,.83,.74),dice.y)*spark*smoothstep(.94,1.,dice.z)*sky*.35;
+  }
+  if(angle<.038){
+    vec3 east=normalize(cross(sun,vec3(0.,1.,0.)));
+    vec2 q=vec2(dot(p,east),dot(p,cross(east,sun)))/.032;
+    float r=length(q);
+    float edge=1.-smoothstep(.95,1.04,r);
+    float phase=sqrt(max(0.,1.-r*r));
+    float maria=textureLod(day,vec2(.575,.77)+q*.075,1.).r;
+    float albedo=(1.29-.91*maria)*smoothstep(-.095,.38,phase-.43*q.x-.16*q.y);
+    c+=vec3(.85,.95,1.)*edge*albedo;
+  }
+  // Edge-lit clouds partially occlude the moon. Leave the horizon the same
+  // colour as the exponential scene fog to hide the far terrain boundary.
+  vec3 mist=glint*(.046+.074*luma+.18*exp(-angle*5.));
+  c=mix(c,mist,cover*sky*.88);
+  gl_FragColor=vec4(mix(c,vec3(.091,.147,.203),cold*.89),1.);
+`;
 function panorama(scene,profile,sun){
   const dome=new T.Mesh(new T.SphereGeometry(199,40,23),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
+    defines:profile.moon?{MOONLIT:1}:{},
     uniforms:{
       day:{value:scan('daylight')},sun:{value:sun.position.clone().normalize()},
       glint:{value:new T.Color(profile.glint)},haze:{value:new T.Color(profile.haze)},
@@ -39,6 +75,9 @@ function panorama(scene,profile,sun){
         // overhead sky before the azimuth pinches into a star on climbs.
         clouds=mix(clouds,vec3(.13,.22,.35),smoothstep(.79,.983,high));
         float luma=dot(clouds,vec3(.35,.58,.07));
+        #ifdef MOONLIT
+        ${moonlight}
+        #else
         float sunward=max(0.,dot(p,sun));
         vec3 c=mix(haze,zenith,smoothstep(.01,.69,high));
         c=mix(c,c*(.47+1.65*luma)+clouds*.17,smoothstep(-.03,.22,high));
@@ -49,12 +88,48 @@ function panorama(scene,profile,sun){
           c+=glint*(rim*.31+.14)*pow(sunward,3.5)*smoothstep(.02,.26,high);
         }
         gl_FragColor=vec4(mix(c,vec3(.54,.63,.71),cold*.84),1.);
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   }));
-  dome.name='Weather front';dome.renderOrder=-30;scene.add(dome);
+  dome.name='Weather front';dome.renderOrder=profile.moon?30:-30;scene.add(dome);
   return dome;
+}
+
+// One narrow strip through the first row of trees. Depth testing lets
+// figures emerge through it, and it fades away as the player approaches.
+function groundMist(scene,sky){
+  const {day,front}=sky.material.uniforms;
+  const layer=new T.Mesh(new T.CylinderGeometry(45,45,4.8,96,1,true),new T.ShaderMaterial({
+    uniforms:{day,front},side:T.DoubleSide,forceSinglePass:true,depthWrite:false,transparent:true,
+    vertexShader:`
+      varying vec2 site;
+      varying float fade;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        site=uv;
+        fade=smoothstep(8.,28.,length(p.xyz));
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      uniform sampler2D day;
+      uniform float front;
+      varying vec2 site;
+      varying float fade;
+      void main(){
+        vec2 q=vec2(site.x*3.+front*4.,.67+.135*site.y);
+        float vapour=texture2D(day,q).r;
+        float strength=fade*(.12+.28*vapour)*(1.-smoothstep(.17,.72+.25*vapour,site.y));
+        gl_FragColor=vec4(.085,.14,.19,strength);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  layer.position.y=1.65;
+  layer.name='Forest mist';
+  scene.add(layer);
+  return layer;
 }
 
 // Sleet is world anchored, even as the camera turns. Fade near the eye
@@ -101,8 +176,9 @@ export function climate(scene,arena,sun,hemi){
   sun.position.set(...profile.dir);sun.color.set(profile.sun);sun.intensity=profile.str;
   hemi.color.set(profile.upper);hemi.groundColor.set(profile.bounce);hemi.intensity=profile.ambient;
   scene.fog=new T.FogExp2(profile.haze,profile.mist);scene.background=new T.Color(profile.haze);
-  const haze=scene.fog.color.clone(),white=new T.Color(0xc7d8e3);
+  const haze=scene.fog.color.clone(),white=new T.Color(profile.moon?0x586b81:0xc7d8e3);
   const sky=hotel?null:panorama(scene,profile,sun),storm=hotel?null:snow(scene);
+  const mist=profile.moon?groundMist(scene,sky):null;
   let cold=0;
   function advance(t,dt,mode,inside,ctrl,cam,state,renderer){
     const op=state.operation||{};
@@ -127,6 +203,7 @@ export function climate(scene,arena,sun,hemi){
     weather.cold.value=cold;
     weather.front.value=mode>=3&&!ctrl.steady?t*.00042:0;
     weather.detail.value=mode;
+    if(mist)mist.visible=mode>=2;
     sun.intensity=profile.str*(1-.52*cold);
     storm(t,mode,inside,ctrl,cold,renderer);
   }

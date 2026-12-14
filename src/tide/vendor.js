@@ -218,9 +218,11 @@ export function buildVendor(scene,arena){
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const group=new T.Group();group.position.set(site.body.x,.005,site.body.z);
   group.rotation.y=Math.atan2(site.dx,site.dz);group.name=site.name+' · Supplies';scene.add(group);
-  const metal=sheetMetal(),dry=surface(.39),lit=new T.MeshBasicMaterial({vertexColors:true}),print=panels(site,index,rand);
+  const keep=arena.id==='fortress';
+  const metal=sheetMetal(),dry=surface(.39),lit=new T.MeshBasicMaterial({vertexColors:true}),print=keep?null:panels(site,index,rand);
   const {line,box,add,batch}=kit(group);
   function sign(x,y,z,w,h,top,bottom,angle=0){
+    if(!print)return;
     const plane=new T.PlaneGeometry(w,h),uv=plane.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setY(i,1-(uv.getY(i)?top:bottom)/512);
     add(plane.rotateY(angle).translate(x,y,z),print,0xffffff);
@@ -256,7 +258,11 @@ export function buildVendor(scene,arena){
   sign(0,2.468,-1.059,4.12,.69,0,215,Math.PI);
   box(metal,0xd8d4c0,0,3.112,.526,4.63,.09,3.1,-.048);
   for(let i=-8;i<=8;i++)box(metal,0xe7ddcc,.266*i,3.17,.528,.055,.06,3.1,-.048);
-  for(let i=0;i<34;i++)box(dry,i%2?ivory:trim,(i-16.5)*.135,3.077,2.055,.134,.173,.043);
+  if(keep){
+    // Recessed roller shutter instead of the striped market canopy.
+    box(dry,steel,0,3.077,2.055,4.59,.173,.043);
+    for(let i=0;i<6;i++)box(dry,steel,0,2.31+.12*i,1.098,4.25,.083,.068,-.26);
+  }else for(let i=0;i<34;i++)box(dry,i%2?ivory:trim,(i-16.5)*.135,3.077,2.055,.134,.173,.043);
   const fluorescence=new T.Color(index===0?0xffdfac:0xe5f9ff).multiplyScalar(3.45);
   for(const k of [-1,1]){
     const x=k*2.17;

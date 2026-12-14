@@ -1,6 +1,7 @@
 // Window anchors come from the remaining sills in this particular match.
 // Compute them once per immutable layout, including the two original shops.
-import {DT,storey,clear,dist,inside,clamp,slide,toBox,windowKey,intersect,nearbyGate,gateOccupied,solids} from 'tide/shared.js';
+import {DT,storey,clear,dist,inside,clamp,slide,toBox,windowKey,intersect,nearbyGate,syncWindowPanels} from 'tide/shared.js';
+import {reinforceBridge} from 'tide/drawbridges.js';
 import {nimble,haulTime} from 'tide/traversal.js';
 import {ladderStep} from 'tide/roofs.js';
 import {twistAt} from 'tide/campaign.js';
@@ -50,7 +51,9 @@ export function nearbyWindow(p,a,wires=[]){
     if(!clear(p,{x,z},0,a.fixed.upper))continue;
     best=d;found=pane;
   }
-  return found?{...found,hp:wires.find(w=>w.key===found.key)?.hp||0}:null;
+  if(!found)return null;
+  const board=wires.find(w=>w.key===found.key);
+  return {...found,hp:board?.hp||0,braceable:a.id==='fortress',reinforced:!!board?.reinforced};
 }
 // Retain wire as the short inventory / network key in existing saves and
 // delta frames. One prepaid kit fits an entire window. Patch only the missing
@@ -58,46 +61,40 @@ export function nearbyWindow(p,a,wires=[]){
 export const plankHealth=25;
 export const plankCount=w=>Math.ceil(w.hp/plankHealth);
 export function windowQuote(p,w){
+  if(w.hp===100&&w.braceable&&!w.reinforced)return {kit:false,cost:250,upgrade:true};
   const kit=!w.hp&&p.bag?.wire>0;
-  return {kit,cost:w.hp?(4-plankCount(w))*15:kit?0:100};
+  return {kit,cost:w.hp?Math.ceil((100-w.hp)/plankHealth)*15:kit?0:100};
 }
-function mendWindow(game,p,w,cost=0,kit=false){
-  const repaired=w.hp>0;
+function mendWindow(game,p,w,cost=0,kit=false,upgrade=false){
+  const repaired=w.hp>0&&!upgrade;
+  if(upgrade)w.reinforced=true;
   if(repaired)p.repairs++;
   w.hp=100;
-  game.emit('wire',{x:w.x,z:w.z,floor:storey,id:p.id,install:true,repaired,cost,kit});
+  if(w.braceable){w.built=game.age;syncWindowPanels(game.solid,game.wires)}
+  game.emit('wire',{x:w.x,z:w.z,floor:storey,id:p.id,install:true,repaired,cost,kit,upgrade});
 }
 export function boardWindow(game,p){
-  const w=nearbyGate(p,game.arena,game.bars)||nearbyWindow(p,game.arena,game.wires);
-  if(!w)return game.arena.id==='fortress'?'Stand beside a gate or upstairs window':'Stand beside an upstairs window';
-  if(w.hp===100)return 'All four planks are intact';
-  const gate=w.id==='gate'&&game.arena.bars[w.bar];
-  // Check occupancy before consuming a kit or charging the player.
-  if(gate){
-    if(!w.hp&&gateOccupied(gate,[...game.players.values()],game.foes))return 'Clear the gate first';
-  }else{
-    const {box}=windows(game.arena).result.get(w.key);
-    for(const q of game.players.values()){
-      const v=q.vault;
-      if((v?.window||v?.climb==='window')&&intersect(v.x,v.z,v.tx-v.x,v.tz-v.z,box,.3)<=1)return 'Window in use';
-    }
-    if(game.foes.some(e=>e.hp>0&&e.crossing?.key===w.key&&e.crossing.t>.7))return 'Clear the window first';
+  const gate=nearbyGate(p,game.arena,game.bars);
+  if(gate)return reinforceBridge(game,p,gate.bar);
+  const w=nearbyWindow(p,game.arena,game.wires);
+  if(!w)return game.arena.id==='fortress'?'Stand beside a crank wheel or upstairs window':'Stand beside an upstairs window';
+  const {cost,kit,upgrade}=windowQuote(p,w);
+  if(w.hp===100&&!upgrade)return 'All four planks are intact';
+  const old=game.wires.find(q=>q.key===w.key);
+  // Two allies pressing K to board the same opening must not also
+  // purchase an upgrade the second player was never offered.
+  if(upgrade&&game.age-old.built<.46)return 'Window just boarded';
+  const {box}=windows(game.arena).result.get(w.key);
+  for(const q of game.players.values()){
+    const v=q.vault;
+    if((v?.window||v?.climb==='window')&&intersect(v.x,v.z,v.tx-v.x,v.tz-v.z,box,.3)<=1)return 'Window in use';
   }
-  const {cost,kit}=windowQuote(p,w);
+  if(game.foes.some(e=>e.hp>0&&e.crossing?.key===w.key&&e.crossing.t>.7))return 'Clear the window first';
   if(p.points<cost)return 'Need $'+(cost-p.points)+' more';
   if(kit)p.bag.wire--;
   else{p.points-=cost;p.buys++;}
-  if(gate){
-    const repaired=w.hp>0;
-    game.bars[w.bar]=100;
-    if(repaired)p.repairs++;
-    else game.solid=solids(game.arena,game.bars,game.wires);
-    game.emit('wire',{x:gate.x,z:gate.z,floor:0,id:p.id,gate:true,install:true,repaired,cost,kit});
-    return;
-  }
-  const old=game.wires.find(q=>q.key===w.key);
   if(!old)game.wires.push(w);
-  mendWindow(game,p,old||w,cost,kit);
+  mendWindow(game,p,old||w,cost,kit,upgrade);
 }
 export function patchWindows(game,p){
   if(p.floor!==storey)return 0;
@@ -184,7 +181,8 @@ function ascend(game,e,dt){
     e.floor=clamp(lip,e.floor-dt*4,e.floor+dt*4);
     e.attack=wind*.31;
     if(c.beat>=1){
-      boards.hp=Math.max(0,boards.hp-plankHealth);
+      boards.hp=Math.max(0,boards.hp-plankHealth/(boards.reinforced?2:1));
+      if(boards.braceable)syncWindowPanels(game.solid,game.wires);
       game.emit('wire',{x:boards.x,z:boards.z,floor:storey,install:false,
         broken:boards.hp===0,left:plankCount(boards)});
       c.beat=-.18;

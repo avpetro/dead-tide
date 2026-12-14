@@ -121,7 +121,7 @@ export async function graphics(){
       const damage=keep?noop:buildDemolition(area,arena);
       const hideSurface=keep?noop:buildBelow(area,arena);
       const showGates=keep?noop:buildEntrances(area,arena);
-      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm),keep?noop:placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena),buildEffects(area),makePosts(area,arena)])
+      levels.set(arena.id,[area,env,buildStations(area,arena.blocks,arena.stations,arena.alarm,env.dressProp),keep?noop:placeCases(area,arena),hideSurface,landmark,showGates,createField(area,arena),buildVendor(area,arena),damage,buildWire(area,arena,env.dressProp),buildEffects(area),makePosts(area,arena)])
     }
     [scene,yard,updateStations,updateCases,visibility,hall,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt]=levels.get(arena.id);
     scene.add(flash,ring,pulse,zone,status.pool,impacts.root,trails.root,infected.root);ring.visible=false;
@@ -366,7 +366,7 @@ export async function graphics(){
     for(const l of labels.values())l.hidden=true;
     effects.update(t,state,dt,label);
     status.pool.count=0;
-    const busy=state.enemies.length>=24;
+    const busy=state.enemies.length>=24,crowded=state.enemies.length>=44;
     const active=new Set;
     function actor(e,player){
       active.add(e.id);
@@ -389,7 +389,7 @@ export async function graphics(){
       if(!visible){a.remote=null;return}
       // Keep detailed faces and a full-rate gait when they fill the scope.
       const distance2=bounds.center.distanceToSquared(cam.position)/(view.zoom*view.zoom);
-      const far=!player&&distance2>(mode>=2?(busy?400:1024):mode?(busy?142:185):88);
+      const far=!player&&distance2>(crowded?(mode>=2?144:mode?81:49):mode>=2?(busy?400:1024):mode?(busy?142:185):88);
       a.setFar?.(far);
       const online=!state.solo&&!state.paused;
       const poseTime=online?remotePose(a,e,state,dt,arena):state.age;
@@ -410,7 +410,8 @@ export async function graphics(){
       a.shade.position.set(pos.x,(e.floor||0)+.019,pos.z);
       a.dead=T.MathUtils.damp(a.dead,player&&e.hp<=0?1:0,5,dt);
       a.delta=(a.delta||0)+dt;
-      if(!far||a.delta>=(busy||distance2>=576?.05:.033)){
+      const interval=crowded&&e.kind==='walker'?.075:busy||distance2>=576?.05:.033;
+      if(!far||!wasVisible||a.lastPoseAge==null||a.delta>=interval){
         // Keep the local walk cycle advancing between guest snapshots. Pulling
         // it back toward the same old foot position every frame causes stutter.
         const gait=guest&&a.lastPoseAge===state.age?undefined:e.gait;
@@ -426,7 +427,7 @@ export async function graphics(){
     squad.update(state.players,p,actors,cam,curve,hideGear,state.age);
     for(const [id,a] of actors)if(!active.has(id)){
       a.dead+=dt*1.7;
-      if(id===p.id||a.dead>1.5||typeof id==='string'){removeActor(a);actors.delete(id);continue}
+      if(id===p.id||(crowded&&!a.root.visible)||a.dead>(crowded?1.04:1.5)||typeof id==='string'){removeActor(a);actors.delete(id);continue}
       a.update(dt,t,0,0,0,Math.min(1,a.dead));a.root.position.y=a.shade.position.y-.019-Math.max(0,a.dead-1);
     }
     for(const q of state.items){
@@ -437,9 +438,6 @@ export async function graphics(){
     updateCases(state,p,label);
     drawDefense(scene,state,p,label,T);
     drawTapes(scene,state,p,label);
-    if(state.core&&!state.core.underAttack&&state.core.hp>300&&p.floor<1&&Math.hypot(p.x,p.z)<15){
-      label('core',0,2.52,0,'GENERATOR   /   '+Math.ceil(state.core.hp/10)+'%',state.core.underAttack?'#ff7758':'#a8f3cc');
-    }
     const operation=state.operation,goals=availableObjectives(arena.mission,state.map,operation);
     const evacuation=operation?.status==='evac';
     const radius=evacuation?4.3:state.map==='town'&&!operation?.carrier&&operation?.status==='active'?2.1:2.7;
@@ -460,18 +458,18 @@ export async function graphics(){
     const alarm=arena.alarm;
     if(state.alarm>0){
       label('source',alarm.target.x,2.7,alarm.target.z,alarm.name.toUpperCase()+'  •  '+Math.ceil(state.alarm)+'s','#ffba8d');
-    }else if(!state.alarmUsed&&dist(p,alarm)<13&&dist(p,alarm)>2.2&&Math.abs(p.floor)<1){
+    }else if(!state.keep&&!state.alarmUsed&&dist(p,alarm)<13&&dist(p,alarm)>2.2&&Math.abs(p.floor)<1){
       label('alarm',alarm.x,2.1,alarm.z,alarm.name.toUpperCase()+'  •  $'+alarm.cost,'#ffb089');
     }
     const locating=ctrl.locate>performance.now();
     const post=storeFor(arena),range=dist(p,post);
-    if(range>2.6&&(range<14||locating||state.phase==='break'))
+    if(range>2.6&&(locating||!state.keep&&(range<14||state.phase==='break')))
       label('post',post.x,3.46,post.z,post.name.toUpperCase()+'  /  SUPPLIES   •   '+Math.round(range)+' m','#80ffc3');
-    if(!p.vault&&p.floor===0)for(const [index,l] of arena.ladders.entries()){
+    if(!state.keep&&!p.vault&&p.floor===0)for(const [index,l] of arena.ladders.entries()){
       if(dist(p,l)<9&&(p.x-l.x)*l.dx+(p.z-l.z)*l.dz>.15)
         label('ladder'+index,l.x,3.3,l.z,'↑  ROOF','#ffdc89');
     }
-    for(const [i,q] of stations.entries()){
+    if(!state.keep)for(const [i,q] of stations.entries()){
       const d=dist(p,q);
       if(sameLevel(p,q)&&d>2.45&&d<(q.id==='forge'?16:12)&&clear(p,q,0,q.id==='forge'?arena.blocks.filter(b=>!b.bottom):arena.fixed)){
         if(q.id==='forge'){
@@ -503,7 +501,7 @@ export async function graphics(){
     if((hdr&&mode>=2)||(p.hp>0&&!hideGear))renderer.clearDepth();
     if(p.hp>0&&!hideGear)renderer.render(gear.scene,gear.camera);
     if(p.hp>0&&p.post!=null)postArt.overlay(renderer);
-    if(hdr)pass.end(dt,curve,effect,!!ctrl.steady,t,body.turn*body.freedom,body.turnY*body.freedom);
+    if(hdr)pass.end(dt,curve,effect,!!ctrl.steady,t,body.turn*body.freedom,body.turnY*body.freedom,!!state.keep);
     drawEmotes(state,ctrl.observer||p,actors,cam,curve,hideGear,renderer,dt);
   }
   // Warm up programs while the title art is visible.

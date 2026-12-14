@@ -7,9 +7,9 @@ import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
   fortress:{
-    '1F':['Generator hall','K boards an open gate. Keep one way out for supply runs. Call a free drop in the Signal room or place an order at the Trading post.'],
-    '2F':['Upstairs','Restock in the Mess hall. Board windows with K. The northeast room has a hatch to the roof. Press Space to climb.'],
-    'Roof':['Observation deck','Build with E at any of eight blue circles. Collect the squad crate in the center and trader orders just west of it.']
+    '1F':['Generator hall','Hold E at a wheel to raise a drawbridge. Press K to reinforce it. Call a free drop in the Signal room.'],
+    '2F':['Gallery','Restock in the southeast corner. Press K to board, repair or brace a window. Take the northeast hatch to the roof.'],
+    'Roof':['Observation deck','Use E to build or upgrade on the eight circles. Launch drones from H. Collect team supplies to the east and paid orders to the west.']
   },
   ashfield:{
     '1F':['Porch patrol','Climb the sunroom roof to reach an upstairs window. The garage and car roofs offer another way across the cul-de-sac.'],
@@ -48,7 +48,7 @@ export function landmarks(a,floor){
     if(floor==='2F')return [{...a.hall.hatch,name:'Roof hatch'},
       ...rooms.filter(q=>q.floor)].map(planSpot);
     if(floor==='Roof')return [
-      ...keepSites().filter(q=>q.type==='drop'||q.type==='delivery'),
+      ...keepSites().filter(q=>q.type==='helipad'||q.type==='drop'||q.type==='delivery'),
       ...keepSites().filter(q=>q.type==='roof'&&q.index%2===0)].map(planSpot);
     return [];
   }

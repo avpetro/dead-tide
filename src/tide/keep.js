@@ -1,13 +1,15 @@
 // Blackpine's authority lives on the same clock as the horde. Static site
 // geometry is shared. Clients only receive occupied slots and radio status.
 import {guns,prices,stats} from 'tide/shared.js';
-import {keepSites,nearKeep,keepChoices,keepCatalog} from 'tide/keep-sites.js';
+import {keepSites,nearKeep,keepChoices,defenseStats} from 'tide/keep-sites.js';
+import {dronePose} from 'tide/drone-flight.js';
 import {postVisible} from 'tide/holdouts.js';
 import {stockOrder,syncComet,supplies} from 'tide/stock.js';
 import {manifest} from 'tide/field-kits.js';
 import {parseKit} from 'tide/loadouts.js';
 
 const sites=keepSites();
+const helipad=sites.find(q=>q.type==='helipad');
 const stations=sites.filter(q=>q.type==='roof'||q.type==='field').map(q=>({...q,attractor:true}));
 const raiders=new Set(['walker','runner','sprinter','brute']);
 const rotation=['breaker','ranger','volt','tempest'];
@@ -18,7 +20,7 @@ const credit=(g,u)=>g.players.get(u.owner)||g.players.values().next().value;
 
 export function initKeep(g){
   g.keep=g.arena.id==='fortress'?{
-    units:stations.map(()=>null),active:[],pads:[],next:0,orderedWave:0,cargo:null,shared:[]
+    units:stations.map(()=>null),active:[],pads:[],drones:[],next:0,orderedWave:0,cargo:null,shared:[]
   }:null;
   if(g.keep){
     for(const p of g.players.values())p.shipment=null;
@@ -28,7 +30,7 @@ export function initKeep(g){
 function resetBank(g,q){
   if(q.type!=='roof')return;
   const unit=g.keep.units[q.index];
-  g.banks[q.index]={left:unit?keepCatalog[unit.kind].limit:0,ready:0};
+  g.banks[q.index]={left:unit?unit.limit:0,ready:0};
 }
 export function keepWave(g){
   if(g.keep)for(const q of stations)resetBank(g,q);
@@ -44,8 +46,8 @@ export function keepState(g){
   for(const p of g.players.values())if(p.shipment)describe(p.id,p.shipment);
   if(k.shared.length)describe(null,k.shared[0]);
   return {
-    deliveries,
-    units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,...(u.hit>g.age-2?{attacked:true}:{})}),
+    deliveries,drones:k.drones.map(({slot,launched})=>({slot,launched})),
+    units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,...(u.hit>g.age-2?{attacked:true}:{})}),
     ordered:!!k.cargo||k.orderedWave===round(g),
     eta:k.cargo&&!k.cargo.landed?Math.max(.1,Math.ceil((k.cargo.at-g.age)*10)/10):0,
     drop:!!k.cargo?.landed,weapon:guns[k.cargo?.weapon||equipment(g)].name
@@ -190,6 +192,14 @@ export function keepAction(g,p,choice){
   }
   if(id==='collect')return collect(g,p);
   if(id==='claim')return claim(g,p);
+  if(q===helipad){
+    const drones=g.keep.drones,slot=drones.length;
+    const launched=slot?Math.max(g.age,drones[0].launched+1.75):g.age;
+    drones.push({slot,launched,owner:p.id,ready:launched+4});
+    p.points-=option.cost;p.buys++;
+    g.emit('patrol',{id:p.id,slot});
+    return;
+  }
   const unit=g.keep.units[q.index];
   let action=id;
   if(id==='remove'){
@@ -197,10 +207,17 @@ export function keepAction(g,p,choice){
     if(unit.owner!==p.id&&g.players.has(unit.owner))return tell(g,p,'Only the builder can dismantle this');
     setStation(g,q,null);
   }else if(id==='repair')unit.hp=unit.max;
-  else{
+  else if(id.startsWith('upgrade')){
+    if([...g.players.values()].some(a=>a.post===q.index))return tell(g,p,'Post occupied');
+    action='upgrade';
+    const level=unit.level+1,next=defenseStats(unit.kind,level);
+    // Only grant the extra capacity. Spent charges and cooldowns persist.
+    if(q.type==='roof')g.banks[q.index].left+=next.limit-unit.limit;
+    Object.assign(unit,next,{level,hp:next.max});
+  }else{
     action='place';
-    const {max}=keepCatalog[id];
-    setStation(g,q,{kind:id,owner:p.id,max,hp:max});
+    const stats=defenseStats(id);
+    setStation(g,q,{kind:id,owner:p.id,...stats,hp:stats.max,level:0});
   }
   p.points-=option.cost;
   g.emit('build',{id:p.id,post:q.index,kind:unit?.kind||id,action});
@@ -247,21 +264,40 @@ function pulse(g,q,u){
   bank.left--;bank.ready=g.age+.29;
   g.emit('assist',{device:'pad'+q.index,post:q.index,x:q.x,z:q.z,floor:q.floor,
     point:[target.x,1.08+(target.floor||0)+(target.air||0),target.z]});
-  g.damage(owner,target,27+Math.min(25,g.wave*2),false,true,'sentry');
+  g.damage(owner,target,Math.round((27+Math.min(25,g.wave*2))*u.power),false,true,'sentry');
+}
+// Keep AI scans independent of frame rate. Ignore unspawned foes and quiet
+// Wretches. Verify the ray from the belly lamp so tree cover still matters.
+function patrol(g,drone){
+  if(drone.ready>g.age+1e-6)return;
+  const {x,y,z}=dronePose(drone,g.age),source={x,z,floor:y-.44-1.6};
+  let target,best=21*21;
+  for(const e of g.foes){
+    if(dormant(e))continue;
+    const d=(e.x-x)**2+(e.z-z)**2;
+    if(d>=best||!postVisible(source,e,g.solid,g.arena))continue;
+    target=e;best=d;
+  }
+  const owner=credit(g,drone);
+  if(!target||!owner){drone.ready=g.age+.2;return}
+  drone.ready=g.age+.4;
+  g.emit('assist',{device:'drone'+drone.slot,post:helipad.index,drone:drone.slot,x,z,floor:y-.44-1.08,
+    point:[target.x,1.08+(target.floor||0)+(target.air||0),target.z]});
+  g.damage(owner,target,96+Math.min(84,g.wave*6),false,true,'drone');
 }
 function contact(g,q,u,e){
   if(dormant(e)||e.crossing||Math.abs((e.floor||0)+(e.air||0)-q.floor)>1.1)return;
   const dx=e.x-q.x,dz=e.z-q.z;
   if(q.type==='field'){
     if(Math.abs(dx*q.dx+dz*q.dz)>1.16||Math.abs(dz*q.dx-dx*q.dz)>q.width*.5+.12)return;
-    if(u.kind==='wire')e.slowUntil=g.age+.45;
+    if(u.kind==='wire')e.slowUntil=g.age+.45*u.power;
     else if(e.kind!=='warden'&&!e.act)e.blockedUntil=g.age+.13;
   }else if(dx*dx+dz*dz>2.05**2)return;
   if(e.nextSiege>g.age)return;
   e.nextSiege=g.age+(g.buffs.freeze>0?1.5:.76);
   if(!e.act&&!e.victim&&e.kind!=='warden')e.attack=.4;
   const impact=e.kind==='warden'?120:e.kind==='brute'?53:24;
-  u.hp-=impact;
+  u.hp-=u.kind==='fence'?Math.round(impact*(1-.1*u.level)):impact;
   if(q.type==='roof'){
     if(u.hp>0&&!(u.hit>g.age-3)&&!(g.keep.warn>g.age)){
       g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'attack'});
@@ -271,7 +307,7 @@ function contact(g,q,u,e){
   }
   if(u.kind==='wire'){
     const owner=credit(g,u);
-    if(owner)g.damage(owner,e,22+Math.min(24,2*g.wave),false,true,'wire');
+    if(owner)g.damage(owner,e,Math.round((22+Math.min(24,2*g.wave))*u.power),false,true,'wire');
   }
   if(u.hp<=0){
     setStation(g,q,null);
@@ -301,6 +337,7 @@ export function tickKeep(g){
   // runner crosses a field strip in several checks. No path grid rebuilds.
   if(g.phase!=='wave'||g.age+1e-6<k.next)return;
   k.next=g.age+.1;
+  for(const drone of k.drones)patrol(g,drone);
   for(const q of k.active){
     const unit=k.units[q.index];
     if(unit.kind==='sentry')pulse(g,q,unit);

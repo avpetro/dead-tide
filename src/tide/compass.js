@@ -26,11 +26,11 @@ function coach(s,p,arena){
   if(s.map==='fortress'&&s.keep){
     if(s.phase==='break'){
       const clue=nextTape(s.tapes);
-      if(s.wave&&clue&&s.timer>12)return 'Ranger tapes   /   '+clue.hint+'   ·   Hold M for the log';
-      if(s.wave&&s.timer>7)return 'Roof access in the northeast room on 2F   ·   Space to climb';
-      return 'E build on circles   ·   P mount   ·   K board gates or windows   ·   M map';
+      if(!s.wave&&s.age<7)return 'Hold E at bridge wheels   ·   K boards windows';
+      if(s.wave===1&&s.timer>9)return 'E to build or upgrade   ·   H on the roof marks the drone pad';
+      if(s.wave>1&&clue&&s.timer>12)return 'Ranger tapes   /   '+clue.hint+'   ·   Hold M for the log';
     }
-    if(s.wave===1&&s.age<40)return 'Guard the generator on 1F   ·   Check M for open gates';
+    return '';
   }
   const d=o?.defense;
   if(d?.hp&&s.phase==='break'&&(s.wave||!training||s.age>6))
@@ -90,7 +90,7 @@ export function overlay(s,p,view,arena,cam,hidden){
     set(goal,info);bar.style.width=(o.progress*100)+'%';
   }
   if(hidden)return;
-  const hint=coach(s,p,arena);
+  const hint=keep&&$('prompt').textContent?'':coach(s,p,arena);
   hints.hidden=!hint;$('help').hidden=!!hint;set(hints,hint);
   let n=0;
   const used=[],w=innerWidth,h=innerHeight;

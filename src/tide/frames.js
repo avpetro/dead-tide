@@ -1,3 +1,6 @@
+// One ceiling for the host, direct guests and both relay snapshot formats.
+export const MAX_HORDE=64;
+
 // Both guest paths receive the same named enemy fields, whether directly
 // from a PeerJS host or expanded from a compact horde tuple.
 const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel']);
@@ -79,11 +82,11 @@ export function directFrame(base,world,keyInterval=40){
 }
 
 export function restoreFrame(base,msg){
-  if(msg.type==='state')return msg;
+  if(msg.type==='state')return Array.isArray(msg.enemies)&&msg.enemies.length<=MAX_HORDE?msg:null;
   if(msg.type!=='delta'||!base||msg.base!==base.frame||!msg.update||
     !Number.isSafeInteger(msg.update.frame)||msg.update.frame<=base.frame||
     !Array.isArray(msg.squad)||msg.squad.length!==base.players.length||
-    !Array.isArray(msg.rows)||msg.rows.length>46)return null;
+    !Array.isArray(msg.rows)||msg.rows.length>MAX_HORDE)return null;
   const byId=new Map(base.enemies.map(a=>[a[0],a]));
   const enemies=[];
   for(const row of msg.rows){

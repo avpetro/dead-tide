@@ -1,3 +1,4 @@
+import {dronePose} from 'tide/drone-flight.js';
 import {keepSites,deliveryFor} from 'tide/keep-sites.js';
 import {stationLevel,gateName,stationRoom} from 'tide/station-guide.js';
 import {tapes,tapeCount,tapeBonus,nextTape} from 'tide/blackpine-tapes.js';
@@ -327,6 +328,10 @@ function keepLayout(a,s,level,p){
       if(level==='1F')keepMark(x,y,'R',state?.ordered?muted:amber);
       continue;
     }
+    if(q.type==='helipad'){
+      if(roofView)keepMark(x,y,'H',amber);
+      continue;
+    }
     if(q.type==='drop'||q.type==='delivery'){
       if(roofView)keepMark(x,y,q.type==='drop'?'D':'$',q.type==='drop'?mint:violet);
       continue;
@@ -345,6 +350,11 @@ function keepLayout(a,s,level,p){
   if(level==='1F')keepMark(C,C,'G',core?.underAttack||core?.hp<350?orange:gold);
   else keepMark(xy(a.hall.hatch.x),xy(a.hall.hatch.z),roofView?'↓':'↑',amber);
   if(!s)return;
+  for(const drone of state.drones||[]){
+    const q=dronePose(drone,s.age);
+    const x=xy(q.x),y=xy(q.z);
+    dot(x,y,6,ink);dot(x,y,4,amber);
+  }
   const order=deliveryFor(state,p),labels=[];
   if(state?.drop||state?.eta>0)labels.push(['TEAM',state.eta,mint]);
   if(order)labels.push([order.id===null?'SPARE':'ORDER',order.eta,violet]);
@@ -392,7 +402,7 @@ function keepLegend(a){
     text(floorName(q)+' '+zone(q),924,y,'12px Mono',muted,'right');
   }
   rect(693,329,232,1,'#3d5353');
-  keepMark(704,349,'+',aqua,true);text('Roof pads',724,349,'17px Cond',aqua);
+  keepMark(704,349,'+',aqua,true);text('Roof pads',724,349,'17px Cond',aqua);text('H  Drone pad',924,349,'16px Cond',amber,'right');
   text('S  Sentry   M  Minigun   C  Comet',694,371,'16px Cond');
   keepMark(704,397,'+',mint,true);text('Field positions',724,397,'17px Cond',mint);
   text('F  Fence    W  Barbed wire',694,420,'16px Cond');
@@ -587,9 +597,9 @@ function live(a,s,p,yaw){
     if(!keep||level==='1F')trader(a);
     rect(35,637,596,27,'#07171cdf');
     if(keep){
-      text('E  BUILD / REPAIR',48,651,'bold 13px Mono',mint);
-      text(level+' / '+stationRoom(a,p).toUpperCase(),335,651,'13px Mono',gold,'center');
-      text(level==='Roof'?'P  MOUNT / LEAVE':level==='2F'?'K  BOARD WINDOWS':'K  BOARD GATES',612,651,'13px Mono',paper,'right');
+      text('E  BUILD / UPGRADE',48,651,'bold 13px Mono',mint);
+      text(level==='Roof'?'DRONES  '+(s.keep.drones?.length||0)+'/2':level+' / '+stationRoom(a,p).toUpperCase(),335,651,'13px Mono',gold,'center');
+      text(level==='Roof'?'P  MOUNT / LEAVE':level==='2F'?'K  BOARD WINDOWS':'HOLD E  DRAWBRIDGE',612,651,'13px Mono',paper,'right');
     }else{
       text('MINIGUN  /  M2 WINDOWS · MR ROOF',48,651,'bold 13px Mono',mint);
       text('S  STORM BELL',342,651,'bold 13px Mono',amber);

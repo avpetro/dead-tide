@@ -22,7 +22,7 @@ import {GuestActions,guestView,advanceView} from 'tide/guest-actions.js';
 import {drawAtlas} from 'tide/atlas.js';
 import {surveyHTML,mountSurvey} from 'tide/survey.js';
 import {startShop} from 'tide/shop.js';
-import {DT,move,clamp,arenaFor,solids,dist,sameLevel,clear,nearRescue,startingCredits,guns} from 'tide/shared.js';
+import {syncWindowPanels,DT,move,clamp,arenaFor,solids,dist,sameLevel,clear,nearRescue,startingCredits,guns} from 'tide/shared.js';
 import {graphics} from 'tide/render.js';
 import {rows,feedback,hud,notice} from 'tide/hud.js';
 import {setAudio,sound,prepareAudio,setFeedbackVolume,previewSound} from 'tide/audio.js';
@@ -94,7 +94,7 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v21.0 • '+arena.name;
+  document.title='Dead Tide v22.0 • '+arena.name;
   $('zone').textContent=arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -152,13 +152,13 @@ function showDialog(type){
       ['Combat',[
         ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Quick melee','X or mouse 4'],['Equip Comet','3 · trader supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
-        ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape a pin','Click fast or tap Space'],['Escape a Reel','Tap Space'],['Medkit / board gate or window','H / K'],['Emotes','Hold U · move or 1–8'],
+        ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape a pin','Click fast or tap Space'],['Escape a Reel','Tap Space'],['Medkit / board or reinforce','H / K'],['Emotes','Hold U · move or 1–8'],
         ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
       ['Supplies',[
         ['Locate '+storeFor(arena).name,'B'],['Trade, build or order supplies','E'],['Sights & magazines','Attachments tab'],
         ['Upgrade current slot','U'],['Armor, speed, ammo in shop','I / G / T'],['Close shop','B or Esc']]]
     ];
-    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'The run ends when the 1F generator breaks or every survivor dies. Use E at circles to build, at the generator to repair, and at the radio to call a free roof drop each wave. Press K to board gates or windows. Walk into ladders to climb. Use Space to descend at the hatch.':
+    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'The run ends when the 1F generator breaks or every survivor dies. Hold E at a wheel to raise or repair a drawbridge. K boards windows and reinforces intact defenses. Use E at circles to build or upgrade, at H to launch drones and at the radio for a free drop. Walk into ladders to climb.':
       !front.selection().weekly?'Hold the marked building on any floor or roof for at least two thirds of the wave and the final kill. E at the supply case gives a free refill each wave.':{
       ashfield:'Stay on a marked porch to save the house. The other streets lose board strength.',
       vesper:'At the lit panel choose 4 for lift access, 5 for light and a damage boost or 6 for stronger shutters. J rides the lift between panels.',
@@ -483,7 +483,7 @@ function update(s){
   if(!state||state.map!==s.map||districtNow!==arena||s.bars.some((hp,j)=>!!hp!==!!state.bars[j])){
     arena=districtNow;collisions=solids(arena,s.bars);
   }
-  collisions.windowBoards=s.wires||[];
+  syncWindowPanels(collisions,s.wires||[]);
   if(s.found&&s.found!==state?.found){archive(s.map,s.found);updateJournal()}
   const rematch=state?.phase==='won'||state?.phase==='over';
   state=s;

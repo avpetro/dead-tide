@@ -183,14 +183,14 @@ if(sceneDetail>2.5){
 }
 `;
 
-function illuminate(material,field,night,dim,polished,moving,weather,strength,sceneParams,name){
+function illuminate(material,field,late,dim,polished,moving,weather,strength,sceneParams,name){
   const profile=surfaceProfile(name);
   const old=material.onBeforeCompile,tag=material.customProgramCacheKey();
   material.customProgramCacheKey=()=>tag+'-roomVolume4'+(moving?'-sun':'-moon')+(polished?'-reflect':'');
   material.onBeforeCompile=function(s,r){
     old.call(this,s,r);
     Object.assign(s.uniforms,sceneParams,{finishGrain:{value:profile}});
-    s.uniforms.litRooms={value:field};s.uniforms.late={value:+night};
+    s.uniforms.litRooms={value:field};s.uniforms.late={value:late};
     s.uniforms.weatherMap={value:weather};s.uniforms.weatherStrength={value:strength};
     s.uniforms.stainMap={value:scan('Roughness',true)};s.uniforms.interference=dim;
     s.vertexShader='varying vec3 posSite;\n'+s.vertexShader.replace('#include <project_vertex>',`
@@ -260,10 +260,11 @@ function torch(scene){
 }
 // Wind bends the tips while leaving the bases in place. The light
 // transmitted through a leaf intensifies when looking towards the sun.
-function foliage(material,sceneParams,wind){
+function foliage(material,sceneParams,wind,station){
   material.customProgramCacheKey=()=>'canopyLight';
   material.onBeforeCompile=s=>{
     s.uniforms.breeze=wind;
+    s.uniforms.leafLight={value:station?new T.Vector3(.12,.21,.31):new T.Vector3(.61,.52,.18)};
     s.uniforms.sceneDetail=sceneParams.sceneDetail;
     s.uniforms.skyKey=sceneParams.skyKey;
     s.vertexShader='uniform vec2 breeze;\n'+s.vertexShader.replace('#include <begin_vertex>',`
@@ -273,12 +274,12 @@ function foliage(material,sceneParams,wind){
         float strength=(.028+.049*smoothstep(.45,4.,position.y))*smoothstep(.02,.34,position.y);
         transformed.xz+=vec2(.9,-.44)*(sin(phase)+.39*sin(2.51*phase+position.y))*strength;
       }`);
-    s.fragmentShader='uniform vec3 skyKey;uniform float sceneDetail;\n'+s.fragmentShader
+    s.fragmentShader='uniform vec3 skyKey,leafLight;uniform float sceneDetail;\n'+s.fragmentShader
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         if(sceneDetail>2.5){
           float backlit=max(0.,dot(mat3(viewMatrix)*skyKey,-normalize(vViewPosition)));
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.61,.52,.18)*pow(backlit,4.);
+          reflectedLight.indirectDiffuse+=diffuseColor.rgb*leafLight*pow(backlit,4.);
         }`);
   };
 }
@@ -299,6 +300,9 @@ export function sheltered(arena,p,ruins){
 
 export function worldLight(scene,arena,k,materials){
   const night=arena.id==='vesper',bulbs=[];
+  // Retain outdoor moon shadows at Blackpine while rolling off bright
+  // lamps like the hotel. Keep the two lighting rigs independent.
+  const station=arena.id==='fortress',late=station?.68:+night;
   function lamp(x,y,z,r,c,power){
     const q=k.position(x,y,z);
     bulbs.push({...q,r,c,power});
@@ -360,6 +364,14 @@ export function worldLight(scene,arena,k,materials){
     actor.castShadow=night;
     moving?.include(actor);
   }
+  // Drawbridges and repairable boards are assembled after the bake. Their
+  // level-local materials can sample the same field as they move through it.
+  function dressProp(m,name){
+    if(!m.isMeshStandardMaterial||m.transparent)return;
+    for(const t of [m.map,m.normalMap])if(t?.name.startsWith('pack/'))packMaps.add(t);
+    const strength=m===materials.all.water?0:(night?.47:1)*(m.map ? .64 : 1.12);
+    illuminate(m,field,late,dim,!night&&!station&&m===materials.all.lacquer,moving,weather,strength,sceneParams,name);
+  }
   function finish(){
     field=irradiance(arena,bulbs);
     weather=surfaceLight(arena,sun.position);
@@ -368,16 +380,11 @@ export function worldLight(scene,arena,k,materials){
     const names=new Map(Object.entries(materials.all).map(([name,m])=>[m,name]));
     const finishes=new Set(names.keys());
     scene.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial)finishes.add(o.material)});
-    for(const m of finishes){
-      if(!m.isMeshStandardMaterial||m.transparent)continue;
-      for(const t of [m.map,m.normalMap])if(t?.name.startsWith('pack/'))packMaps.add(t);
-      const strength=m===materials.all.water?0:(night?.47:1)*(m.map ? .64 : 1.12);
-      illuminate(m,field,night,dim,!night&&m===materials.all.lacquer,moving,weather,strength,sceneParams,names.get(m));
-    }
+    for(const m of finishes)dressProp(m,names.get(m));
   }
   const mats=Object.values(materials.all).filter(m=>m.isMeshLambertMaterial);
   const wind={value:new T.Vector2()};
-  if(!night)for(const m of mats)foliage(m,sceneParams,wind);
+  if(!night)for(const m of mats)foliage(m,sceneParams,wind,station);
   let loaded=false;
   const storm={flash:0,next:8,dim:0};
   function update(t,dt,mode,cam,p,state,ctrl,renderer){
@@ -418,7 +425,7 @@ export function worldLight(scene,arena,k,materials){
     }
     const inside=night||sheltered(arena,p,state.ruins);
     advance(t,dt,mode,inside,ctrl,cam,state,renderer);
-    const target=ctrl.torch!==false&&p.hp>0?(inside?39:2.1):0;
+    const target=ctrl.torch!==false&&p.hp>0?(inside?39:station?55:2.1):0;
     light.intensity+=(target-light.intensity)*(1-Math.exp(-dt*13.6));
     // The indoor level has no sun shadow pass. On High, reserve its
     // shadow budget for the moving beam instead. No shader switch for L.
@@ -430,5 +437,5 @@ export function worldLight(scene,arena,k,materials){
     light.target.position.copy(cam.position).addScaledVector(vector,7.4);
     moving?.render(renderer,cam,mode);
   }
-  return {lamp,finish,update,storm,dress,sky:sky?.material.uniforms};
+  return {lamp,finish,update,storm,dress,dressProp,sky:sky?.material.uniforms};
 }

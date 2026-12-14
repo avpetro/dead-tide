@@ -6,7 +6,7 @@ import {sound} from 'tide/audio.js';
 const white='#fffcf2',red='#ff563b',gold='#ffc052',mint='#9ff6dc';
 const names={wretch:'Wretch',skitter:'Skitter',reel:'Reel',blister:'Blister',brute:'Brute',
   breaker:'Breaker',brood:'Broodmother',maw:'Maw',warden:'Boss'};
-const causes={wire:'Wire',sentry:'Sentry',burst:'Burst',collapse:'Collapse',melee:'Melee',storm:'Storm'};
+const causes={drone:'Drone',wire:'Wire',sentry:'Sentry',burst:'Burst',collapse:'Collapse',melee:'Melee',storm:'Storm'};
 const css=`
 #hud.dt-watching #dt-impact {display:none}
 #dt-impact {position:absolute;top:50%;left:50%;width:0;height:0;pointer-events:none}

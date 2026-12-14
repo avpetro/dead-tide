@@ -2,7 +2,7 @@
 // a house falls. Only occupancy, spent charges and scheduled pulses are dynamic.
 import {arenaFor,dist,toBox,inside,clear,storey,windowKey} from 'tide/shared.js';
 import {roofHeight} from 'tide/roofs.js';
-import {keepSites,keepCatalog} from 'tide/keep-sites.js';
+import {keepSites,keepCatalog,defenseStats} from 'tide/keep-sites.js';
 
 const sites={
   ashfield:[[0,3],[1,4]],vesper:[[1,2],[3,4]],town:[[1,3],[0,2]],
@@ -63,14 +63,15 @@ function roofPost(a,h,window,bell){
 const pads=keepSites().filter(q=>q.type==='roof').map(q=>{
   const variants={empty:{...q,kind:'',limit:0}};
   for(const [id,kind] of [['minigun','arc'],['comet','bell'],['sentry','sentry']]){
-    const {name,limit}=keepCatalog[id];
-    variants[id]={...q,name,limit,kind};
+    const {name}=keepCatalog[id];
+    variants[id]=[0,1,2].map(level=>({...q,name,kind,...defenseStats(id,level)}));
   }
   return variants;
 });
 function postAt(map,index,keep){
   if(map!=='fortress')return posts(map)[index];
-  return pads[index]?.[keep?.units[index]?.kind||'empty'];
+  const u=keep?.units[index];
+  return u?pads[index]?.[u.kind]?.[u.level||0]:pads[index]?.empty;
 }
 export function posts(map,keep){
   if(map==='fortress')return pads.map((_,i)=>postAt(map,i,keep));
@@ -206,8 +207,8 @@ export function workPost(g,p,i){
   const {x,y,z,e}=aim;
   bank.ready=g.age+(bell?1.58:.049);bank.left--;
   const fx={id:p.id,post:q.index,x,y,z};
-  if(bell)g.storms.push({...fx,at:g.age+.76});
-  else if(e)g.damage(p,e,52,false,false,'arc');
+  if(bell)g.storms.push({...fx,at:g.age+.76,power:q.power});
+  else if(e)g.damage(p,e,52*(q.power||1),false,false,'arc');
   g.emit('postPulse',{...fx,bell,hit:!!e});
   if(!bank.left){
     tell(g,p,'Post depleted  ·  Recharges between waves');
@@ -231,7 +232,7 @@ export function tickPosts(g){
       const d=dist(e,q);
       if(d>4.4||e.hp<=0||Math.abs((e.floor||0)+(e.air||0)-q.y)>2.3)continue;
       if(!clear({x:q.x,z:q.z,floor:e.floor},e,0,g.solid))continue;
-      g.damage(p,e,Math.round(248-25*d),false,false,'storm');count++;
+      g.damage(p,e,Math.round((248-25*d)*(q.power||1)),false,false,'storm');count++;
     }
     g.emit('storm',{id:q.id,x:q.x,y:q.y,z:q.z,count});
   }

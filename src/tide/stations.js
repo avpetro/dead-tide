@@ -1,4 +1,5 @@
 import {district} from 'tide/ruins.js';
+import {makeDrawbridges} from 'tide/drawbridge-art.js';
 // Field equipment shared across the maps. The host owns durability and
 // purchases. Only cosmetic movement and fragments run on the client.
 import * as T from 'three';
@@ -437,15 +438,18 @@ function debris(scene){
     }
   }
 }
-export function buildStations(scene,blocks,stations,alarm){
+export function buildStations(scene,blocks,stations,alarm,dressProp){
   const m=materials(),root=new T.Group();root.name='Field equipment';scene.add(root);
+  if(dressProp)for(const mat of Object.values(m))if(mat?.isMeshStandardMaterial)dressProp(mat);
   const lamp=fieldWorks(m,root,blocks,alarm);
   if(lamp)lamp.position.set(alarm.x,1.6,alarm.z);
   const base=footings(m),levels=Array.from({length:5},(_,i)=>barrier(m,i)),fragments=debris(root);
+  const bridge=makeDrawbridges(root,Assembly,m,dressProp);
   const walls=blocks.filter(b=>b.kind==='barricade').map(b=>{
+    if(b.openInitially)return {b,update:bridge(b)};
     const holder=base.clone();
     holder.scale.set(Math.max(b.w,b.d)/3.8,1,Math.min(b.w,b.d)/.78);holder.position.set(b.x,0,b.z);holder.rotation.y=b.w<b.d?H:0;root.add(holder);
-    const level=b.openInitially?0:4;
+    const level=4;
     const panel=levels[level].clone();holder.add(panel);
     return {b,holder,panel,level,health:level*25,kick:0}
   });
@@ -480,6 +484,7 @@ export function buildStations(scene,blocks,stations,alarm){
     }
     for(let i=0;i<walls.length;i++){
       const w=walls[i],health=Math.min(100,Math.max(0,state.bars?.[i]??(w.b.openInitially?0:100))),level=Math.ceil(health/25);
+      if(w.update){w.update(t,dt,state,i);continue}
       w.holder.visible=!active?.bars[i]?.disabled;
       if(!w.holder.visible)continue;
       if(health!==w.health){
