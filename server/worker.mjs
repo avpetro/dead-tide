@@ -16,7 +16,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'20.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'21.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -124,7 +124,7 @@ export class SquadRoom extends DurableObject {
       this.listed=mode==='shared'||(mode==='host'&&m.listed===true);
       this.created=Date.now();this.lastAd=null;this.nextIndex=0;
     }
-    const p=this.game.add(key(12),cleanName(m.name),m.kit,m.finish);
+    const p=this.game.add(key(12),cleanName(m.name),m.kit,m.finish,m.character);
     if(!p)return this.drop(link,'This room is full.');
     link.wire=m.wire===2?2:1;
     link.p=p;clearTimeout(link.deadline);
@@ -154,10 +154,9 @@ export class SquadRoom extends DurableObject {
       }
       return;
     }
-    if(m.type==='standby'&&this.game.phase==='lobby'&&link.p.id!==this.game.host){
-      if(link.standbyAt>now)return;
-      link.standbyAt=now+450;link.p.ready=!!m.ready;
-      this.publish();return;
+    if(m.type==='standby'||m.type==='customize'){
+      if(this.game.phase==='lobby'&&apply(this.game,link.p,m))this.publish();
+      return;
     }
     if(m.type==='start'){
       if(link.p.id!==this.game.host||active(this.game))return;
@@ -198,7 +197,6 @@ export class SquadRoom extends DurableObject {
       this.listRoom();
       this.adPhase=s.phase;this.adWave=s.wave;this.adHost=s.host;this.adCount=s.players.length;
     }
-    if(s.phase==='lobby')s.ready=s.players.filter(q=>this.game.players.get(q.id).ready).map(q=>q.id);
     s.listed=!!this.listed;
     if((s.phase==='won'||s.phase==='over')&&!this.game.record){
       const game=this.game,round=this.round;
