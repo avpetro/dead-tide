@@ -17,7 +17,8 @@ function between(id,start,end){
 // simulation, its input validation, and its wire formats stay identical.
 modules.link="import {queueInput} from 'tide/controls.js';\nimport {clamp} from 'tide/shared.js';\n"+
   between('link','const num=','export function createLink(');
-modules.relay=between('relay','export function encodeHorde(','function validate(');
+modules.relay="import {MAX_HORDE} from 'tide/frames.js';\n"+
+  between('relay','export function encodeHorde(','function validate(');
 modules['tide/trail.js']=between('tide/trail.js','import {','const book=');
 
 // The room leader has a network connection just like every teammate.
