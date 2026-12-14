@@ -14,7 +14,8 @@ const {storeFor}=await import('tide/stores.js');
 const {generatorTarget}=await import('tide/stronghold.js');
 const {supplies}=await import('tide/stock.js');
 const {directFrame,restoreFrame}=await import('tide/frames.js');
-const {keepSites,keepChoices,nearKeep}=await import('tide/keep-sites.js');
+const {dronePose}=await import('tide/drone-flight.js');
+const {keepSites,keepChoices,nearKeep,keepCatalog}=await import('tide/keep-sites.js');
 const {keepState,tickKeep,keepTarget}=await import('tide/keep.js');
 const {posts,nearPost,postAim,resetPosts,tickPosts}=await import('tide/holdouts.js');
 const {stats,prices}=await import('tide/shared.js');
@@ -42,7 +43,7 @@ const mount=(g,p)=>g.act(p,{item:'post',yaw:p.yaw,pitch:p.pitch});
 
 test('Keep stations have stable IDs, clear views, prices and authoritative reach checks',()=>{
   const {g,p,friend}=setup();
-  assert.equal(sites.length,27);
+  assert.equal(sites.length,28);
   assert.equal(keepState(g).units.length,24);
   assert.equal(posts('fortress').length,8);
   for(const q of sites.slice(0,25)){
@@ -167,7 +168,7 @@ test('Room frames carry builds and timed deliveries without exposing mutable sta
   assert.equal(delta.type,'delta');
   const remote=restoreFrame(base,delta);
   assert.deepEqual(remote.keep,next.keep);
-  assert.deepEqual(Object.keys(remote.keep.units[3]).sort(),['hp','kind','max']);
+  assert.deepEqual(Object.keys(remote.keep.units[3]).sort(),['hp','kind','level','max']);
   assert.equal(base.keep.units[3],null);
   g.paused=true;g.step();assert.equal(g.age,0);
   g.paused=false;
@@ -295,4 +296,123 @@ test('A full wave can breach the roof, destroy a station and hurt both defenders
   assert.ok(hurt,'roof survivors under attack');
   assert.ok(breach,'generator under attack');
   assert.ok(g.keep.pads.length<8,'roof station destroyed');
+});
+
+test('Two squad patrols share the central helipad without shadowing either drop',()=>{
+  const {g,p,friend}=setup();
+  assert.deepEqual(sites.slice(25).map(q=>[q.type,q.x,q.z]),[['drop',4,0],['delivery',-4,0],['helipad',0,0]]);
+  const base=JSON.parse(JSON.stringify({...g.state(),frame:1,round:1}));
+  p.points=4499;stand(p,27);use(g,p,27,'patrol1');
+  assert.equal(g.keep.drones.length,0);
+  p.points=9000;stand(p,25);use(g,p,27,'patrol1');
+  assert.equal(p.points,9000);
+  stand(p,27);stand(friend,27);friend.points=9000;
+  use(g,p,27,'patrol1');use(g,friend,27,'patrol1');
+  assert.equal(friend.points,9000);assert.equal(p.points,4500);
+  use(g,friend,27,'patrol2');use(g,p,27,'patrol2');use(g,p,27,'patrol3');
+  assert.equal(friend.points,4500);assert.equal(p.points,4500);
+  assert.deepEqual(g.events.filter(e=>e.type==='patrol').map(e=>e.slot),[0,1]);
+  assert.deepEqual(keepChoices(sites[27],keepState(g)),[]);
+  const frame=JSON.parse(JSON.stringify({...g.state(),frame:2,round:1}));
+  const delta=directFrame(base,frame);
+  assert.equal(delta.type,'delta');
+  const remote=restoreFrame(base,delta);
+  assert.deepEqual(remote.keep.drones,[{slot:0,launched:0},{slot:1,launched:1.75}]);
+  g.age=10;
+  const next=JSON.parse(JSON.stringify({...g.state(),frame:3,round:1})),step=directFrame(remote,next);
+  assert.equal(step.update.keep,undefined,'constant patrols do not retransmit per frame');
+  assert.deepEqual(restoreFrame(remote,step).keep.drones,next.keep.drones);
+  const state=keepState(g);
+  state.drones[0].launched=50;
+  assert.equal(g.keep.drones[0].launched,0);
+  g.phase='over';g.begin(p.id);
+  assert.equal(g.keep.drones.length,0);
+});
+
+test('Drone routes reach every quadrant and pulses respect launch, phase, cover and quiet Wretches',()=>{
+  const {g,p,friend}=setup();
+  p.points=4500;stand(p,27);use(g,p,27,'patrol1');
+  const drone=g.keep.drones[0];
+  for(const slot of [0,1]){
+    const quadrants=new Set();
+    for(let t=6;t<40;t+=.1){
+      const {x,y,z,yaw}=dronePose({slot,launched:0},t);
+      assert.ok(y>14&&Number.isFinite(yaw));
+      const r=Math.hypot(x,z);
+      if(r>47)quadrants.add([Math.sign(x),Math.sign(z)].join(','));
+    }
+    assert.equal(quadrants.size,4);
+  }
+  const {x,z}=dronePose(drone,4);
+  const walker={...enemy(0),x,z,floor:0};
+  const wretch={...walker,id:202,kind:'wretch'};
+  g.foes=[wretch,walker];
+  g.age=3.9;g.phase='wave';g.wave=1;tickKeep(g);
+  assert.equal(walker.hp,2000);
+  g.age=4;g.phase='break';tickKeep(g);
+  assert.equal(walker.hp,2000);
+  g.phase='wave';
+  const cover={x0:x-1,x1:x+1,z0:z-1,z1:z+1,bottom:4,h:1};
+  g.solid.push(cover);tickKeep(g);g.solid.pop();
+  assert.equal(walker.hp,2000);
+  g.age=4.2;tickKeep(g);
+  assert.equal(walker.hp,1898);assert.equal(wretch.hp,2000);
+  assert.ok(g.events.some(e=>e.type==='assist'&&e.post===27&&e.drone===0));
+  g.age=4.4;tickKeep(g);assert.equal(walker.hp,1898);
+  g.remove(p.id);walker.hp=1;
+  g.age=4.6;tickKeep(g);
+  assert.ok(g.events.some(e=>e.type==='kill'&&e.id===friend.id&&e.cause==='drone'));
+});
+
+test('Every build has two priced upgrades. Occupied pads, stale choices and spent charges are respected',()=>{
+  for(const [i,kind] of [[0,'sentry'],[0,'comet'],[0,'minigun'],[8,'wire'],[8,'fence']]){
+    const {g,p,friend}=setup(),{cost,max,upgrades,limit}=keepCatalog[kind];
+    stand(p,i);stand(friend,i);p.points=10000;friend.points=10000;
+    use(g,p,i,kind);
+    const u=g.keep.units[i];
+    if(kind==='comet'||kind==='minigun'){
+      mount(g,friend);use(g,p,i,'upgrade1-'+kind);assert.equal(u.level,0);
+      mount(g,friend);
+    }
+    if(limit)Object.assign(g.banks[i],{left:limit-3,ready:9});
+    let spent=cost;
+    for(const level of [1,2]){
+      const wrong='upgrade'+level+'-other',id='upgrade'+level+'-'+kind;
+      use(g,p,i,wrong);u.hp=1;
+      const options=keepChoices(sites[i],keepState(g));
+      assert.deepEqual(options.map(c=>c.id),['repair',id,'remove']);
+      assert.equal(options[1].cost,upgrades[level-1]);
+      use(g,p,i,id);use(g,friend,i,id);
+      spent+=upgrades[level-1];
+      assert.equal(p.points,10000-spent);assert.equal(friend.points,10000);
+      assert.equal(u.level,level);assert.equal(u.hp,Math.round(max*(1+.5*level)));
+      assert.equal(u.max,u.hp);assert.equal(u.power,1+.25*level);
+      if(limit){
+        assert.equal(posts('fortress',keepState(g))[i].limit,limit*u.power);
+        assert.deepEqual(g.banks[i],{left:limit*u.power-3,ready:9});
+      }
+    }
+    assert.deepEqual(keepChoices(sites[i],keepState(g)).map(c=>c.id),['remove']);
+    resetPosts(g);
+    if(limit)assert.equal(g.banks[i].left,limit*1.5);
+  }
+});
+
+test('Tier three boosts automatic, mounted and field defense effects in play',()=>{
+  for(const [i,kind] of [[0,'minigun'],[0,'comet'],[2,'sentry'],[8,'wire'],[8,'fence']]){
+    const {g,p}=setup();p.points=10000;stand(p,i);
+    for(const id of [kind,'upgrade1-'+kind,'upgrade2-'+kind])use(g,p,i,id);
+    const foe=enemy(i,i===8?0:16);g.foes=[foe];g.phase='wave';g.wave=1;
+    if(kind==='comet'||kind==='minigun'){
+      mount(g,p);g.act(p,{fire:true,yaw:p.yaw,pitch:p.pitch});
+      g.age=1;tickPosts(g);
+      assert.equal(2000-foe.hp,kind==='comet'?372:78);
+    }else{
+      tickKeep(g);
+      if(kind==='fence')assert.equal(g.keep.units[i].hp,770-19);
+      else if(kind==='wire'){
+        assert.equal(foe.slowUntil,.45*1.5);assert.equal(2000-foe.hp,36);
+      }else assert.equal(2000-foe.hp,44);
+    }
+  }
 });

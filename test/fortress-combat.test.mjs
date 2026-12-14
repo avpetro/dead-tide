@@ -7,7 +7,7 @@ function setup(size=1){
   const g=new Match('KEEP20',false,'fortress',true,5);
   for(let i=0;i<size;i++)g.add('p'+i,'Player '+i);
   const p=g.players.get('p0');
-  g.configure({endless:false,difficulty:'nightmare'});
+  g.configure({endless:false,difficulty:'nightmare'});g.options.seed=52023;
   g.begin(p.id);g.startWave(size);
   return {g,p};
 }
@@ -55,7 +55,52 @@ test('Keep locks the squad to four and endless, takes damage, repairs only nearb
   assert.ok(lost.players.every(q=>q.hp>0));
   g.begin(p.id);assert.equal(g.state().defeat,undefined);assert.equal(g.core.hp,1000);assert.equal(g.wave,0);assert.equal(g.state().keep.ordered,false);
 });
-test('Late-game assault uses all forest approaches, observes the 32-enemy ceiling and survives wave eight',()=>{
+test('Station reinforcement queue grows independently of the live limit and rescales mid-boss wave',()=>{
+  const {g}=setup(4);
+  function start(wave){
+    g.wave=wave-1;g.startWave(4);
+    return [g.total,g.hordeLimit()];
+  }
+  assert.deepEqual(start(1),[75,30]);
+  assert.deepEqual(start(4),[181,32]);
+  assert.deepEqual(start(13),[541,48]);
+  assert.deepEqual(start(24),[870,64]);
+  assert.deepEqual(start(52),[1018,64]);
+  assert.deepEqual(start(500),[1018,64]);
+  start(23);
+  assert.equal(g.run.bossAt,Math.ceil(g.total/2));
+  const full=g.total;
+  g.spawned=100;g.left-=100;g.run.progress=100/full;
+  for(let i=1;i<4;i++)g.remove('p'+i);
+  g.step();
+  assert.equal(g.hordeLimit(),48);
+  assert.equal(g.run.base,318);
+  assert.equal(g.left,Math.ceil(318*(1-100/full)));
+  assert.equal(g.run.bossAt,100+Math.ceil(318*(.5-100/full)));
+  for(let i=1;i<4;i++)g.add('p'+i,'Player '+i);
+  g.step();
+  assert.equal(g.total,full);
+  assert.equal(g.run.bossAt,Math.ceil(full/2));
+});
+
+test('Broodmother clutches reserve both slots at the solo and squad limits',()=>{
+  for(const [size,limit] of [[1,48],[4,64]]){
+    const {g,p}=setup(size);
+    g.wave=22;g.startWave(size);
+    const alive=[...g.players.values()];
+    const boss={...enemy(100,0,32),kind:'warden',strain:'brood',stage:2,hp:35,yaw:0,charge:.99,rest:0,shock:0};
+    g.foes=[boss,...Array.from({length:limit-2},(_,i)=>enemy(101+i,-32,i-30))];
+    g.special(boss,alive,p,30);
+    assert.equal(g.foes.length,limit-1);
+    g.foes.pop();
+    Object.assign(boss,{charge:.99,rest:0});
+    g.special(boss,alive,p,30);
+    assert.equal(g.foes.length,limit);
+    assert.equal(boss.clutches,1);
+  }
+});
+
+test('Late-game assault uses all forest approaches, observes the 64-enemy ceiling and survives wave eight',()=>{
   const {g}=setup(4);g.wave=8;g.left=0;g.foes=[];g.step();
   assert.equal(g.phase,'break');assert.ok(!g.extracting);
   g.wave=23;g.timer=DT;g.step();
@@ -68,24 +113,24 @@ test('Late-game assault uses all forest approaches, observes the 32-enemy ceilin
     for(const p of g.players.values()){p.grace=1;p.hp=100}
     g.core.hp=1000;
     peak=Math.max(peak,g.foes.length);
-    assert.ok(g.foes.length<=32);
+    assert.ok(g.foes.length<=64);
     if(n>1500&&n%15===0)g.foes.splice(0,2);
     if(n%50===0)g.events.length=0;
   }
-  assert.ok(peak>=18);
+  assert.equal(peak,64);
   assert.equal(gates.size,24);
-  assert.ok([...gates].every(q=>q.kind==='gate'&&Math.abs(Math.hypot(q.x,q.z)-46)<.01));
+  assert.ok([...gates].every(q=>q.kind==='gate'&&Math.abs(Math.hypot(q.x,q.z)-49.5)<.01));
 });
 
 test('One remaining teammate keeps fighting at the crowd limit with gates down and no roof defenses',()=>{
   const {g}=setup(4);
   const [a,b,c,last]=g.players.values();
   for(const q of [a,b,c])g.downPlayer(q);
-  g.foes=Array.from({length:32},(_,i)=>({...enemy(100+i,22+i%8,25+Math.floor(i/8)),order:i}));
+  g.foes=Array.from({length:64},(_,i)=>({...enemy(100+i,22+i%8,25+Math.floor(i/8)),order:i}));
   g.timer=-100;g.left=90;g.core.hp=1;g.bars.fill(0);
   g.step();
   assert.equal(g.phase,'wave');assert.equal(g.state().defeat,undefined);
-  assert.equal(g.foes.length,32);
+  assert.equal(g.foes.length,64);
   g.remove(a.id);g.step();assert.equal(g.phase,'wave');
   g.downPlayer(last);g.step();
   const s=g.state();assert.equal(s.phase,'over');assert.equal(s.defeat,'squad');

@@ -82,7 +82,7 @@ test('station guidance prioritizes emergencies, filters out other buyers and ide
   const {g}=start(),s=g.state(),p=s.players[0];
   const guide=()=>stationGuide(s,p,a);
   assert.match(guide().info,/Signal room/);
-  s.keep.deliveries=[{id:'b',eta:0}];assert.equal(guide().markers[0].q.type,'radio');
+  s.keep.deliveries=[{id:'b',eta:0}];assert.deepEqual(guide().markers,[]);
   s.keep.deliveries.push({id:p.id,eta:2});s.keep.drop=true;
   assert.deepEqual(guide().markers.map(m=>m.q.type),['delivery','drop']);
   s.keep.units[2]={hp:75,max:100,attacked:true};
@@ -91,7 +91,7 @@ test('station guidance prioritizes emergencies, filters out other buyers and ide
   s.keep.deliveries=[{id:null,eta:0}];assert.ok(guide().markers.some(m=>m.title==='Spare order'));
   for(const r of a.hall.rooms)assert.equal(stationRoom(a,r),r.name);
 });
-test('the floor selector and tactical map show all eight rooms, four open gates and the roof',()=>{
+test('the floor selector and tactical map show station rooms, four open bridges and the roof',()=>{
   const {g}=start(),s=g.state(),p=s.players[0],labels=[];
   const ctx=new Proxy({
     measureText:str=>({width:str.length*7}),fillText:str=>labels.push(str)
@@ -110,7 +110,7 @@ test('the floor selector and tactical map show all eight rooms, four open gates 
       assert.ok(labels.includes(level));
       for(const r of a.hall.rooms.filter(q=>q.floor===p.floor))assert.ok(labels.includes(r.name));
       for(const name of ['NORTH','EAST','SOUTH','WEST'])assert.ok(labels.includes(name+' OPEN'));
-      if(level==='Roof')assert.ok(labels.includes('D')&&labels.includes('$'));
+      if(level==='Roof')assert.ok(labels.includes('D')&&labels.includes('$')&&labels.includes('H')&&labels.includes('DRONES  0/2'));
       assert.ok(labels.includes('THE FIFTH VOICE   0/3'));
       if(level==='Roof'){
         labels.length=0;s.tapes=7;s.bars[0]=100;

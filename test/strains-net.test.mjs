@@ -63,6 +63,24 @@ test('compressed horde deltas preserve and release victims across a reordered sq
   assert.deepEqual(travel(client.decodeHorde(a.enemies)),roster,'baseline must stay immutable');
 });
 
+test('a full Blackpine crowd survives both codecs and the delta guard rejects a 65th row',()=>{
+  const mob=Array.from({length:64},(_,i)=>foe(i+1,'walker',{x:i-32}));
+  const state=(frame,actors)=>travel({type:'state',map:'fortress',round:1,phase:'wave',frame,players:[],
+    enemies:encodeHorde(actors),events:[]});
+  const prev=state(1,mob);
+  const next=state(2,mob.map(q=>({...q,z:q.z+.125})));
+  const delta=unpackFrame(travel(packFrame(directFrame(prev,next))));
+  assert.equal(delta.type,'delta');
+  assert.deepEqual(restoreFrame(prev,delta),next);
+  assert.deepEqual(travel(client.decodeHorde(prev.enemies)),mob);
+  assert.deepEqual(travel(decodeHorde(prev.enemies)),mob);
+  const extra=encodeHorde([foe(65,'walker')]);
+  assert.equal(client.decodeHorde([...prev.enemies,...extra]),null);
+  assert.equal(decodeHorde([...prev.enemies,...extra]),null);
+  assert.equal(restoreFrame(null,{...prev,enemies:[...prev.enemies,...extra]}),null);
+  assert.equal(restoreFrame(prev,{...delta,rows:[...delta.rows,...extra]}),null);
+});
+
 test('guest validation rejects bad strain data, prey and non-finite windups',()=>{
   for(const bad of [{kind:'ghost'},{strain:'maw'},{act:{}},{act:'leap'},{wind:Infinity},{wind:-1},
     {wind:1.4},{prey:[]},{aimRange:-3},{x:NaN}]){

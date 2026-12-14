@@ -7,7 +7,7 @@ const hooks=registerHooks({
     return id.startsWith('tide/')?{url:new URL('../src/'+id,import.meta.url).href,shortCircuit:true}:next(id,ctx);
   }
 });
-const {arenaFor,clear,move,inside,DT,LIMIT,R,solids,dist,storey,nearby}=await import('tide/shared.js');
+const {arenaFor,clear,move,inside,DT,LIMIT,R,solids,dist,storey,nearby,crankOffset,vaultPlan}=await import('tide/shared.js');
 const {entrances,packPosition}=await import('tide/director.js');
 const {buildGraph}=await import('tide/paths.js');
 const {wallRoutes}=await import('tide/traversal.js');
@@ -22,20 +22,32 @@ const arena=arenaFor('fortress'),solid=solids(arena),hall=arena.houses[0];
 const spawn=([x,z])=>({x,z,floor:0,y:0,vy:0,hp:100});
 const starts=arena.starts.map(spawn);
 
-test('Blackpine Station has eight connected rooms and protected routes to supplies',()=>{
+test('Blackpine Station has two open bays and a clear gallery perimeter',()=>{
   assert.equal(arena.id,'fortress');
   assert.equal(arena.houses.length,1);
   assert.equal(hall.doors.length,4);
   assert.equal(arena.bars.length,4);
   assert.equal(hall.w,26);
-  assert.equal(hall.rooms.length,8);
-  assert.equal(hall.passages.length,16);
+  assert.equal(hall.passages.length,2);
+  assert.ok(hall.passages.every(q=>q.floor===0&&q.width>5));
+  assert.ok(!hall.pieces.some(b=>b.bottom===storey&&['partition','furniture'].includes(b.kind)));
+  const furnishings=hall.pieces.filter(b=>b.kind==='furniture');
+  assert.deepEqual(furnishings.map(b=>b.detail).sort(),['desk','rack','radio']);
+  assert.ok(furnishings.every(b=>Math.abs(b.z)>11));
   assert.equal(arena.ramps.length,0);
   assert.ok(!arena.mission);
-  // Even with every exterior gate boarded, both approaches to each room
-  // must be reachable without vaulting through furniture.
+  // Even with all four bridges raised, the stations and windows must
+  // remain reachable from the main stairs without vaulting furniture.
   const closed=solids(arena,[100,100,100,100]);
   const {ground,upper}=buildGraph({...arena,fixed:closed}).planes;
+  for(const sign of [-1,1]){
+    const x=sign*1.8,edge=sign*9;
+    // The generator can be passed at a run on both sides. On the
+    // gallery, patrol all four sides without having to zigzag.
+    assert.ok(clear({x,z:-11},{x,z:11},R,closed));
+    assert.ok(clear({x:edge,z:-9,floor:storey},{x:edge,z:9},R,closed));
+    assert.ok(clear({x:-9,z:edge,floor:storey},{x:9,z:edge},R,closed));
+  }
   assert.ok(starts.length>=4);
   for(const p of starts){
     assert.ok(inside(p,hall)&&clear(p,p,1,solid));
@@ -44,38 +56,67 @@ test('Blackpine Station has eight connected rooms and protected routes to suppli
   const shop=storeFor(arena),ammo=arena.stations.filter(s=>s.id==='ammo');
   assert.ok(atStore({...shop,hp:100},arena));
   assert.deepEqual(ammo.map(q=>q.floor).sort(),[0,storey]);
-  for(const q of [...starts,...ammo,shop,hall.stair.low,hall.hatch,...hall.passages]){
+  const sills=hall.windows.map(w=>({...w,x:w.x-w.dx,z:w.z-w.dz}));
+  // The upgrade machine has a solid body. Check the space in front.
+  const forge=arena.stations.find(s=>s.id==='forge');
+  const access={...forge,x:forge.x+1.6};
+  for(const q of [...starts,...ammo,access,...sills,shop,hall.stair.low,hall.hatch,...hall.passages]){
     const length=q.floor?upper.get(hall).distance(hall.stair.high,q):ground.distance(starts[0],q);
     assert.ok(Number.isFinite(length),'blocked at '+[q.x,q.z]);
   }
 });
 
-test('gate boards cost cash or a kit, block entry and allow paid repairs',()=>{
+test('paid winches work from either side and seal each entrance to the lintel',()=>{
   const g=new Match('KEEP',false,'fortress'),p=g.add('p','Scout'),ally=g.add('q','Pilot');
   g.begin(p.id);
   assert.deepEqual(g.bars,[0,0,0,0]);
-  const board=()=>{g.age++;g.act(p,{item:'wire',yaw:0,pitch:0})};
+  function hold(n,use=true){
+    for(let i=0;i<n;i++){
+      p.queue.push({seq:p.ack+1,use,f:0,r:0,yaw:0,pitch:0});
+      g.step();
+    }
+  }
+  g.timer=90;
   for(const [j,b] of arena.bars.entries()){
     const inside={x:b.x-b.dx,z:b.z-b.dz,floor:0};
     const outside={x:b.x+b.dx,z:b.z+b.dz,floor:0};
-    Object.assign(p,inside,{points:99});p.bag.wire=0;
-    assert.equal(nearby(p,[p,ally],arena,g.bars,g.solid)?.id,'gate');
+    const wheel=q=>({...q,x:q.x-b.dz*crankOffset,z:q.z+b.dx*crankOffset});
+    Object.assign(p,inside,{points:149});p.bag.wire=1;
+    assert.equal(nearby(p,[p,ally],arena,g.bars,g.solid),undefined);
     assert.ok(clear(inside,outside,R,g.solid));
-    board();assert.equal(g.bars[j],0);
-    p.points=100;
-    Object.assign(ally,{x:b.x,z:b.z});
-    board();assert.equal(p.points,100);
+    Object.assign(p,wheel(inside));
+    assert.equal(nearby(p,[p,ally],arena,g.bars,g.solid)?.id,'gate');
+    g.act(p,{item:'wire',yaw:0,pitch:0});
+    hold(100);assert.equal(g.bars[j],0);assert.equal(p.bag.wire,1);
+    p.points=150;
+    Object.assign(ally,outside);
+    hold(100);assert.equal(g.bars[j],0);assert.equal(p.points,150);
     Object.assign(ally,starts[1]);
-    for(let i=0;i<80;i++)g.mend(p,new Set());
-    g.use(p);assert.equal(g.bars[j],0);
-    board();assert.equal(p.points,0);assert.equal(g.bars[j],100);
+    hold(50);assert.equal(g.state().drawbridges[j].work,50);
+    hold(1,false);assert.equal(g.repair[j],0);
+    hold(99);assert.equal(g.bars[j],0);assert.equal(p.points,150);
+    hold(1);assert.equal(p.points,0);assert.equal(g.bars[j],100);
+    assert.equal(b.h,3.55);
+    for(const walls of [g.solid,solids(arena,g.state().bars)]){
+      assert.ok(!clear(inside,outside,R,walls));
+      assert.equal(vaultPlan(inside,b.dx,b.dz,walls),undefined);
+      assert.equal(vaultPlan(outside,-b.dx,-b.dz,walls),undefined);
+      const jumper={...starts[0],...inside};
+      for(let k=0;k<55;k++)move(jumper,{f:1,r:0,jump:k===0,yaw:Math.atan2(-b.dx,-b.dz)},walls);
+      assert.ok(!jumper.vault&&dist(jumper,outside)>1);
+    }
+    Object.assign(p,wheel(outside));
+    g.damageBar(j,50);p.points=30;
+    hold(100);assert.equal(p.points,30);assert.equal(g.bars[j],50);
+    hold(1,false);hold(60);assert.equal(p.points,0);assert.equal(g.bars[j],100);
+    g.damageBar(j,100);
+    assert.equal(g.state().drawbridges[j].fall,0);
+    hold(16,false);
     assert.ok(!clear(inside,outside,R,g.solid));
     assert.ok(!clear(inside,outside,R,solids(arena,g.state().bars)));
-    g.damageBar(j,50);p.points=30;p.bag.wire=1;
-    board();assert.equal(p.points,0);assert.equal(g.bars[j],100);
-    g.damageBar(j,100);
+    hold(1,false);
     assert.ok(clear(inside,outside,R,g.solid));
-    board();assert.equal(p.bag.wire,0);assert.equal(g.bars[j],100);
+    assert.ok(clear(inside,outside,R,solids(arena,g.state().bars)));
   }
 });
 

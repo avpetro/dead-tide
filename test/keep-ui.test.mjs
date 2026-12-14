@@ -122,3 +122,43 @@ test('Empty pads hide mounts and rebuilds swap only the active models',()=>{
   keep.units.fill(null);
   assert.deepEqual(visible(),[]);
 });
+
+test('Helipad launch and upgrades work by click or key and reject a changed tier or squad slot',()=>{
+  const {p,walk,keep,key,click,hint,messages}=setup();
+  walk(27);assert.match(hint(),/\$4,500/);
+  key('KeyE');click('patrol1');assert.ok(keepOpen());
+  p.points=9000;key('Digit1');
+  key('KeyE');keep.drones=[{slot:0,launched:0}];click('patrol1');
+  assert.ok(!keepOpen());assert.match(hint(),/second drone/);
+  key('KeyE');click('patrol2');keep.drones.push({slot:1,launched:3});
+  assert.match(hint(),/Both drones/);
+  key('KeyE');assert.ok(!keepOpen());
+  walk(0);const u=keep.units[0]={kind:'sentry',level:0,hp:220,max:220};
+  assert.match(hint(),/Upgrade/);
+  key('KeyE');click('upgrade1-sentry');
+  key('KeyE');u.level=1;key('Digit1');
+  u.hp=10;key('KeyE');key('Digit2');
+  u.level=2;u.hp=u.max;key('KeyE');key('Digit1');
+  assert.ok(keepOpen(),'no accidental dismantle on key 1');key('Digit3');
+  assert.deepEqual(messages,['keep:27:patrol1','keep:27:patrol2','keep:0:upgrade1-sentry','keep:0:upgrade2-sentry','keep:0:remove']);
+});
+
+test('The two patrol models and their animated rotors are reused as snapshots change',()=>{
+  const {s,p,keep,walk}=setup();
+  const scene=new Scene(),cam=new PerspectiveCamera(62,1,.01,130),posts=makePosts(scene,arena);
+  walk(27);keep.drones=[{slot:0,launched:0},{slot:1,launched:2}];
+  const rigs=[];
+  scene.traverse(o=>{if(o.name==='Forest patrol')rigs.push(o)});
+  const draw=age=>{
+    posts(age,{...s,age},p,{},()=>{},arena,solid,cam);
+    return rigs.filter(o=>o.visible).length;
+  };
+  cam.position.set(0,9.64,0);assert.equal(draw(.35),0,'first-person camera stays clear of the launch');
+  cam.position.z=3;assert.equal(draw(1),1);
+  const first=rigs[0],pos=first.position.clone(),angle=first.children[2].rotation.y;
+  assert.equal(draw(5),2);assert.ok(first.position.distanceTo(pos)>25);
+  assert.notEqual(first.children[2].rotation.y,angle);
+  posts.cue({type:'assist',post:27,drone:0});draw(5.05);
+  assert.ok(first.children.at(-1).visible);
+  keep.drones=[];assert.equal(draw(6),0);
+});

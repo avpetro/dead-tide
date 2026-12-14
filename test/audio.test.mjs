@@ -8,6 +8,7 @@ const hooks=registerHooks({
   }
 });
 globalThis.document={getElementById:()=>({getContext:()=>({}),querySelectorAll:()=>[]})};
+const {arenaFor,houseAt}=await import('tide/shared.js');
 const {stepMaterial,feedback}=await import('tide/hud.js');
 const {setAudio,prepareAudio,sound,playSurface,playFinish,setFeedbackVolume}=await import('tide/audio.js');
 const {finishes}=await import('tide/finishes.js');
@@ -29,6 +30,14 @@ test('floor audio follows overlapping materials, decks and standing water',()=>{
   a.id='ashfield';
   assert.equal(stepMaterial(a,{...p,floor:-4}),'water');
   assert.equal(stepMaterial(a,{...p,floor:-4,x:23,z:22}),'stone');
+});
+
+test('Blackpine footsteps distinguish the hall, drawbridge, crossing, moat and bank',()=>{
+  const a=arenaFor('fortress');
+  for(const [x,z,material] of [[2,5,'stone'],[0,15,'wood'],[0,-21,'wood'],[19,5,'water'],[-28,7,'grass']]){
+    const p={x,z,floor:0};
+    assert.equal(stepMaterial(a,p,houseAt(p,a)),material);
+  }
 });
 
 // Capture the audio clock and note scheduling without decoding files or
@@ -57,6 +66,13 @@ test('every finish has a distinct signature, accents are local, and hits and vol
   assert.ok(Math.abs(notes[5][1]-notes[0][1]-.89)<.001);
   sound('klaxon');
   assert.equal(notes.length,10,'duplicate warnings should not stack');
+  const bridgeSounds=['winch','bridgeLock'].map(cue=>{
+    notes.length=0;
+    sound(cue);
+    assert.ok(notes.length>0&&notes.every(([hz,t])=>hz>0&&t>=0&&t<.5));
+    return JSON.stringify(notes);
+  });
+  assert.notEqual(...bridgeSounds);
   const signatures=new Set();
   for(const finish of finishes){
     notes.length=0;
