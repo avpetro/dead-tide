@@ -88,3 +88,31 @@ test('the rendered roofs follow the movement and climbing survey',()=>{
   }
   mat.dispose();
 });
+
+test('distinct facade silhouettes fit their solid bays and leave the climb path clear',()=>{
+  const identities=new Set(),pediments=new Set();
+  for(const arena of Object.values(arenas))for(const h of arena.houses){
+    const details=pieces(arena,h).filter(({g})=>/^kit-(bay|gable)-/.test(g.userData.sculpt));
+    const windows=details.filter(({g})=>g.userData.sculpt.startsWith('kit-bay-'));
+    assert.ok(windows.length>=2,h.name);
+    const identity=windows[0].g.userData.sculpt;
+    assert.ok(!identities.has(identity),h.name+' repeats '+identity);
+    identities.add(identity);
+    const gables=details.filter(({g})=>g.userData.sculpt.startsWith('kit-gable-'));
+    if(arena.id==='ashfield'){
+      assert.equal(gables.length,1,h.name);
+      assert.ok(!pediments.has(gables[0].g),h.name);
+      pediments.add(gables[0].g);
+    }
+    for(const l of arena.roofs[h.index].access){
+      // Reserve the width between both rails plus clearance for the
+      // player's hands, from the first rung to the roof landing.
+      const shaft=new T.Box3().setFromCenterAndSize(
+        new T.Vector3(l.x,4.5,l.z),new T.Vector3(l.dx?.94:1.22,9,l.dz?.94:1.22));
+      for(const {bounds,g} of details){
+        assert.ok(!bounds.intersectsBox(shaft),h.name+' blocks a ladder with '+g.name);
+      }
+    }
+  }
+  assert.equal(identities.size,23);
+});
