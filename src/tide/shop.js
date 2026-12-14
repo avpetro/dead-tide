@@ -2,7 +2,7 @@ import {storeFor,atStore} from 'tide/stores.js';
 import {finishBy} from 'tide/finishes.js';
 import {stockOrder,supplies} from 'tide/stock.js';
 import {tabs,lockerStyles,locker} from 'tide/locker.js';
-import {plan} from 'tide/loadouts.js';
+import {plan,devices,perks,parseKit} from 'tide/loadouts.js';
 import {quote} from 'tide/attachments.js';
 import {workbench} from 'tide/workbench.js';
 import {squadShop,fieldReceipt} from 'tide/squad-shop.js';
@@ -158,6 +158,69 @@ const sheet=`
 }
 `;
 
+// The radio and exit stay reachable while the equipment list scrolls.
+const radioStyles=`
+#dt-armory.dt-radio{--margin:clamp(6px,1.1vh,13px);align-items:safe center}
+#dt-armory.dt-radio .dt-window{display:flex;flex-direction:column;max-height:97vh;max-height:97dvh;margin:0}
+#dt-armory.dt-radio .dt-window>div:not(.dt-locker,.dt-cols),#dt-armory.dt-radio .dt-tabs{flex:none}
+#dt-armory.dt-radio :is(.dt-locker,.dt-cols){min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#648877 #12201b}
+#dt-armory.dt-radio .dt-top{border:0}
+#dt-armory.dt-radio h2{font-size:clamp(25px,4.65vh,48px)}
+#dt-armory.dt-radio h2:after{display:none}
+#dt-armory .dt-dispatch{display:flex;align-items:center;gap:var(--inset);background:linear-gradient(100deg,#16372e,#0c1919);border:1px solid #61937e88;padding:var(--gap) var(--inset);color:var(--mint)}
+#dt-armory .dt-dispatch>svg{width:clamp(40px,5.4vw,72px);height:auto;fill:currentColor;stroke:none}
+#dt-armory .dt-route{display:block;flex:1;min-width:0}
+#dt-armory .dt-route strong,#dt-armory [data-airdrop] span{font:var(--name)/1.06 Cond,sans-serif;letter-spacing:1px;text-transform:uppercase}
+#dt-armory .dt-eta{margin-left:var(--inset);font:var(--mini)/1.12 Mono,monospace;color:var(--paper);text-transform:uppercase;letter-spacing:.55px}
+#dt-armory .dt-manifest{font:var(--body)/1.18 Barlow,sans-serif;max-height:2.4em;overflow:auto;overflow-wrap:anywhere;color:#d1ded3;scrollbar-color:#648877 #12201b}
+#dt-armory [data-airdrop]{display:grid;gap:2px;background:#9bedd3;color:#0b2621;padding:var(--gap) var(--inset);min-width:23%;text-align:left}
+#dt-armory [data-airdrop]:not(:disabled):hover{background:#ccffed}
+#dt-armory [data-airdrop]:disabled{background:#344541;color:#b9ddce}
+#dt-armory [data-airdrop] small{font:var(--body)/1.1 Barlow,sans-serif}
+#dt-armory.dt-radio .dt-queued{background:#16332b;border-color:#95eccf6e;color:#d1efdf}
+#dt-armory.dt-radio .dt-locked{opacity:.62;background:#0a1512}
+#dt-armory.dt-radio .dt-locked .dt-price{color:var(--muted)}
+#dt-armory.dt-radio .dt-queued .dt-price,#dt-armory.dt-radio .dt-queued .dt-state{color:var(--mint)}
+#dt-armory.dt-radio .dt-left .dt-rack .dt-info{white-space:normal}
+#dt-armory.dt-radio .dt-left .dt-rack{grid-template-rows:repeat(6,minmax(clamp(43px,6.6vh,72px),auto))}
+#dt-armory.dt-radio .dt-left,#dt-armory.dt-radio .dt-right{min-width:0}
+#dt-armory.dt-radio .dt-panel h3{margin:.2em 0}
+#dt-armory.dt-radio .dt-slots .dt-slot{min-width:0}
+#dt-armory.dt-radio .dt-window button:focus-visible{outline-offset:-2px}
+@media(max-height:810px){
+ #dt-armory.dt-radio .dt-left .dt-rack{grid-template-rows:repeat(6,minmax(clamp(42px,6.15vh,50px),auto))}
+ #dt-armory.dt-radio .dt-left,#dt-armory.dt-radio .dt-right{gap:5px}
+ #dt-armory.dt-radio .dt-locker .dt-option{padding-block:4px}
+ #dt-armory.dt-radio .dt-tabs button{padding-block:4px}
+ #dt-armory.dt-radio .dt-return{padding-block:2px}
+}
+@media(max-width:820px){
+ #dt-armory.dt-radio .dt-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+ #dt-armory.dt-radio .dt-tabs button{grid-column:span 1;min-height:26px;white-space:normal;padding:3px}
+ #dt-armory.dt-radio .dt-heading .dt-label,#dt-armory .dt-dispatch>svg{display:none}
+}
+@media(max-width:600px){
+ #dt-armory.dt-radio{--pad:8px;--inset:5px;--margin:6px}
+ #dt-armory.dt-radio :is(.dt-top,.dt-bottom){gap:5px}
+ #dt-armory.dt-radio h2{font-size:23px}
+ #dt-armory.dt-radio .dt-metric{font-size:20px}
+ #dt-armory .dt-eta{display:block;margin:2px 0}
+ #dt-armory [data-airdrop]{max-width:46%}
+ #dt-armory [data-airdrop] span{font-size:15px}
+ #dt-armory.dt-radio .dt-bottom span{font-size:12px;line-height:1.1}
+ #dt-armory.dt-radio .dt-left .dt-rack svg.dt-drawing{display:none}
+ #dt-armory.dt-radio .dt-row,#dt-armory.dt-radio .dt-rack-head{--rack:minmax(0,1fr) 15% 28%}
+ #dt-armory.dt-radio .dt-rack-head span:first-child{grid-column:1}
+ #dt-armory.dt-radio .dt-name{font-size:16px}
+ #dt-armory.dt-radio .dt-slots .dt-slot kbd{display:none}
+ #dt-armory.dt-radio .dt-level{font-size:10px}
+ #dt-armory.dt-radio .dt-right .dt-copy{white-space:normal}
+}
+@media(max-height:350px) and (max-width:600px){
+ #dt-armory.dt-radio .dt-window{max-height:none;margin:4px auto}
+}
+`;
+
 // Original inventory illustrations, drawn in the armory's sand and charcoal palette.
 const badge={
  pulse:'<path d="M14 13h13l7-5h32l8 5h11v10H71l-5 5H53l3 10H45l-4-10h-9l-4 9H18l5-14h-9z"/><path fill="#234943" d="M17 15h8v5h-8zm14-2h37v11H31zm12 14h7l3 9h-7z"/><path stroke="#6ffedb" fill="none" stroke-width="2.6" d="M32 19h8l4-5 5 8 4-4h13M76 14v8m4-8v8"/>',
@@ -203,7 +266,7 @@ export function startShop(sendBuy,onClose){
   const hud=document.getElementById('hud');
   const prompt=document.createElement('div');
   prompt.id='dt-armory-prompt';prompt.innerHTML='<kbd>E</kbd> Trade';prompt.hidden=true;hud.append(prompt);
-  const style=document.createElement('style');style.textContent=sheet+lockerStyles;document.head.append(style);
+  const style=document.createElement('style');style.textContent=sheet+lockerStyles+radioStyles;document.head.append(style);
   const backdrop=document.createElement('div');
   backdrop.id='dt-armory';backdrop.hidden=true;
   backdrop.innerHTML=`<section class="dt-window" role="dialog" aria-modal="true" aria-labelledby="dt-armory-title">
@@ -211,6 +274,18 @@ export function startShop(sendBuy,onClose){
       <h2 id="dt-armory-title">Loadout center</h2>
       <div class="dt-metric dt-credits"><span>Cash</span><div class="dt-wallet"><div class="dt-money"></div></div></div>
       <div class="dt-metric dt-clock"><span></span><div role="timer"></div></div>
+    </div>
+    <div class="dt-dispatch" hidden>
+      <svg viewBox="0 0 80 40" aria-hidden="true" fill="currentColor">
+        <path d="M20 4h58v2H20zm27 2h3v4h-3zM36 10h16l6 4H34zM7 20l30-3 3-2h23q5 0 10 6l4 4q2 5-6 5H37L27 23 8 22H5L1 9h4z"/>
+        <path d="M59 17h5q3 1 10 8H63l-4-3zm-11 0h8v6h-8zm-11 0h8v6h-8z" fill="#14332e"/>
+        <path d="M32 35h40l3-2m-12-3 3 5m-21-5-3 5M8 13v12m-6-6h12" fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+      <div class="dt-route">
+        <div><strong>East roof</strong><span class="dt-eta"></span></div>
+        <div class="dt-manifest"></div>
+      </div>
+      <button type="button" data-airdrop><span></span><small></small></button>
     </div>
     ${tabs}
     <div class="dt-locker" hidden></div>
@@ -243,6 +318,7 @@ export function startShop(sendBuy,onClose){
   </section>`;
   document.body.append(backdrop);
   const find=s=>backdrop.querySelector(s);
+  const dispatch=find('.dt-dispatch'),call=find('[data-airdrop]'),eta=find('.dt-eta'),manifest=find('.dt-manifest');
   const buttons=new Map([...backdrop.querySelectorAll('[data-buy]')].map(b=>[b.dataset.buy,b]));
   const slots=[...backdrop.querySelectorAll('[data-slot]')];
   const timer=find('[role=timer]'),panel=find('.dt-window'),note=find('[role=status]'),resume=find('.dt-return');
@@ -263,15 +339,100 @@ export function startShop(sendBuy,onClose){
     message('Confirming…');render();sendBuy(item);
   }
 
+  // One flight can carry the free crate and several players' paid orders.
+  // Display our own manifest only. The free crate remains shared.
+  let dispatchKey='';
+  function dispatchStatus(k,cargo){
+    const active=k.eta>0||k.drop,landed=cargo?.eta===0||k.drop;
+    const inbound=Math.ceil(cargo?.eta||k.eta||Math.max(0,(k.flight?.at||0)-snapshot.age));
+    const paused=snapshot.solo&&snapshot.phase==='break';
+    const timing=inbound?(paused?'After resume · ':'Inbound · ')+inbound+'s':'Helicopter · 12s';
+    const status=cargo?.eta&&k.drop?'Squad ready · Your order '+inbound+'s':
+      landed?'Ready · E to collect':timing;
+    const key=[status,k.weapon,k.ordered,k.drop,Math.ceil(k.eta),!!pending,cargo?.names.join('|')].join(';');
+    if(dispatchKey===key)return;
+    dispatchKey=key;
+    eta.textContent=status;
+    const names=new Map();
+    for(const name of cargo?.names||[])names.set(name,(names.get(name)||0)+1);
+    const lines=[...names].map(([name,n])=>name+(n>1?' ×'+n:''));
+    if(active)lines.unshift('Squad crate');
+    const items=lines.length?lines.join('  /  '):'Press E at the roof pad to collect your purchases.';
+    if(manifest.textContent!==items){
+      manifest.textContent=items;
+      manifest.title=items;
+      if(cargo)manifest.scrollTop=manifest.scrollHeight;
+    }
+    call.disabled=!!pending||!!k.ordered||active;
+    const label=k.drop?'Squad crate ready':k.eta>0?'Squad crate · '+Math.ceil(k.eta)+'s':k.ordered?'Squad crate collected':'Call squad crate · Free';
+    call.firstElementChild.textContent=label;
+    const contents=k.ordered&&!active?'Next call opens next wave':(k.weapon||'Weapon')+' · Ammo · Medkits · Boards';
+    call.lastElementChild.textContent=contents;
+    call.title=k.ordered&&!active?'One free crate per wave':'One free drop per wave. If the collector owns the weapon, they get a Comet charge instead.';
+  }
+  function markOrders(cargo,p){
+    // Leave equipment that the player already owns usable. Reserve space
+    // for the paid items on the way, including those in a wave bundle.
+    const items=cargo?.items||[],waiting=cargo?.eta===0;
+    const kitOrder=items.find(k=>k.startsWith('kit:')),kitGuns=kitOrder&&parseKit(kitOrder)?.pair;
+    const hasSupport=items.some(k=>Object.hasOwn(devices,k));
+    const newPerks=items.filter(k=>Object.hasOwn(perks,k));
+    function mark(b,label='Locked',block=true){
+      if(block)b.disabled=true;
+      b.classList.add(label==='Locked'?'dt-locked':'dt-queued');
+      const state=b.querySelector('.dt-state');
+      if(state){state.hidden=false;state.textContent=label}
+      else b.querySelector('.dt-price').textContent=label;
+      if(block){
+        const cost=b.querySelector('.dt-cost');
+        if(cost)cost.hidden=true;
+        b.title=label==='Locked'?'Collect your order on the east roof first.':'In your east roof order.';
+      }
+    }
+    if(tab===0){
+      for(const [id,b] of buttons){
+        const queued=items.some((k,i)=>k===id&&(k!=='forge'||cargo.targets?.[i]===p.gun));
+        if(queued||(kitGuns?.includes(id)&&!p.owned?.includes(id)))mark(b,'Ordered');
+        else if(waiting&&!b.disabled&&!b.classList.contains('dt-owned')&&!(id==='forge'&&p.gun==='rocket'))mark(b);
+      }
+      return;
+    }
+    for(const b of extra.querySelectorAll('[data-order],[data-fit],[data-stock],[data-field]')){
+      const {order,fit,stock,field}=b.dataset;
+      if(stock){
+        if(stock==='plate')b.querySelector('.dt-info').textContent='Worn on pickup. Absorbs 50 damage before health.';
+        const count=cargo?.goods?.[stock]||0;
+        if(count)mark(b,count+' ordered',waiting||p.bag[stock]+count>=supplies[stock].max||b.disabled);
+        else if(waiting&&!b.disabled)mark(b);
+        continue;
+      }
+      if(items.includes(order||fit||field)){mark(b,'Ordered');continue}
+      if(b.disabled)continue;
+      if(order){
+        const kit=order.startsWith('kit:'),device=Object.hasOwn(devices,order);
+        const q=plan(p,order),trade=p.cargo!==q.cargo?(devices[p.cargo]?.cost||0):0;
+        const reserved=kit?newPerks.length||hasSupport||q.pair?.some(id=>items.includes(id)):
+          device?hasSupport:!p.perks.includes(order)&&p.perks.length+newPerks.length>=2;
+        if(kitOrder||reserved||(waiting&&q.cost+trade>0))mark(b);
+        else if(kit&&q.cost+trade>0)b.firstChild.textContent='Order kit';
+      }else if(fit&&quote(p,fit)?.cost>0){
+        const slot=fit.slice(0,fit.lastIndexOf(':')+1);
+        if(waiting||items.some(item=>item.startsWith(slot)))mark(b);
+      }else if(waiting&&field?.startsWith('deal:'))mark(b);
+    }
+  }
   function message(text,style=''){
     note.textContent=text===normal&&snapshot?.keep?
-      (snapshot.phase==='wave'?'LIVE  ·  ':'')+'Guns, ammo and supplies arrive on the roof in 10s. Collect with E. Upgrades apply here.':
+      snapshot.phase==='wave'?'Combat is live. Taking damage closes the radio.':
+      snapshot.solo?'One free squad crate per wave. Close the radio to resume the flight.':
+      'Join the same flight by ordering before touchdown. Collect on the east roof.':
       text===normal&&snapshot?.phase==='wave'?'Combat is live. Taking damage closes the shop.':text===normal&&tab?hints[tab]:text;note.className=style;
     noticeUntil=text===normal?0:performance.now()+3000;
   }
   function price(item,cost,action='',blocked=''){
     const b=buttons.get(item),poor=cost>player.points,done=cost==null;
     b.disabled=done||poor||!!pending;
+    b.classList.remove('dt-queued','dt-locked');
     b.classList.toggle('dt-poor',poor);
     b.classList.toggle('dt-done',done&&item!==player.gun);
     b.classList.toggle('dt-owned',cost===0);
@@ -316,7 +477,7 @@ export function startShop(sendBuy,onClose){
       const slot=p.loadout.indexOf(clip)+1;
       const action=equipped?'Active':slot?'Slot '+slot:owned?'Equip':'Buy';
       const title=equipped?g.name+' is equipped.'+(level<forgeCosts.length?' Press U to upgrade.':''):
-        slot?'Select slot '+slot:'Replace '+guns[p.loadout[selected-1].id].name+' in slot '+selected+'.';
+        slot?'Select slot '+slot:snapshot.keep&&!owned?'Order '+g.name+' for the east roof.':'Replace '+guns[p.loadout[selected-1].id].name+' in slot '+selected+'.';
       price(item,equipped?null:owned?0:prices[item],action,title);
       b.title=traits[item]+' · '+b.title;
     }
@@ -377,7 +538,8 @@ export function startShop(sendBuy,onClose){
       panel.classList.toggle('dt-urgent',live||seconds<=4);
       lastSecond=seconds;
     }
-    const key=[tab,rack,p.finish,snapshot.phase,Object.values(p.bag).join(','),p.cargo,p.perks?.join(','),p.licenses?.join(','),snapshot.wave,snapshot.hunt,snapshot.solo,p.armor,p.mobility,p.gun,p.points,
+    const k=snapshot.keep,cargo=k?.deliveries?.find(q=>q.id===p.id);
+    const key=[tab,rack,cargo?.items.length,cargo?.eta===0,!!k,p.finish,snapshot.phase,Object.values(p.bag).join(','),p.cargo,p.perks?.join(','),p.licenses?.join(','),snapshot.wave,snapshot.hunt,snapshot.solo,p.armor,p.mobility,p.gun,p.points,
       ids.map(id=>p.levels?.[id]).join(','),(p.owned||[]).join(','),
       p.kit,p.giftWave,p.dealWave,p.recallWave,snapshot.players.map(v=>v.id+'/'+(v.hp>0||v.revive>0||v.bag.life>0)).join(','),
       benchSlot,...p.loadout.map(g=>[g.id,g.level,g.mag,g.stock,g.sight,g.magType,g.unlocked].join('/'))].join('|');
@@ -386,10 +548,9 @@ export function startShop(sendBuy,onClose){
       const reply=snapshot.events?.find(e=>e.id===p.id&&['notice','forged'].includes(e.type)&&e.text);
       // In a shared match another player's discovery can change our credits
       // while a purchase is in transit. Wait for the requested effect.
-      const cargo=snapshot.keep?.deliveries?.find(q=>q.id===p.id);
       const previous=orderSnapshot.keep?.deliveries?.find(q=>q.id===p.id);
-      if(cargo&&cargo.items.length>(previous?.items.length||0)){
-        message('Ordered  ·  Roof in '+Math.ceil(cargo.eta)+'s  ·  E to collect','dt-confirmed');pending='';orderSnapshot=null;
+      if(cargo&&cargo.items.slice(previous?.items.length||0).includes(pending)){
+        message(cargo.names.at(-1)+' ordered. Press E on the east roof to collect.','dt-confirmed');pending='';orderSnapshot=null;
       }else if(confirmed(p)){
         const current=p.loadout.find(g=>g.id===p.gun);
         const result=orderText?orderText:pending==='forge'?guns[p.gun].name+' upgraded to level '+current.level+'. Ammo refilled.':
@@ -401,6 +562,7 @@ export function startShop(sendBuy,onClose){
         message(reply?.text||'Purchase unconfirmed. Check your cash and try again.','dt-warning');pending='';orderSnapshot=null;
       }
     }else if(noticeUntil&&time>noticeUntil)message(normal);
+    if(k)dispatchStatus(k,cargo);
     if(key===lastKey&&!!pending===panel.hasAttribute('aria-busy'))return;
     lastKey=key;
     if(backdrop.dataset.finish!==p.finish){
@@ -411,7 +573,8 @@ export function startShop(sendBuy,onClose){
     }
     if(pending)panel.setAttribute('aria-busy','true');else panel.removeAttribute('aria-busy');
     find('.dt-money').textContent=amount(p.points);
-    find('#dt-armory-title').textContent=storeFor(snapshot.map).name+'’s supply post';
+    backdrop.classList.toggle('dt-radio',!!k);dispatch.hidden=!k;
+    find('#dt-armory-title').textContent=k?'Supply radio':storeFor(snapshot.map).name+'’s supply post';
     const wave=snapshot.wave+(live?0:1);
     const label=snapshot.hunt?'Boss Hunt':(snapshot.pressure?.boss?'Boss wave ':'Wave ')+wave;
     find('.dt-clock span').textContent=label+(snapshot.solo||live?'':' in');
@@ -420,8 +583,16 @@ export function startShop(sendBuy,onClose){
     if(tab){
       extra.classList.toggle('dt-kits',tab===2);
       extra.classList.toggle('dt-bench',tab===4);
-      extra.innerHTML=tab===5?squadShop(snapshot,p,!!pending):tab===4?workbench(p,benchSlot,!!pending,badge):kits.render(tab,p,!!pending);
+      // Preview remaining bag space when a previous purchase reserved stock.
+      let preview=p;
+      if(tab===5&&cargo?.goods){
+        const bag={...p.bag};
+        for(const [id,n] of Object.entries(cargo.goods))bag[id]=Math.min(supplies[id].max,bag[id]+n);
+        preview={...p,bag};
+      }
+      extra.innerHTML=tab===5?squadShop(snapshot,preview,!!pending):tab===4?workbench(p,benchSlot,!!pending,badge):kits.render(tab,p,!!pending);
     }else{renderWeaponList(p);renderUpgrade(p);renderSupplies(p)}
+    if(k)markOrders(cargo,p);
   }
   function available(){
     return !!snapshot&&['wave','break'].includes(snapshot.phase)&&atStore(player,snapshot.map);
@@ -431,7 +602,7 @@ export function startShop(sendBuy,onClose){
     snapshot=state;player=p;
     const show=available();
     if(show===prompt.hidden){
-      if(show)prompt.innerHTML='<kbd>E</kbd> Trade with '+storeFor(state.map).name;
+      if(show)prompt.innerHTML=state.keep?'<kbd>E</kbd> Supply radio':'<kbd>E</kbd> Trade with '+storeFor(state.map).name;
       prompt.hidden=!show;hud.classList.toggle('dt-armory-live',show);
     }
     if(!backdrop.hidden){
@@ -447,7 +618,9 @@ export function startShop(sendBuy,onClose){
     benchSlot=(player.primarySlot||1)-1;
     rack=rackFor(player.loadout[benchSlot].id);
     backdrop.hidden=false;hud.classList.add('dt-armory-open');lastKey='';lastSecond=-1;
-    message(normal);render();resume.focus({preventScroll:true});return true;
+    message(normal);render();
+    if(snapshot.keep){backdrop.scrollTop=0;extra.scrollTop=0;find('.dt-cols').scrollTop=0}
+    resume.focus({preventScroll:true});return true;
   }
   function close(){
     backdrop.hidden=true;hud.classList.remove('dt-armory-open');pending='';orderSnapshot=null;
@@ -496,10 +669,15 @@ export function startShop(sendBuy,onClose){
     }
     if(action.tab!=null){
       tab=Number(action.tab);
+      if(snapshot.keep){extra.scrollTop=0;find('.dt-cols').scrollTop=0}
       if(tab===4)benchSlot=(player.primarySlot||1)-1;
       message(normal);render();return
     }
     if(pending||!available())return;
+    if(action.airdrop!=null&&snapshot.keep&&!call.disabled){
+      confirmed=()=>snapshot.keep?.ordered;
+      submit('airdrop','Squad crate requested. Collect on the east roof.');return;
+    }
     if(action.field){
       const receipt=fieldReceipt(action.field,snapshot,player);
       if(!receipt)return;

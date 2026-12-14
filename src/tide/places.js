@@ -8,7 +8,7 @@ const bounds=(x0,x1,z0,z1)=>({x0,x1,z0,z1,x:(x0+x1)/2,z:(z0+z1)/2,w:x1-x0,d:z1-z
 export const local=(h,u,v)=>({x:(h.sx>0?h.x0:h.x1)+h.sx*u,z:(h.sz>0?h.z0:h.z1)+h.sz*v});
 
 export function groundPlan(id){
-  const blocks=[storeFor(id).body],stations=[],houses=[],pads=[];
+  const blocks=[storeFor(id).body].filter(Boolean),stations=[],houses=[],pads=[];
   const layout={blocks,stations,houses,pads};
   function add(kind,x,z,w,d,h,detail){
     const obj={...bounds(x-w/2,x+w/2,z-d/2,z+d/2),kind,h,bottom:0,detail,outer:true};

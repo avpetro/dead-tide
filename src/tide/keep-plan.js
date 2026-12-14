@@ -21,20 +21,17 @@ function interiors({b,run,prop}){
   zone('Stores',0,-edge,-3,-edge,-6.8);
   zone('Workshop',0,-edge,-3,6.8,edge);
   zone('Signal room',0,2.55,edge,-edge,-3.3);
-  zone('Trading post',0,2.55,edge,3.3,edge);
   zone('Roof access',upper,3,7,-7,-3);
   zone('Gallery',upper,3,edge,3,edge);
 
-  // Two wide spans frame the east entry without enclosing the counter
-  // or radio. Both can also be approached from the central aisle.
+  // Keep the east entrance clear around the radio room.
   run(false,local(-3.3),local(2.55),local(edge),[[local(5.85),5.9]]);
-  // The longer opening on the south side lets players circle behind
-  // the trader without getting wedged between the corner and the jamb.
+  // The wide opening to the south leads into an open fallback area.
   run(false,local(3.3),local(2.55),local(edge),[[local(7.05),8.3]]);
   const fit=(detail,x,z,w,d,h,dir)=>prop(detail,local(x),local(z),w,d,0,h,dir);
   fit('rack',-7.8,-12.08,3.1,.96,1.92,0);
   fit('desk',-7.5,12,3.3,1.08,1.1,2);
-  fit('radio',6.6,-12,3.2,1.06,1.53,0);
+  fit('storage',6.6,-12,3.2,1.06,1.53,0);
 }
 
 export function keepPlan(){
@@ -62,10 +59,9 @@ export function keepPlan(){
   }
   interiors(home);
   add('relay',0,0,2.2,2.2,2.2,'generator');
-  add('radio',4,-6,1.25,.95,1.1,'radio');
+  add('radio',4,-6,1.25,.95,1.41,'radio');
   station('ammo',-9,-9);
   station('ammo',7,7,upper);
-  station('forge',-8.75,8);
   a.alarm={name:'Station bell',cue:'chapel',x:8.75,z:-8.5,target:{x:0,z:-18}};
 
   // Both the simulation and the tower silhouettes use these footprints.

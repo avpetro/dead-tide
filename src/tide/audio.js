@@ -11,6 +11,7 @@ const lastCue=new Map();
 const random=(a,b)=>a+(b-a)*Math.random();
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const counts={spark:2,ripper:2,breaker:1,volt:1,ranger:2,tempest:2,ember:2,frost:1,sentry:1,explosion:1,
+  airRaid:1,flyover:1,
   gateHit:3,gateStress:2,gateBreach:1,rubble:1,hit:1,land:3,vault:3,head:3,load:2,blast:2,boss:2,plank:4,collapse:3,mend:2,release:3,seat:3,lock:3,kill:2,step:4,gasp:6,growl:14};
 // The recordings already include a short natural decay. Avoid routing them
 // back through the game's repeating harbor echo, especially on rapid bursts.
@@ -128,6 +129,43 @@ function stopSentries(){
   sentries.clear();
 }
 
+// The entire supply run is one recording. Seek by the shared flight clock on
+// late join, unmute or a large correction. Normal frames only move the sound.
+let flyover;
+function stopFlyover(){
+  if(!flyover)return;
+  const now=ctx.currentTime;
+  flyover.amp.gain.cancelScheduledValues(now);
+  flyover.amp.gain.setTargetAtTime(0,now,.021);
+  flyover.source.stop(now+.13);
+  flyover=null;
+}
+export function updateFlyover(elapsed,point,listener){
+  if(!playing||!volume||!point||!listener||!Number.isFinite(elapsed)||elapsed<0||elapsed>=17)
+    return stopFlyover();
+  const buffer=samples.flyover?.takes[0]?.buffer;
+  if(!buffer||elapsed>=buffer.duration)return stopFlyover();
+  const now=ctx.currentTime;
+  if(flyover&&Math.abs(now-flyover.start-elapsed)>.6)stopFlyover();
+  if(!flyover){
+    const side=pan(mix,0),amp=gain(side,0),eq=filter(amp,'lowpass',3200,.65);
+    const source=ctx.createBufferSource();
+    source.buffer=buffer;
+    source.connect(eq);
+    source.start(now,elapsed);
+    flyover={source,amp,side,eq,start:now-elapsed};
+  }
+  const x=point.x-listener.x,z=point.z-listener.z;
+  const y=point.y-(listener.floor||0)-(listener.y||0)-1.5;
+  const distance=Math.max(1,Math.hypot(x,y,z)),yaw=listener.yaw||0;
+  const across=(x*Math.cos(yaw)-z*Math.sin(yaw))/distance;
+  const near=1/(1+(distance/38)**2);
+  const covered=ambienceZone==='indoors'||ambienceZone==='under';
+  flyover.side.pan.setTargetAtTime(.86*across,now,.042);
+  flyover.eq.frequency.setTargetAtTime(covered?1150:1350+9200*near,now,.12);
+  flyover.amp.gain.setTargetAtTime((covered?.27:.48)*near,now,.065);
+}
+
 function sample(name,bus,amount,rate,distance=0,delay=0) {
   const pool=samples[name];
   if(!pool?.takes.length)return false;
@@ -153,7 +191,7 @@ function sample(name,bus,amount,rate,distance=0,delay=0) {
   const dest=distance>.04?filter(bus,'lowpass',1700+13600*(1-distance)**2,.65):bus;
   const amp=gain(dest,name==='hit'?amount:amount*random(.962,1.02));
   const source=ctx.createBufferSource();
-  const v={source,amp,distant:distance>.48,priority:name==='shriek'};
+  const v={source,amp,distant:distance>.48,priority:name==='shriek'||name==='airRaid'};
   source.buffer=buffer;
   source.playbackRate.value=rate;
   source.connect(amp);
@@ -515,7 +553,7 @@ export function setAudio(value=1,on=false) {
   prepareAudio();
   if(ctx.state==='suspended'||ctx.state==='interrupted') ctx.resume().catch(()=>{});
   master.gain.setTargetAtTime(volume*.87,ctx.currentTime,.023);
-  if(!on||!volume)stopSentries();
+  if(!on||!volume){stopSentries();stopFlyover()}
   wind(Boolean(on)&&volume>0);
 }
 
@@ -637,7 +675,7 @@ export function setFeedbackVolume(value) {
   feedbackVolume=Number.isFinite(value)?clamp(value,0,1.5):1;
 }
 const spacing={swim:.38,klaxon:2.4,plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
-const urgent=new Set(['klaxon','down','hurt','windup','shock','boss']);
+const urgent=new Set(['klaxon','airRaid','down','hurt','windup','shock','boss']);
 const handling={load:.49,release:.68,seat:.81,lock:.65};
 export function sound(type,level=1,stereo=0,character=1,device=0) {
   if(!ctx||volume<=0||level<=0||ctx.state==='closed') return;
@@ -672,7 +710,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     lastStep=now;
   }
   const rate=random(.961,1.046);
-  const send=reports[type]?0:({blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,gateHit:.11,gateStress:.12,gateBreach:.21,mend:.18})[type]??.78;
+  const send=reports[type]?0:({airRaid:0,radioOpen:0,radioClose:0,blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,gateHit:.11,gateStress:.12,gateBreach:.21,mend:.18})[type]??.78;
   const trim=({growl:.61,down:.72,wave:.86,clear:.74})[type]??1;
   const {bus,tone,air,latch,bell,boom,foghorn}=play(mix,send,clamp(level,0,1.65)*trim,stereo);
   // The caller computes attenuation and pan from world positions. Dull the
@@ -703,6 +741,26 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     return;
   }
   switch(type) {
+    case 'radioOpen':
+      // A relay click into a short burst of narrow-band receiver hiss.
+      latch(0,.83,.72);
+      air(.011,.183,.58,2600,1370,1.14,.006,'bandpass',.059);
+      air(.019,.142,.27,980,1970,2.6,.012,'bandpass',.026);
+      tone(.015,.105,.049,840,591,'triangle',.005,.019);
+      break;
+    case 'radioClose':
+      // Brief courtesy chirp, then the squelch snaps shut.
+      tone(0,.094,.121,1235,1226,'sine',.006,.047);
+      tone(.063,.105,.11,936,926,'sine',.004,.051);
+      air(.123,.104,.53,2090,3070,1.22,.003,'bandpass',.034);
+      latch(.17,.63,.61);
+      break;
+    case 'airRaid':
+      if(sample('airRaid',bus,.83,1))break;
+      // Preserve the rising warning even before the audio bank is ready.
+      tone(0,3.1,.21,216,463,voice,.22,1.57);
+      tone(.04,3.01,.095,221,456,horn,.25,1.51);
+      break;
     case 'winch':
       air(0,.32,.22,420,172,1.8,.04);
       tone(.02,.3,.056,143,212,'triangle',.032);

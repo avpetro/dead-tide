@@ -1,6 +1,6 @@
 // Blackpine's service bays frame the east aisle. The other approaches to
 // the generator stay open. Local +z faces each work surface.
-import {H,PI,TAU,seed} from 'tide/scenery.js';
+import {H,PI,TAU} from 'tide/scenery.js';
 import {interior} from 'tide/interiors.js';
 
 const ivory=0xe6ddc7,wood=0x79533b,oak=0xb17946,brass=0xd9a156,iron=0x36403b,ink=0x181f1f,
@@ -41,7 +41,6 @@ function bays(k,h,light){
 function stationFurniture(k,h,light){
   const {at,box,cyl,shade}=k;
   const {bags,casework,lamp}=interior(k,light,false);
-  const random=seed(1137);
   function trunk(x,y,z,w,h,d,color){
     box(x,y+h*.5,z,w,h,d,color,'clapboard');
     for(const s of sides){
@@ -70,23 +69,10 @@ function stationFurniture(k,h,light){
       }
     }
   }
-  function consoleDesk(w,d,height){
+  function storage(w,d,height){
     casework(0,0,0,w,d,.857,0x456258);
     box(0,.89,0,w+.046,.077,d,wood,'wood');
-    for(const s of sides){
-      const x=w*s*.243,z=d*.118;
-      box(x,1.223,-d*.15,w*.455,height-.936,d*.485,iron,'iron');
-      box(x,1.216,z-.023,w*.416,.517,.052,0x44524b,'trim');
-      for(let i=-1;i<=1;i++){
-        const p=x+i*.37;
-        box(p,1.318,z+.019,.302,.172,.036,ink,'trim');
-        box(p,1.328,z+.042,.262,.124,.016,s===1?0xe49f42:0x6ad5ad,'glow');
-        box(p,1.324,z+.056,.015,.119,.011,ink,'trim',0,0,random()-.5);
-        cyl(p,1.112,z+.048,.072,.063,ink,'trim',10,1,0,H);
-        cyl(p,1.112,z+.087,.047,.019,brass,'brass',10,1,0,H);
-      }
-    }
-    light.lamp(0,1.72,.806,3.63,0x69f6ca,3.23);
+    for(const side of sides)trunk(.86*side,.93,-.03,1.21,height-.97,.72,side<0?0xab8857:sage);
   }
   for(const b of h.pieces){
     if(b.kind!=='furniture')continue;
@@ -98,8 +84,8 @@ function stationFurniture(k,h,light){
       switch(b.detail){
         case 'rack':
           cabinet(w,d,height);break;
-        case 'radio':
-          consoleDesk(w,d,height);break;
+        case 'radio':case 'storage':
+          storage(w,d,height);break;
         case 'desk':
           casework(0,0,0,w,d,.967,0x64442c);
           box(0,1.011,0,w,.113,d,oak,'wood');
@@ -113,7 +99,6 @@ function stationFurniture(k,h,light){
 // Instruments and wiring sit against walls above the benches.
 function details(k,light){
   const {at,box,cyl,ring,rod,mark}=k;
-  const random=seed(4685);
   function gauge(x,y,z,r){
     cyl(x,y,z,r,.085,ink,'trim',16,1,0,H);
     cyl(x,y,z+.045,r*.846,.026,ivory,'trim',16,1,0,H);
@@ -140,7 +125,8 @@ function details(k,light){
     light.lamp(0,2.52,.62,3.4,0xffbd74,3.9);
     mark(6,.083,.024,1.92,1.34,1.18,.225,true);
   });
-  // The old long-wave receiver still has power.
+  // Inactive service gauges above the storage bench keep the center
+  // console and its bright green displays easy to identify.
   at(6.6,0,-12.62,0,()=>{
     box(0,2.315,0,3.025,1.352,.159,0x364c4d,'iron');
     box(0,2.32,.086,2.82,1.129,.099,0x192724,'trim');
@@ -152,13 +138,12 @@ function details(k,light){
         for(const y of [1.277,2.388,3.09])box(x,y,.069,.146,.064,.129,iron,'iron');
       }
     }
-    for(let j=-6;j<=6;j++){
-      const x=.09*j,height=.095+.243*random();
-      box(x,2.176+height*.5,.149,.039,height,.044,j>3?0xff9648:0x55cc98,'glow');
+    for(const x of [-.47,0,.47]){
+      box(x,2.3,.146,.36,.68,.065,iron,'iron');
+      for(let j=0;j<6;j++)box(x,2.12+j*.071,.183,.293,.026,.035,ink,'trim');
     }
-    for(const x of [-1,0,1])box(x,1.891,.159,.562,.046,.064,0xf48239,'glow');
     mark(7,.74,1.579,.012,1.1,1.56);
-    light.lamp(0,2.196,.75,3.33,0x58ddbb,3.12);
+    light.lamp(0,2.196,.75,3.33,0xffb977,1.48);
   });
 }
 

@@ -38,7 +38,7 @@ export function squadShop(s,p,busy){
     }
   }else if(!s.solo){
     const q=recallTarget(s.players,p),spent=p.recallWave===wave;
-    const hint=prep?'Return an ally to the trader during a wave.':q?'Bring '+esc(q.name)+' here with 50 HP and 3s of protection.':'Available when a teammate is down.';
+    const hint=prep?'Return an ally to the '+(s.keep?'radio':'trader')+' during a wave.':q?'Bring '+esc(q.name)+' here with 50 HP and 3s of protection.':'Available when a teammate is down.';
     offers.push(card('recall:'+wave+':'+q?.slot,'recall','Emergency recall',hint,spent?'Used':q?'Return':'Standby','$'+recallCost,false,
       busy||!q||prep||spent||p.points<recallCost));
   }
@@ -60,5 +60,5 @@ export function fieldReceipt(code,s,p){
   if(code.startsWith('deal:')){
     return [q=>q.dealWave===wave,manifest(wave)[Number(code.slice(-1))].name+' collected. New offers next wave.'];
   }
-  if(code.startsWith('recall:'))return [q=>q.recallWave===wave,'Your teammate returned to the supply post.'];
+  if(code.startsWith('recall:'))return [q=>q.recallWave===wave,'Your teammate returned to the '+(s.keep?'radio':'supply post')+'.'];
 }

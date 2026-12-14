@@ -25,7 +25,8 @@ import {startShop} from 'tide/shop.js';
 import {syncWindowPanels,DT,move,clamp,arenaFor,solids,dist,sameLevel,clear,nearRescue,startingCredits,guns} from 'tide/shared.js';
 import {graphics} from 'tide/render.js';
 import {rows,feedback,hud,notice} from 'tide/hud.js';
-import {setAudio,sound,prepareAudio,setFeedbackVolume,previewSound} from 'tide/audio.js';
+import {airliftPose} from 'tide/airlift-path.js';
+import {setAudio,sound,updateFlyover,prepareAudio,setFeedbackVolume,previewSound} from 'tide/audio.js';
 const $=id=>document.getElementById(id);
 const world=$('world'),shell=$('shell'),dialog=$('dialog'),panel=$('panel');
 const saved=(id,fallback)=>{try{return localStorage.getItem('tide-'+id)??fallback}catch{return fallback}};
@@ -94,12 +95,12 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v24.0 • '+arena.name;
-  $('zone').textContent=arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
+  document.title='Dead Tide v25.0 • '+arena.name;
+  $('zone').textContent=arena.id==='fortress'?'Signal room  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
   $('modehint').textContent='$'+(arena.id==='fortress'?1100:startingCredits(hunt)).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
-    'B to find '+storeFor(arena).name+'   ·   E to trade');
+    arena.id==='fortress'?'B to find the radio   ·   E to order':'B to find '+storeFor(arena).name+'   ·   E to trade');
   const record=Number(saved('hunt-'+arena.id,0));
   best=Number(saved('best-'+arena.id,arena.id==='pier'?saved('best',0):0));
   $('recordtype').textContent=hunt?'Fastest hunt':'Best wave';
@@ -127,7 +128,7 @@ function titleWear(){
 titleWear();
 function status(text,on=false){$('status').textContent=text;$('status').classList.toggle('online',on)}
 function error(txt){$('error').textContent=txt||''}
-function toggleAudio(){setAudio(volume,live&&screen==='play');$('sound').innerHTML=svg(volume?'speaker':'mute')}
+function toggleAudio(){if(!live||screen!=='play')updateFlyover();setAudio(volume,live&&screen==='play');$('sound').innerHTML=svg(volume?'speaker':'mute')}
 $('sound').innerHTML=svg(volume?'speaker':'mute');
 front.setup({weekly,records,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
   arena=arenaFor(map);hunt=!!isHunt;save('map5',arena.id);save('mode',hunt?'hunt':'survival');showSelection();
@@ -150,7 +151,7 @@ function showDialog(type){
         ['Move / look','W A S D / mouse'],['Sprint','Shift or double-tap W'],['Crouch / stand','C · '+(toggleCrouch?'toggle':'hold')],['Jump, climb or vault','Space'],
         ['Tactical map','Hold M'],['Mount / leave minigun or bell','P'],['Flashlight','L']]],
       ['Combat',[
-        ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Quick melee','X or mouse 4'],['Equip Comet','3 · trader supplies'],['Grenade / lure','G / Z']]],
+        ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Quick melee','X or mouse 4'],['Equip Comet','3 · supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
         ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape a pin','Click fast or tap Space'],['Escape a Reel','Tap Space'],['Medkit / board or reinforce','H / K'],['Emotes','Hold U · move or 1–8'],
         ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
@@ -158,7 +159,7 @@ function showDialog(type){
         ['Locate '+storeFor(arena).name,'B'],['Trade, build or order supplies','E'],['Sights & magazines','Attachments tab'],
         ['Upgrade current slot','U'],['Armor, speed, ammo in shop','I / G / T'],['Close shop','B or Esc']]]
     ];
-    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'The run ends when the 1F generator breaks or every survivor dies. Hold E at a wheel to raise or repair a drawbridge. K boards windows and reinforces intact defenses. Use E at circles to build or upgrade, at H to launch drones and at the radio for a free drop. Walk into ladders to climb.':
+    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'The run ends when the 1F generator breaks or every survivor dies. Hold E at a wheel to raise or repair a drawbridge. K boards windows and reinforces intact defenses. Use E at circles to build or upgrade, at H to launch drones and at the radio to order supplies. Collect at D on the roof. Jump the stair rail with Space.':
       !front.selection().weekly?'Hold the marked building on any floor or roof for at least two thirds of the wave and the final kill. E at the supply case gives a free refill each wave.':{
       ashfield:'Stay on a marked porch to save the house. The other streets lose board strength.',
       vesper:'At the lit panel choose 4 for lift access, 5 for light and a damage boost or 6 for stronger shutters. J rides the lift between panels.',
@@ -275,6 +276,7 @@ bindKeep({
 const emotes=setupEmotes({send,friendly:()=>polite,enabled:()=>live&&screen==='play'&&!shop.active&&!keepOpen()&&!dialog.open&&p?.hp>0});
 function closeShop(){
   if(solo)send({type:'shop',open:false});
+  if(shop.active&&state?.keep)sound('radioClose',1);
   shop.close();
   if(live&&screen==='play'){lock();notice('',0)}
 }
@@ -627,7 +629,7 @@ addEventListener('keydown',e=>{
   if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
   if(opening&&e.code==='Escape'){e.preventDefault();leave();return}
   if(shop.active){
-    if(['Escape','KeyB'].includes(e.code)&&!e.repeat){e.preventDefault();closeShop()}
+    if((['Escape','KeyB'].includes(e.code)||state.keep&&e.code==='KeyE')&&!e.repeat){e.preventDefault();closeShop()}
     return
   }
   if(live&&screen==='play'&&(e.repeat?keepOpen():keepKey(e.code,state,p,collisions,send))){
@@ -646,10 +648,10 @@ addEventListener('keydown',e=>{
     e.preventDefault();
     if(shop.open()){
       if(solo&&state.phase==='break')send({type:'shop',open:true});
-      release();sound('click')
+      release();sound(state.keep?'radioOpen':'click')
     }else{
       ctrl.locate=performance.now()+11000;
-      notice('Follow the green marker to '+storeFor(arena).name+'  ·  E to trade',2300);
+      notice(state.keep?'Supply radio  ·  Signal room on 1F  ·  E to order':'Follow the green marker to '+storeFor(arena).name+'  ·  E to trade',2300);
     }
     return
   }
@@ -699,7 +701,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Digit2'||e.code==='Numpad2')ctrl.slot=2;
   if(['Digit3','Numpad3'].includes(e.code)&&p?.hp){
     if(p.loadout[2])ctrl.slot=3;
-    else notice('Comet locked  ·  Visit the trader and open Supplies',2400);
+    else notice(state.keep?'Comet locked  ·  Order supplies by radio':'Comet locked  ·  Visit the trader and open Supplies',2400);
   }
   if(e.code==='KeyR'){
     // A click and then R within one tick are two ordered actions.
@@ -756,7 +758,7 @@ function step(early=false){
 const networkClock=inputClock(DT,step);
 document.addEventListener('visibilitychange',()=>{
   if(!hostedPage||solo||!live)return;
-  if(document.hidden)networkClock.stop();
+  if(document.hidden){networkClock.stop();updateFlyover()}
   else {networkClock.start();last=performance.now()}
   acc=0;
 });
@@ -786,6 +788,10 @@ function frame(now){
     const target=spectator.select(state,view),watch=target!==view;
     const spectated=watch?spectator.frame(target,dt,clear,collisions):view;
     const look=watch?spectatorLook(ctrl,spectated,view,keys.has('Tab')):ctrl;
+    if(state.keep){
+      const pose=shop.active&&solo&&state.phase==='break'?null:airliftPose(state.age,state.keep.flight);
+      updateFlyover(pose?.elapsed,pose,{x:spectated.x,y:spectated.y,z:spectated.z,floor:spectated.floor,yaw:look.yaw});
+    }
     if(!shop.active)engine.draw(dt,state,watch?spectated:guest()?cameraCorrection.view(view,dt,clear,collisions):view,look,collisions);
     drawAtlas(!shop.active&&keys.has('KeyM')&&!keys.has('Tab'),state,spectated,look.yaw);
     hudTime+=dt;

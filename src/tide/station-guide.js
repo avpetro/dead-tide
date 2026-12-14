@@ -13,7 +13,6 @@ export function stationRoom(a,p){
 
 const sites=keepSites(),generator={x:0,z:0,floor:0};
 const drop=sites.find(q=>q.type==='drop');
-const delivery=sites.find(q=>q.type==='delivery');
 // Select one task at a time. An urgent repair takes precedence over the
 // standing radio prompt, but a delivery remains marked until collected.
 export function stationGuide(s,p,a){
@@ -33,10 +32,14 @@ export function stationGuide(s,p,a){
   const markers=[];
   if(urgent)markers.push({q:generator,title:'Generator',color:'#ff8567'});
   else if(worst)markers.push({q:worst,title:worst.name,color:'#ffad71'});
-  if(order)markers.push({q:delivery,title:order.eta?'Order '+Math.ceil(order.eta)+'s':order.id===null?'Spare order':'Your order',color:'#f1b5ff'});
-  if(k.drop||k.eta>0)markers.push({q:drop,title:k.drop?'Squad crate':'Drop '+Math.ceil(k.eta)+'s',color:'#80efd5'});
+  const ready=k.drop||order?.eta===0,eta=order?.eta||k.eta;
+  if(ready||eta>0){
+    const title=!ready?'Helicopter '+Math.ceil(eta)+'s':order?.eta===0?
+      order.id===null?'Spare order':k.drop?'Order + team crate':'Your order':'Squad crate';
+    markers.push({q:drop,title,color:ready?'#80efd5':'#ffcf68'});
+  }
   const empty=p.loadout?.slice(0,2).every(c=>c.mag+c.stock<10);
-  if(!markers.length&&empty){
+  if(!markers.length&&empty&&p.cacheWave!==s.wave+Number(s.phase==='break')){
     const floor=stationLevel(p)==='1F'?'1F':'2F';
     const ammo=a.stations.find(q=>q.id==='ammo'&&stationLevel(q)===floor);
     if(ammo)markers.push({q:ammo,title:'Ammo',color:'#ffcf68'});
@@ -44,12 +47,10 @@ export function stationGuide(s,p,a){
   const open=s.bars.filter(v=>!v).length;
   const info=urgent?'Generator hall · E repair $100':
     worst?(priority>=2?'Under attack · ':'Repair now · ')+worst.name:
-    order?.eta===0?'Collect order · west roof pad':
-    k.drop?'Collect team crate · east roof':
-    order?'Trader drop in '+Math.ceil(order.eta)+'s · west roof':
-    k.eta>0?'Team drop in '+Math.ceil(k.eta)+'s · east roof':
+    ready?'Collect supplies · east roof':
+    eta>0?'Helicopter in '+Math.ceil(eta)+'s · east roof':
     markers[0]?.title==='Ammo'?'Ammo low · '+stationRoom(a,markers[0].q):
-    !k.ordered?'Free team drop · Signal room (1F)':
+    !k.ordered?'Supply radio · Signal room (1F)':
     open?open+' bridge'+(open>1?'s':'')+' down · hold E at wheel':'Bridges raised · watch the windows';
   return {hp,active,urgent,info,markers:markers.filter(m=>dist(m.q,p)>2.35||stationLevel(m.q)!==stationLevel(p))};
 }

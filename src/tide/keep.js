@@ -7,7 +7,7 @@ import {dronePose} from 'tide/drone-flight.js';
 import {postVisible} from 'tide/holdouts.js';
 import {stockOrder,syncComet,supplies} from 'tide/stock.js';
 import {manifest} from 'tide/field-kits.js';
-import {parseKit} from 'tide/loadouts.js';
+import {cargoGoods,equipmentOrder,deliverEquipment,bookFlight} from 'tide/radio-orders.js';
 
 const sites=keepSites();
 const helipad=sites.find(q=>q.type==='helipad');
@@ -55,7 +55,8 @@ export function keepState(g){
   const deliveries=[];
   const describe=(id,{at,landed,lines})=>deliveries.push({
     id,eta:landed?0:Math.max(.1,Math.ceil((at-g.age)*10)/10),
-    items:lines.map(line=>line.id),names:lines.map(line=>line.name)
+    items:lines.map(line=>line.id),names:lines.map(line=>line.name),
+    targets:lines.map(line=>line.target||null),goods:cargoGoods(lines)
   });
   for(const p of g.players.values())if(p.shipment)describe(p.id,p.shipment);
   if(k.shared.length)describe(null,k.shared[0]);
@@ -63,6 +64,7 @@ export function keepState(g){
   for(const [i,saved] of k.rebuild)rebuild[i]={...saved};
   return {
     ...(rebuild?{rebuild}:{}),
+    ...(k.flight?{flight:{at:k.flight.at}}:{}),
     deliveries,drones:k.drones.map(({slot,launched,frost})=>frost?{slot,launched,frost}:{slot,launched}),
     units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,...(u.hit>g.age-2?{attacked:true}:{})}),
     ordered:!!k.cargo||k.orderedWave===round(g),
@@ -81,29 +83,36 @@ function refill(p){
   if(p.gun!=='rocket')p.reload=0;
 }
 
-// Match.buy already verified the customer is at this counter. Keep the
-// manifest on the buyer, never a reusable squad slot. The shop can batch
-// orders while a pod is coming down, including while solo time is paused.
+function requestSquad(g,p){
+  if(g.keep.cargo||g.keep.orderedWave===round(g))return tell(g,p,'Team crate already requested');
+  const at=bookFlight(g);
+  g.keep.cargo={at,weapon:equipment(g),id:p.id,landed:false};
+  g.keep.orderedWave=round(g);
+  g.emit('cargo',{id:p.id,action:'order',eta:Math.ceil(at-g.age)});
+}
+
+// Match.buy verifies radio range. A paused solo break still accepts
+// multiple lines, but the helicopter waits until the player leaves the menu.
 export function orderKeep(g,p,id){
   if(!g.keep)return false;
   const reject=text=>{tell(g,p,text);return true};
-  if(id.startsWith('kit:')){
-    const kit=parseKit(id);
-    if(kit?.pair.some(k=>!p.inventory[k]))return reject('Collect the missing weapons before equipping this kit');
-    return false;
-  }
+  if(id==='airdrop'){requestSquad(g,p);return true}
   const ammo=id==='ammo',deal=id.startsWith('deal:');
   const weapon=!ammo&&Object.hasOwn(prices,id)&&Object.hasOwn(guns,id)&&!p.inventory[id];
-  if(!weapon&&!ammo&&!deal&&!Object.hasOwn(supplies,id))return false;
-  const pod=p.shipment;
-  if(pod?.landed)return reject('Collect your order on the roof first');
+  const pod=p.shipment,lines=pod?.lines||[];
+  const gear=equipmentOrder(p,id,lines);
+  if(gear?.blocked)return reject(gear.blocked);
+  if(!gear&&!weapon&&!ammo&&!deal&&!Object.hasOwn(supplies,id))return false;
+  if(pod?.landed||pod&&pod.at<=g.age+1e-6)return reject('Collect your order on the roof first');
+  if(weapon&&lines.some(l=>l.pair?.includes(id)))return reject('Already included in your loadout');
   const bag={...p.bag};
   for(const line of pod?.lines||[]){
     if((weapon||ammo)&&line.id===id)return reject('Already on the way to the roof');
     for(const [key,n] of Object.entries(line.goods||{}))bag[key]+=n;
   }
   const line={id};
-  if(deal){
+  if(gear)Object.assign(line,gear);
+  else if(deal){
     const wave=round(g);
     if((id!=='deal:'+wave+':0'&&id!=='deal:'+wave+':1')||p.dealWave===wave)return true;
     const offers=manifest(wave),offer=offers[Number(id.slice(-1))];
@@ -123,9 +132,10 @@ export function orderKeep(g,p,id){
   if(p.points<line.cost)return reject('Need $'+(line.cost-p.points)+' more');
   p.points-=line.cost;p.buys++;
   if(deal)p.dealWave=round(g);
-  p.shipment??={at:g.age+10,landed:false,lines:[]};
+  if(line.trade)p.cargo='';
+  p.shipment??={at:bookFlight(g),landed:false,lines:[]};
   p.shipment.lines.push(line);
-  if(!pod)g.emit('cargo',{id:p.id,action:'order',paid:true});
+  if(!pod)g.emit('cargo',{id:p.id,action:'order',paid:true,eta:Math.ceil(p.shipment.at-g.age)});
   tell(g,p,line.name+' ordered  ·  Roof in '+Math.ceil(p.shipment.at-g.age)+'s');
   return true;
 }
@@ -162,8 +172,11 @@ function claim(g,p,shared){
     }else if(id==='ammo'){
       if(fullAmmo(p))unfilled(line);
       else refill(p);
-    }else if(p.inventory[id])unfilled(line);
-    else g.awardPrimary(p,id);
+    }else{
+      const applied=deliverEquipment(g,p,line,shared);
+      if(applied===false||applied==null&&p.inventory[id])unfilled(line);
+      else if(applied==null)g.awardPrimary(p,id);
+    }
   }
   // A teammate can collect leftover stock, never cash out someone else's purchase.
   if(remaining.length)g.keep.shared.push({...pod,lines:remaining});
@@ -200,14 +213,15 @@ export function keepAction(g,p,choice){
   if(!option)return tell(g,p,'Station updated  ·  Check available options');
   if(p.points<option.cost)return tell(g,p,'Need $'+(option.cost-p.points)+' more');
   const {id}=option;
-  if(id==='order'){
-    g.keep.cargo={at:g.age+12,weapon:equipment(g),id:p.id,landed:false};
-    g.keep.orderedWave=round(g);
-    g.emit('cargo',{id:p.id,action:'order'});
+  if(id==='order')return requestSquad(g,p);
+  if(id==='collect'){
+    // Open a single crate in one interaction. Apply the free team stock
+    // first so redundant paid items can be refunded to their buyer.
+    if(state.drop)collect(g,p);
+    const pod=deliveryFor(state,p);
+    if(pod?.eta===0)claim(g,p,pod.id===null);
     return;
   }
-  if(id==='collect')return collect(g,p);
-  if(id==='claim')return claim(g,p,deliveryFor(state,p).id===null);
   if(q===helipad){
     const drones=g.keep.drones,slot=drones.length;
     const launched=slot?Math.max(g.age,drones[0].launched+1.75):g.age;
@@ -403,6 +417,9 @@ function perimeter(g,q,u){
 export function tickKeep(g){
   const k=g.keep;
   if(!k||g.paused)return;
+  if(k.flight&&g.age+1e-6>=k.flight.at+5){
+    k.flight=k.nextFlight||null;k.nextFlight=null;
+  }
   const shared=k.shared[0];
   if(shared&&!shared.landed&&shared.at<=g.age+1e-6){
     shared.landed=true;

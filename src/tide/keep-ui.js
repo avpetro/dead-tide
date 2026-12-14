@@ -77,7 +77,8 @@ export function keepKey(code,s,p,solid,send){
   const q=available(s,p,solid);
   if(!q)return false;
   const choices=actions(s,q,p);
-  if(q.type==='radio'||q.type==='drop'||q.type==='delivery'){
+  if(q.type==='radio')return false; // The radio opens the full supply menu.
+  if(q.type==='drop'){
     if(choices.length)choose(send,q,choices[0]);
   }else if(choices.length){
     ui?.release();
@@ -168,24 +169,16 @@ export function keepHint(s,p,solid,blocked){
     const action=k.drones?.length?'Launch second drone':'Launch patrol drone';
     return key('E')+action+'  ·  '+price(choices[0].cost)+'<small>Choose Arc or Frost · Forest patrol every wave</small>';
   }
-  if(q.type==='delivery'){
+  if(q.type==='radio')return null;
+  if(q.type==='drop'){
     const order=deliveryFor(k,p);
-    if(!order)return null;
-    const label=order.id==null?'shared order':'your order';
-    if(!choices.length)return (order.id==null?'Shared order':'Your order')+'  ·  '+Math.ceil(order.eta)+'s';
-    const items=order.names.slice(0,3).join('  ·  ')+(order.names.length>3?'  +'+(order.names.length-3)+' more':'');
-    return key('E')+'Collect '+label+'<small>'+items+'</small>';
-  }
-  if(q.type==='radio'||q.type==='drop'){
-    const radio=q.type==='radio';
-    if(!choices.length){
-      if(k.eta>0)return 'Supply drop  ·  '+Math.ceil(k.eta)+'s<small>Collect on the roof</small>';
-      if(k.drop)return 'Supplies ready on the roof';
-      if(k.ordered)return 'Radio reopens next wave';
-      return radio?'Radio offline':'Supply zone<small>Order at the ground floor radio</small>';
-    }
-    return key('E')+(radio?'Request free airdrop  ·  Roof in 12s':'Collect supplies')+
-      '<small>'+k.weapon+' or Comet ammo  ·  Squad ammo, medkits and boards</small>';
+    if(!choices.length)return 'Helicopter inbound  ·  '+Math.ceil(order?.eta||k.eta)+'s';
+    const paid=order?.eta===0;
+    const title=paid?(order.id==null?'shared order':'your order')+(k.drop?' + team crate':''):'team crate';
+    const names=paid?order.names.slice():[];
+    if(k.drop)names.push(k.weapon,'Squad supplies');
+    const items=names.slice(0,3).join('  ·  ')+(names.length>3?'  +'+(names.length-3)+' more':'');
+    return key('E')+'Collect '+title+'<small>'+items+'</small>';
   }
   const saved=k.rebuild?.[q.index];
   if(!u&&saved)return key('E')+'Rebuild  /  '+title(q)+'<small>'+

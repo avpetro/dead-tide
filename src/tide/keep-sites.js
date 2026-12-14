@@ -4,7 +4,7 @@ import {roofHeight} from 'tide/roofs.js';
 
 const sites=[];
 function add(type,x,z,name,dx=0,dz=1,width=1){
-  const floor=type==='roof'||type==='drop'||type==='delivery'||type==='helipad'?roofHeight:0;
+  const floor=type==='roof'||type==='drop'||type==='helipad'?roofHeight:0;
   sites.push({index:sites.length,type,x,z,floor,dx,dz,width,name,house:0,
     place:'Blackpine Station',pitch:-Math.atan2(floor+.47,16)});
 }
@@ -15,7 +15,6 @@ for(const [dx,dz,label] of sides)for(const t of [-19.5,-6.5,6.5,19.5])
   add('field',dx*26-dz*t,dz*26+dx*t,label+' perimeter',dx,dz,12.8);
 add('radio',4,-6,'Supply radio');
 add('drop',4,0,'Roof drop');
-add('delivery',-4,0,'Trader delivery');
 add('helipad',0,0,'Drone helipad');
 export const keepSites=()=>sites;
 
@@ -50,12 +49,8 @@ export function keepChoices(site,keep,p){
   if(!keep||!site)return [];
   if(site.type==='radio')return keep.ordered||keep.drop||keep.eta>0?[]:
     [{id:'order',name:'Request airdrop',cost:0,detail:'Roof in 12s · one order per wave'}];
-  if(site.type==='drop')return keep.drop?
-    [{id:'collect',name:'Collect '+keep.weapon,cost:0,detail:'Team ammo, medkits and boards'}]:[];
-  if(site.type==='delivery'){
-    const pod=deliveryFor(keep,p);
-    return pod?.eta===0?[{id:'claim',name:'Collect order',cost:0,detail:'Already paid'}]:[];
-  }
+  if(site.type==='drop')return keep.drop||deliveryFor(keep,p)?.eta===0?
+    [{id:'collect',name:'Collect supplies',cost:0,detail:'East roof'}]:[];
   if(site.type==='helipad'){
     const n=keep.drones?.length||0;
     return n>=2?[]:[
@@ -90,8 +85,8 @@ export function nearKeep(p,keep,solid){
   if(!keep||!p||p.hp<=0||p.held||p.post!=null||p.vault||p.shove||(p.y||0)>.1)return;
   let best=2.35,result;
   for(const q of sites){
-    if(Math.abs(p.floor-q.floor)>.05||q.type==='drop'&&!keep.drop)continue;
-    if(q.type==='delivery'&&!deliveryFor(keep,p))continue;
+    if(Math.abs(p.floor-q.floor)>.05)continue;
+    if(q.type==='drop'&&!keep.drop&&!keep.eta&&!deliveryFor(keep,p))continue;
     const d=dist(p,q);
     if(d>=best)continue;
     // The radio has its own collider, so test up to the edge of the desk.

@@ -3,7 +3,9 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {pine} from 'tide/razor.js';
 import {dronePose} from 'tide/drone-flight.js';
 import {dist,clear} from 'tide/shared.js';
-import {keepSites,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
+import {makeTransport} from 'tide/airlift.js';
+import {airliftPose} from 'tide/airlift-path.js';
+import {keepSites,keepCatalog} from 'tide/keep-sites.js';
 
 const steel=0x57666a,trim=0xa7b2a6,iron=0x222e32,rubber=0x11181b,teal=0x276467,
   paint=0xcc8338,amber=0xffb763,mint=0x76ffdc,ivory=0xf2e3bd,PI=Math.PI,TAU=2*PI;
@@ -44,9 +46,9 @@ function prop(name,make,material=shell){
   return copy;
 }
 function plate(type){
-  const roof=type==='roof',paid=type==='delivery',drop=type==='drop'||paid,r=drop?1.54:roof?1.08:.88;
+  const roof=type==='roof',drop=type==='drop',r=drop?1.54:roof?1.08:.88;
   return prop('plate-'+type,(add,box,disc)=>{
-    const c=paid?amber:drop?ivory:roof?mint:amber;
+    const c=drop?ivory:roof?mint:amber;
     if(roof){disc(iron,.025,r,.044);disc(steel,.048,r*.8,.02);disc(rubber,.059,r*.69,.008)}
     function arc(inner,outer,y,start=0,len=TAU){
       add(new T.RingGeometry(inner*r,outer*r,Math.ceil(64*len/TAU),1,start,len)
@@ -57,10 +59,7 @@ function plate(type){
       arc(.78,1.06,.066,i*PI/2-.036,.072);
     }
     arc(.6,.62,.067);
-    if(paid){
-      for(const s of [-1,1])for(const z of [-.2,.23])
-        add(new T.BoxGeometry(.51,.012,.144).rotateY(s*.55),c,.212*s,.07,z,true);
-    }else if(drop){
+    if(drop){
       box(c,0,.069,0,.236,.008,1.08,true);
       box(c,0,.069,0,1.08,.008,.236,true);
     }
@@ -250,32 +249,96 @@ function barrier(q,wire,level,wear){
       box(steel,j*q.width/28,.726-2*sag(j/28+.5),0,.035,.17,.037,false,s*.69);
   },wire?shell:fenceMaterial);
 }
+// A field set on its transport cases, facing the central aisle. The
+// handset sits in a separate cradle to the left of the illuminated panel.
 function radio(){
-  return prop('radio',(add,box)=>{
-    box(iron,0,.433,0,1.31,.86,.77);
-    box(teal,0,.725,0,1.32,.245,.785);
-    box(steel,0,.862,0,1.37,.06,.82);
+  const rig=prop('supply radio',(add,box)=>{
+    const olive=0x53604c,dark=0x343d32,brass=0xc49053;
+    const dial=(c,x,y,z,r,d,lit=false)=>add(new T.CylinderGeometry(r,r,d,16).rotateX(PI/2),c,x,y,z,lit);
+    const lead=(points,r)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(
+      points.map(p=>new T.Vector3(...p))),16,r,6,false),rubber);
+    for(const y of [.253,.627]){
+      box(olive,0,y,0,1.274,.334,.811);
+      box(dark,0,y+.126,0,1.306,.106,.838);
+      for(const s of [-1,1]){
+        box(iron,.494*s,y,0,.08,.361,.862);
+        for(const f of [-1,1]){
+          box(trim,.494*s,y+.074,f*.431,.104,.084,.026);
+          box(rubber,.494*s,y+.072,f*.448,.067,.034,.011);
+          box(iron,0,y-.018,f*.416,.322,.129,.022);
+          box(steel,0,y-.018,f*.438,.222,.037,.037);
+        }
+      }
+    }
+    box(steel,0,.84,0,1.357,.084,.898);
+    box(rubber,0,.879,0,1.303,.029,.839);
+    // Cast case, heat sinks, handles, tuning knobs and speaker grille.
+    box(olive,.067,1.153,-.046,1.042,.492,.61);
+    box(dark,.067,1.152,.266,1.047,.493,.039);
+    box(iron,.067,1.152,.292,.994,.433,.016);
+    box(blackPanel,.072,1.207,.303,.604,.209,.017);
+    box(0x09382d,.072,1.207,.315,.572,.168,.017,true);
+    for(let i=0;i<22;i++){
+      const x=-.186+i*.0244;
+      box(mint,x,1.213,.327,.012,.029+.104*Math.abs(Math.sin(i*2.17)*Math.cos(i*.45)),.008,true);
+    }
+    for(let i=0;i<11;i++){
+      box(rubber,.06,1.409,-.259+.039*i,.689,.025,.017);
+      box(rubber,-.325,1.123+.019*i,.312,.135,.01,.022);
+      box(rubber,.061,1.032+.027*i,-.358,.61,.015,.027);
+    }
+    for(const x of [-.414,.54])for(const y of [.973,1.337])dial(trim,x,y,.31,.014,.019);
+    for(const x of [.441,-.332]){
+      const y=x>0?1.19:1.032,r=x>0?.097:.049;
+      dial(brass,x,y,.326,r,.042);
+      dial(rubber,x,y,.371,.88*r,.073);
+      dial(steel,x,y,.413,.687*r,.016);
+      box(ivory,x+.015,y+.43*r,.426,.011,r,.01,false,-.36);
+    }
+    for(let i=0;i<7;i++){
+      const x=-.124+i*.072;
+      dial(blackPanel,x,1.039,.32,.031,.036);
+      box(i===0?amber:trim,x,1.047,.349,.027,.031,.042,!i);
+    }
     for(const s of [-1,1]){
-      box(paint,s*.53,.45,0,.082,.83,.79);
-      box(iron,s*.45,1.15,0,.064,.52,.585);
-      box(trim,s*.49,1.72,0,.02,.85,.021);
-      box(amber,s*.49,2.14,0,.048,.075,.048,true);
+      const x=.067+s*.542;
+      for(let i=0;i<9;i++)box(iron,x,1.149,-.265+i*.057,.046,.383,.032);
+      lead([[x,1.32,.233],[x,1.31,.387],[x,1.033,.387],[x,1.023,.233]],.021);
     }
-    box(steel,0,1.14,0,1.02,.5,.525);box(rubber,0,1.13,.268,.86,.425,.026);
-    box(0x09433a,-.13,1.13,.287,.48,.34,.014,true);
-    for(let i=0;i<18;i++)box(mint,-.34+i*.025,1.107,.297,.014,.045+.14*Math.sin(i*7.9)**4,.008,true);
-    for(let j=0;j<3;j++){
-      for(let i=0;i<3;i++)box(i===2&&j===0?mint:trim,.18+i*.071,1.21-j*.089,.3,.048,.055,.034,true);
-      box(rubber,0,1+j*.082,-.265,.68,.043,.023);
-    }
-    box(amber,0,1.26,-.27,.69,.033,.02,true);
+    // Spring aerial and its visible pilot lamp.
+    for(const [r,y,h,c] of [[.041,1.461,.163,rubber],[.018,1.685,.371,trim],[.009,2.08,.506,iron]])
+      add(new T.CylinderGeometry(r*.75,r,h,9),c,.486,y,-.236);
+    for(let i=0;i<5;i++)add(new T.CylinderGeometry(.046,.046,.009,10),steel,.486,1.44+i*.023,-.236);
+    box(amber,.486,2.343,-.236,.034,.059,.034,true);
+    box(mint,-.325,1.223,-.364,.124,.036,.014,true);
+    // A chunky push-to-talk hand mic and a slack coiled return cable.
+    const x=-.607;
+    box(steel,x,1.087,.161,.154,.384,.234);
+    box(blackPanel,x,1.188,.334,.147,.304,.143);
+    box(blackPanel,x,1.302,.366,.197,.194,.164);
+    box(steel,x,1.306,.451,.159,.143,.016);
+    for(let j=0;j<6;j++)box(rubber,x,1.254+.021*j,.464,.132-.003*Math.abs(j-3),.012,.016);
+    box(paint,x-.085,1.196,.367,.031,.092,.075);
+    for(let i=0;i<4;i++)box(steel,x,1.056+.029*i,.409,.107,.009,.009);
+    lead([[x,1.044,.334],[x,.967,.356],[x,.951,.489],[x,.932,.53]],.019);
+    const coil=new T.Curve();
+    coil.getPoint=t=>{
+      const a=TAU*16*t;
+      return new T.Vector3(x-.018*t+.026*Math.sin(a),.932-.431*t,.505+.026*Math.cos(a));
+    };
+    add(new T.TubeGeometry(coil,112,.01,5,false),rubber);
+    lead([[x-.018,.501,.531],[-.527,.392,.501],[-.364,.459,.512],[-.275,.831,.477],[-.212,.929,.451],[-.212,.997,.356]],.013);
+    dial(brass,-.212,.997,.335,.034,.067);
   });
+  rig.name='Supply radio';
+  return rig;
 }
-function cargo(paid){
-  return prop('cargo-'+paid,(add,box)=>{
-    const light=paid?amber:mint;
-    box(paid?0x66472b:teal,0,.47,0,1.44,.78,1);
-    box(iron,0,.1,0,1.49,.17,1.05);box(paid?paint:steel,0,.857,0,1.51,.225,1.065);
+const blackPanel=0x121919;
+function cargo(){
+  return prop('cargo',(add,box)=>{
+    const light=mint;
+    box(teal,0,.47,0,1.44,.78,1);
+    box(iron,0,.1,0,1.49,.17,1.05);box(steel,0,.857,0,1.51,.225,1.065);
     box(iron,0,.74,0,1.528,.052,1.078);
     for(const s of [-1,1]){
       box(steel,s*.502,.52,0,.115,.94,1.08);
@@ -286,13 +349,8 @@ function cargo(paid){
         box(rubber,x,.712,s*.598,.072,.076,.027);
         box(light,x,.722,s*.614,.052,.016,.013,true);
       }
-      if(paid){
-        for(const x of [-1,1])for(const y of [.38,.54])
-          box(ivory,x*.09,y,.516*s,.223,.051,.03,true,-x*.56);
-      }else{
-        box(ivory,0,.461,.505*s,.316,.085,.022);
-        box(ivory,0,.461,.505*s,.085,.315,.022);
-      }
+      box(ivory,0,.461,.505*s,.316,.085,.022);
+      box(ivory,0,.461,.505*s,.085,.315,.022);
       for(let i=0;i<4;i++)box(iron,s*.726,.318+i*.1,0,.031,.043,.69);
       for(const z of [-.45,.45]){
         box(steel,.698*s,.141,z,.162,.201,.216);
@@ -301,22 +359,12 @@ function cargo(paid){
     }
   });
 }
-function canopy(paid){
-  return prop('canopy-'+paid,(add)=>{
-    for(let i=0;i<16;i++){
-      const a=i*TAU/16;
-      add(new T.SphereGeometry(1.8,4,7,a,TAU/16,0,1.48).scale(1,.72,1),i%4?(paid?paint:teal):ivory,0,4.25,0);
-      const x=-Math.cos(a),z=Math.sin(a);
-      const line=new T.LineCurve3(new T.Vector3(.5*Math.sign(x),.955,.5*Math.sign(z)),new T.Vector3(1.79*x,4.37,1.79*z));
-      add(new T.TubeGeometry(line,1,.014,3,false),trim);
-    }
-  });
-}
-// The two approaches share timing and geometry, but separate colors and
-// symbols let players tell a private order from the squad's medical crate.
 function landing(base,q){
-  const paid=q.type==='delivery',light=paid?amber:mint,load=cargo(paid),chute=canopy(paid);
-  const lamps=prop('landing-'+paid,(add,box)=>{
+  const light=mint,load=cargo(),stock=cargo(),transport=makeTransport(base,prop);
+  load.name='Supply crate';
+  // A previous shipment can still be waiting when the next one is inbound.
+  stock.scale.setScalar(.78);stock.position.set(0,.079,-.898);
+  const lamps=prop('landing',(add,box)=>{
     for(let i=0;i<4;i++){
       const a=PI/4+i*PI/2,x=1.19*Math.cos(a),z=1.19*Math.sin(a);
       box(iron,x,.127,z,.18,.225,.18);
@@ -326,35 +374,38 @@ function landing(base,q){
   });
   const wave=new T.Mesh(new T.RingGeometry(.96,1,48).rotateX(-PI/2),
     new T.MeshBasicMaterial({color:light,transparent:true,depthWrite:false,toneMapped:false}));
-  const arrow=prop('marker-'+paid,(add,box)=>{
+  const arrow=prop('marker',(add,box)=>{
     for(const s of [-1,1])box(light,.108*s,.06,0,.287,.061,.05,true,s*.67);
   });
-  wave.position.y=.09;load.add(chute);base.add(load,lamps,wave,arrow);
-  return {q,load,chute,lamps,wave,arrow,eta:0,landedAt:-10};
+  wave.position.y=.09;base.add(load,stock,lamps,wave,arrow);
+  return {q,load,stock,transport,lamps,wave,arrow};
 }
-function drawDrop(m,order,t,dt,steady,cam){
-  const {q,load,chute,lamps,wave,arrow}=m;
-  load.visible=lamps.visible=wave.visible=arrow.visible=!!order;
-  if(!order){m.eta=0;return}
-  const {eta}=order;
-  const air=eta>0;
-  if(!air&&m.eta>0)m.landedAt=t;
-  // Damp jitter from room updates without delaying the arrival prompt.
-  m.eta=!air||Math.abs(m.eta-eta)>.25?eta:Math.max(0,m.eta-dt+(eta-m.eta)*.24);
-  const sway=steady?0:Math.min(1,m.eta)*Math.sin(m.eta*1.4);
-  const since=t-m.landedAt,impact=steady?0:Math.max(0,1-since/.72);
-  load.position.set(0,.079+m.eta*2.5+impact*.092*Math.abs(Math.sin(since*13)),sway*.56);
-  load.rotation.x=sway*.045;chute.visible=air;
-  lamps.lights.visible=!air||steady||Math.sin(t*8)>-.38;
-  wave.visible=!steady&&(air||impact>0);
+function drawDrop(m,keep,age,clock,steady,cam){
+  const {q,load,stock,transport,lamps,wave,arrow}=m;
+  const ready=keep.drop||keep.deliveries?.some(d=>d.eta===0)||false;
+  const flight=keep.flight,arrival=flight?.at;
+  // Interpolate transport motion, but don't release the crate ahead of a
+  // delayed authoritative frame or delay the pickup once it has arrived.
+  const air=age<arrival;
+  const at=air?Math.max(arrival-12,Math.min(clock,arrival-.001)):Math.max(age,clock);
+  const pose=airliftPose(at,flight);
+  load.visible=ready||!!(air&&pose);
+  stock.visible=ready&&air;
+  transport(pose,load,q,steady);
+  lamps.visible=ready||air;
+  lamps.lights.visible=ready||steady||Math.sin(clock*8)>-.38;
+  const since=age-arrival;
+  wave.visible=!steady&&(air||since>=0&&since<.72);
   if(wave.visible){
-    const phase=air?(t%1.15)/1.15:1-impact;
+    const phase=air?(clock%1.15)/1.15:since/.72;
     wave.scale.setScalar((air?.97:.4)+phase*(air?.63:1.72));
     wave.material.opacity=.95*(1-phase);
   }
-  arrow.visible=!air;
-  arrow.position.y=1.51+(steady?0:.075*Math.sin(t*3));
-  arrow.rotation.y=Math.atan2(cam.position.x-q.x,cam.position.z-q.z);
+  arrow.visible=ready;
+  if(ready){
+    arrow.position.set(0,1.51+(steady?0:.075*Math.sin(clock*3)),stock.visible?stock.position.z:0);
+    arrow.rotation.y=Math.atan2(cam.position.x-q.x,cam.position.z-q.z);
+  }
 }
 function sentry(){
   const rig=prop('robot',(add,box,disc)=>{
@@ -406,7 +457,7 @@ export function makeKeepFX(scene){
       return {q,flights:[aircraft(root),aircraft(root)]};
     }
     base.add(plate(q.type));
-    if(drop||q.type==='delivery')return landing(base,q);
+    if(drop)return landing(base,q);
     const cross=plus.clone(),danger=warning.clone();
     cross.position.y=.078;danger.position.y=.079;
     base.add(cross,danger);
@@ -427,13 +478,9 @@ export function makeKeepFX(scene){
     for(const m of stations){
       const {base,q,cross,danger}=m,u=k.units[q.index],kind=u?.kind||null;
       const d=dist(q,p),near=show&&Math.abs(p.floor-q.floor)<.4&&d>2.35;
-      if(q.type==='radio'){
-        desk.lights.visible=!k.ordered&&!k.drop&&!k.eta;
-        continue;
-      }
+      if(q.type==='radio')continue;
       if(m.load){
-        const order=q.type==='delivery'?deliveryFor(k,p):k.drop||k.eta?k:null;
-        drawDrop(m,order,t,dt,view.steady,cam);
+        drawDrop(m,k,age,clock,view.steady,cam);
         continue;
       }
       if(m.flights){

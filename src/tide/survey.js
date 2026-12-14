@@ -7,9 +7,9 @@ import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
   fortress:{
-    '1F':['Generator hall','Hold E at a wheel to raise a drawbridge. Press K to reinforce it. Call a free drop in the Signal room.'],
-    '2F':['Gallery','Restock in the southeast corner. Press K to board, repair or brace a window. Take the northeast hatch to the roof.'],
-    'Roof':['Observation deck','Use E to build or upgrade on the eight circles. Launch drones from H. Collect team supplies to the east and paid orders to the west.']
+    '1F':['Generator hall','Hold E at a wheel to raise a drawbridge. Press K to reinforce it. Order supplies at the Signal room radio.'],
+    '2F':['Gallery','Jump the stair rail with Space. K boards windows. Take the northeast hatch to the roof.'],
+    'Roof':['Observation deck','Use E to build or upgrade on the eight circles. Launch drones from H. Collect helicopter drops at D on the east roof.']
   },
   ashfield:{
     '1F':['Porch patrol','Climb the sunroom roof to reach an upstairs window. The garage and car roofs offer another way across the cul-de-sac.'],
@@ -48,7 +48,7 @@ export function landmarks(a,floor){
     if(floor==='2F')return [{...a.hall.hatch,name:'Roof hatch'},
       ...rooms.filter(q=>q.floor)].map(planSpot);
     if(floor==='Roof')return [
-      ...keepSites().filter(q=>q.type==='helipad'||q.type==='drop'||q.type==='delivery'),
+      ...keepSites().filter(q=>q.type==='helipad'||q.type==='drop'),
       ...keepSites().filter(q=>q.type==='roof'&&q.index%2===0)].map(planSpot);
     return [];
   }
@@ -113,7 +113,7 @@ export function mountSurvey(dialog,a){
     if(a.id==='fortress'){
       entries[0]=['G|Generator','R|Radio','+|Field build','III|Ammo'];
       entries[1]=['↑|Roof hatch','↓|Stairs down','III|Ammo'];
-      entries[3]=['D|Team drop','$|Trader drop','+|Roof pad','↓|Hatch'];
+      entries[3]=['D|Supplies','H|Drones','+|Roof pad','↓|Hatch'];
     }
     pane.querySelector('.planKey').innerHTML=entries[n].filter(row=>a.ramps.length||!row.startsWith('B1|')).map(row=>{
       const [icon,label]=row.split('|');

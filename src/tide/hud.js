@@ -286,8 +286,10 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='cargo'){
     if(e.paid&&e.id&&e.id!==me.id)return;
-    const phase=e.paid?{order:'Your order is inbound  ·  Roof in 10s',land:'Your delivery is on the roof  ·  E to collect',collect:'Delivery collected'}:{order:'Airdrop inbound  ·  12s',land:'Supplies landed on the roof',collect:'Squad resupplied'};
-    notice(phase[e.action],2400);sound(e.action==='collect'?'pickup':'beacon',.78);
+    const phase=e.paid?{order:'Helicopter inbound  ·  East roof in '+e.eta+'s',land:'Your delivery is on the roof  ·  E to collect',collect:'Delivery collected'}:{order:'Team supplies  ·  East roof in '+e.eta+'s',land:'Supplies landed on the roof',collect:'Squad resupplied'};
+    notice(phase[e.action],2400);
+    if(e.action!=='order'&&(!e.paid||!s.events?.some(q=>q.type==='cargo'&&!q.paid&&q.action===e.action)))
+      sound(e.action==='collect'?'pickup':'beacon',.78);
   }
   if(e.type==='breachCore'){notice('Generator under attack  ·  1F',2700);sound('klaxon',.9)}
   if(e.type==='mendedCore'){notice('Generator repaired  ·  '+Math.ceil(e.hp/10)+'%');sound('mend')}
@@ -381,11 +383,11 @@ export function feedback(e,p,s,me=p){
     if(b?.openInitially&&s.map==='fortress')gateFeedback(e,b,p,s,pan);
     else if(b&&dist(p,b)<24)sound(e.broken?'collapse':'plank',clamp(1-dist(p,b)/26,.12,1)*(e.broken?1:.87),pan(b))
   }
+  if(e.type==='wave')sound('airRaid',1);
   if(e.type==='wave'&&!s.hunt){
     banner(e.title||'Wave '+String(e.wave).padStart(2,'0'),1720);
     if(e.twist)notice(e.twist+'  •  '+e.detail,3900);
     else if(e.hint)notice(e.hint,3200);
-    sound('wave');
   }
   if(e.type==='surge'){notice(e.boss?bossName(s.pressure?.boss)+' approaching':'Reinforcements incoming',2050);sound('wave',.53)}
   if(e.type==='clear'){banner('Wave cleared');notice('+$150   •   Squad restored');sound('clear')}
@@ -395,12 +397,12 @@ export function feedback(e,p,s,me=p){
     const recall=me.hp>0&&e.id!==me.id&&me.points>=recallCost&&me.recallWave!==s.wave;
     if(s.keep&&me.hp>0&&s.players.filter(q=>q.hp>0).length===1)
       notice('Last survivor  ·  Hold E near a teammate to revive',3100);
-    else notice(e.name+' is down'+(recall?' · Revive or recall at trader for $'+recallCost:''));
+    else notice(e.name+' is down'+(recall?(s.keep?' · Revive or call the radio for $':' · Revive or recall at trader for $')+recallCost:''));
   }
   if(e.type==='revived'){
     sound('pickup');
     const bonus=me.id===e.helper&&e.bonus?' · +$'+e.bonus:'';
-    notice(e.name+(e.reason==='recall'?' recalled to trader':' is back up')+bonus);
+    notice(e.name+(e.reason==='recall'?(s.keep?' recalled to radio':' recalled to trader'):' is back up')+bonus);
   }
   if(e.type==='shot'&&e.id!==p.id){
     const q=s.players.find(o=>o.id===e.id);if(q&&Object.hasOwn(guns,e.gun))sound(e.gun==='rocket'?'launch':e.gun,Math.max(.06,.52-dist(q,p)/60),pan(q))
@@ -557,7 +559,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const lead=$('trailhead');
   lead.hidden=trading||!!p.held||!p.hp||!(i.locate>now||!s.keep&&s.phase==='break');
   if(!lead.hidden){
-    set('trailhead','<b>'+wayTo(p,vendor,i.yaw)+'</b> '+vendor.name+' · Trader  '+distance+' m'+(below?' · Street level':''));
+    set('trailhead','<b>'+wayTo(p,vendor,i.yaw)+'</b> '+vendor.name+(s.keep?' · 1F  ':' · Trader  ')+distance+' m'+(below?' · Street level':''));
   }
   const warning=$('structural');
   let structure,near=21;
@@ -626,7 +628,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
     (kit?'<small class="fitted">'+kit+'</small>':''));
   const price=forgeCosts[clip.level];
   set('upgrade',spec.special?'<span>SLOT 3  •  B  •  SUPPLIES</span>':forgeCosts.map((_,j)=>'<i class="'+(j<clip.level?'full':'')+'"></i>').join('')+
-    '<span>'+(price?'LV '+clip.level+'   •   $'+price.toLocaleString()+'   •   B  '+'Trader':'MAX LEVEL')+'</span>');
+    '<span>'+(price?'LV '+clip.level+'   •   $'+price.toLocaleString()+'   •   B  '+(s.keep?'Radio':'Trader'):'MAX LEVEL')+'</span>');
   }
   $('stride').textContent=p.vault?.climb?'Climbing':p.vault?'Vaulting':p.speed>6.8&&p.hp?'» Sprint':'';
   const hop=p.y<.05&&traversalPlan(p,-Math.sin(i.yaw),-Math.cos(i.yaw),collisions);
@@ -647,6 +649,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
     hint=(hop.climb==='ladder'&&hop.top>p.floor?'<kbd>W</kbd> or ':'')+'<kbd>Space</kbd>Climb '+surface;$('prompt').dataset.kind='vault';
     if(st&&st.id!=='repair'&&st.id!=='gate')hint+='   ·   E '+(st.id==='forge'?'Upgrade':st.id==='ammo'?'Refill':st.id==='alarm'?st.name:guns[st.id].name);
   }
+  else if(hop?.stair){hint='<kbd>Space</kbd>Vault stair rail';$('prompt').dataset.kind='vault'}
   else if(hop?.window){
     hint='<kbd>Space</kbd>Jump through window';$('prompt').dataset.kind='vault';
   }
@@ -662,11 +665,15 @@ export function hud(dt,s,p,i,solo,code,collisions){
     const blocked=!st.hp&&[...s.players,...s.enemies].some(q=>sameLevel(q,a.bars[st.bar])&&toBox(q,a.bars[st.bar])<.47);
     hint=blocked?'Clear the opening to repair':'<kbd>E</kbd>Hold to '+(st.hp?'repair  •  '+st.hp+'% intact':'rebuild')+(hop?'   /   Space to vault':'')+(percent?'<span class="progress" style="width:'+percent+'%"></span>':'');
   }
+  else if(s.keep&&st?.id==='ammo'){
+    hint=p.cacheWave===s.wave+Number(s.phase==='break')?'Emergency ammo  ·  Recharges next wave':
+      '<kbd>E</kbd>Emergency ammo  ·  Free<small>One reserve magazine per slot  ·  Once per wave</small>';
+  }
   else if(st&&st.id!=='gate')hint='<kbd>E</kbd>'+(st.id==='ammo'?'Refill slots 1 and 2  /  $'+st.cost:
     guns[st.id].name+'  /  '+(st.cost?'$'+st.cost:'Owned')+'<small>Replaces '+guns[p.loadout[(p.primarySlot||1)-1].id].name+' in slot '+(p.primarySlot||1)+'  ·  Q to switch slots</small>');
   else if(hop)hint='<kbd>Space</kbd>Vault barricade';
   else if(p.reload>0)hint='';
-  else if(!clip.mag&&!clip.stock)hint='<kbd>Q</kbd>Switch weapon'+(spec.special?'<small>Comet empty · B to find the trader · Supplies</small>':'');
+  else if(!clip.mag&&!clip.stock)hint='<kbd>Q</kbd>Switch weapon'+(spec.special?'<small>Comet empty · B for supplies</small>':'');
   else if(clip.mag<spec.mag&&clip.mag<=Math.max(2,spec.mag*.2)&&clip.stock)hint='<kbd>R</kbd>Reload';
   const windowSlot=nearbyWindow(p,a,s.wires);
   if(st?.id==='gate')hint=bridgeHint(s,p,st.bar,a);
@@ -705,7 +712,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   if(construction!=null){hint=construction;$('prompt').dataset.kind='keep'}
   set('prompt',me.hp&&!p.held&&!p.vault&&(!trading||rescue||st?.id==='revive')?hint:'');
   const suppressHelp=construction!=null||mounted||p.held||post||rescue||s.keep&&(s.age<7||s.age>14||hint);
-  $('help').textContent=suppressHelp?'':s.age<15?'X  Melee   ·   B  Trader   ·   E  Interact   ·   M  Map':
+  $('help').textContent=suppressHelp?'':s.age<15?'X  Melee   ·   B  '+(s.keep?'Radio':'Trader')+'   ·   E  Interact   ·   M  Map':
     s.age<32?'Miniguns   ·   Hold M for windows and roofs   ·   P to mount':'';
   observerStrip(s,me,p,clip,i.board);
   $('effects').textContent=(s.alarm>0?a.alarm.name+'  '+Math.ceil(s.alarm)+'s    ':'')+Object.entries(s.buffs).filter(([,n])=>n>0).map(([k,n])=>drops[k].name+'  '+Math.ceil(n)+'s').join('   •   ');

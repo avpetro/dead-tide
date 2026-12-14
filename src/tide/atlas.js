@@ -325,15 +325,15 @@ function keepLayout(a,s,level,p){
   for(const q of keepSites()){
     const x=xy(q.x),y=xy(q.z);
     if(q.type==='radio'){
-      if(level==='1F')keepMark(x,y,'R',state?.ordered?muted:amber);
+      if(level==='1F')keepMark(x,y,'R',amber);
       continue;
     }
     if(q.type==='helipad'){
       if(roofView)keepMark(x,y,'H',amber);
       continue;
     }
-    if(q.type==='drop'||q.type==='delivery'){
-      if(roofView)keepMark(x,y,q.type==='drop'?'D':'$',q.type==='drop'?mint:violet);
+    if(q.type==='drop'){
+      if(roofView)keepMark(x,y,'D',mint);
       continue;
     }
     if(q.type==='roof'&&!roofView||q.type==='field'&&!s&&level!=='1F')continue;
@@ -406,7 +406,7 @@ function keepLegend(a){
   text('S  Sentry   M  Minigun   C  Comet',694,371,'16px Cond');
   keepMark(704,397,'+',mint,true);text('Field positions',724,397,'17px Cond',mint);
   text('F  Fence    W  Barbed wire',694,420,'16px Cond');
-  text('D  Team drop     $  Trader drop',694,441,'15px Cond',violet);
+  text('D  Helicopter drop     H  Drones',694,441,'15px Cond',violet);
 }
 function keepStatus(s){
   const hp=s.core?.hp??1000,color=s.core?.underAttack||hp<350?orange:mint;
@@ -594,7 +594,7 @@ function live(a,s,p,yaw){
       text(bell?'S':q.key?'M2':'MR',x,y+.5,'bold 13px Mono',ink,'center');
     }
     for(const q of s.wires||[])if(q.hp)dot(xy(q.x),xy(q.z),3.7,q.hp===100?mint:q.hp<=25?orange:amber);
-    if(!keep||level==='1F')trader(a);
+    if(!keep)trader(a);
     rect(35,637,596,27,'#07171cdf');
     if(keep){
       text('E  BUILD / UPGRADE',48,651,'bold 13px Mono',mint);
@@ -727,7 +727,7 @@ export function drawPlan(canvas,a,level,focus){
       if(level==='Roof')ladders(a);
     }
     if(level==='1F'){
-      ladders(a);trader(a);
+      ladders(a);if(a.id!=='fortress')trader(a);
       const [u,v]=(a.starts||starts)[0],x=xy(u),y=xy(v);
       dot(x,y,12,ink);dot(x,y,9,paper);dot(x,y,4,ink);
       rect(x-18,y+13,36,15,ink);

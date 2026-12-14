@@ -29,7 +29,7 @@ export function useItem(g,p,kind,flare=false){
     p.itemDelay=g.age+.46;
     return;
   }
-  if(!flare&&!p.bag[kind])return notice(g,p,'Visit the trader for '+supplies[kind].name.toLowerCase()+'  ·  B to locate');
+  if(!flare&&!p.bag[kind])return notice(g,p,(g.keep?'Use the radio for ':'Visit the trader for ')+supplies[kind].name.toLowerCase()+'  ·  B to locate');
   if(kind==='med'){
     if(p.hp>=100)return notice(g,p,'Health full  ·  Medkit kept');
     p.hp=Math.min(100,p.hp+60);

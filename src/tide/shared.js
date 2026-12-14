@@ -129,7 +129,7 @@ export function layers(all,houses,climbs,ramps,survey={}){
   all.ramps=ramps;
   all.below=all.filter(b=>b.bottom===-depth);
   all.climbs=climbs;
-  all.vaults=all.filter(b=>b.kind==='sill'||b.kind==='barricade'&&!b.openInitially);
+  all.vaults=all.filter(b=>b.kind==='sill'||b.kind==='stairrail'||b.kind==='barricade'&&!b.openInitially);
 
   all.ground=all.filter(b=>!b.bottom);
   all.upper=all.filter(b=>b.bottom===storey);
@@ -237,14 +237,54 @@ function walk(p,dx,dz,solid){
   p.y=Math.max(0,feet-top);
 }
 
+// A stair vault clears the near rail, then drops down the open well to
+// the foot of the stairs. Never jump out through a side wall or the slab.
+const stairLift=1.35,stairFall=Math.sqrt((storey+stairLift)/8);
+function stairVault(p,dx,dz,rail,solid){
+  if(p.floor!==storey||toBox(p,rail)>1.45)return;
+  const h=solid.houses.find(o=>o.index===rail.house);
+  if(!h?.stair||!inside(p,h)||inside(p,h.stair))return;
+  const a=h.stair,dir=a.dir,side=rail.w<rail.d;
+  const center=(a.x0+a.x1)*.5,low=dir>0?a.z0:a.z1;
+  const inward=side?Math.sign(center-rail.x):dir;
+  if((side?dx:dz)*inward<.4||(side?rail.x-p.x:rail.z-p.z)*inward<=0)return;
+  const hit=intersect(p.x,p.z,dx,dz,rail,.008);
+  if(hit>1.62)return;
+  const midX=clamp(p.x+dx*(hit+.8),a.x0+.54,a.x1-.54);
+  const midZ=low+dir*clamp((p.z+dz*hit-low)*dir-.85,1.6,a.z1-a.z0-.6);
+  const tx=center,tz=low-dir*.1;
+  if(solid.upper.some(o=>o!==rail&&intersect(p.x,p.z,midX-p.x,midZ-p.z,o,R-.015)<=1)||
+     solid.ground.some(o=>intersect(midX,midZ,tx-midX,tz-midZ,o,R+.02)<=1))return;
+  const rise=clamp(.26+Math.hypot(midX-p.x,midZ-p.z)*.064,.32,.465);
+  return {stair:true,house:h.index,x:p.x,z:p.z,y:p.y||0,midX,midZ,tx,tz,t:0,len:rise+stairFall};
+}
+function stairStep(p,v,t){
+  const rise=v.len-stairFall;
+  if(t<rise){
+    // Lift the feet before carrying the player across the rail.
+    const u=t/rise,w=clamp((u-.32)/.68,0,1),k=w*w*(3-2*w);
+    p.x=v.x+(v.midX-v.x)*k;p.z=v.z+(v.midZ-v.z)*k;
+    p.floor=storey;p.y=v.y+(stairLift-v.y)*(1-(1-u)**4);
+  }else{
+    // Stay inside the opening until the head has cleared the upper floor.
+    const q=(t-rise)/stairFall,k=q*(1-(1-q)*1.6/Math.abs(v.midZ-v.tz));
+    p.x=v.midX+(v.tx-v.midX)*k;p.z=v.midZ+(v.tz-v.midZ)*k;
+    p.floor=0;p.y=(storey+stairLift)*(1-q*q);p.vy=-16*(t-rise);
+  }
+}
 // Every playable sill has a stable ID in the shared map survey.
 export const windowKey=q=>Math.round(q.x*1000)+','+Math.round(q.z*1000);
 // Both client prediction and host simulation commit to the same short vault.
-// Only marked sills and repairable boards can be crossed. Check the clear
+// For sills and repairable boards, check the clear
 // width, the departure segment and the street-side landing before takeoff.
 export function vaultPlan(p,dx,dz,solid){
   if(p.vault||p.y>1.42||p.vy< -2.8||!solid.vaults)return;
   for(const b of solid.vaults){
+    if(b.kind==='stairrail'){
+      const hop=stairVault(p,dx,dz,b,solid);
+      if(hop)return hop;
+      continue;
+    }
     const window=b.kind==='sill';
     const inbound=window&&p.floor>=2.5&&p.floor<storey&&b.bottom===storey&&
       solid.wings.some(w=>w.house===b.house&&Math.abs(p.floor-w.h)<.01&&toBox(p,w)<R);
@@ -312,7 +352,11 @@ export function traversalPlan(p,dx,dz,solid){
 function vaultStep(p,dt,dx,dz,speed){
   const v=p.vault,t=Math.min(v.len,v.t+dt),u=t/v.len;
   p.vx=p.vz=p.speed=p.vy=0;
-  if(v.climb==='ladder'){
+  if(v.stair){
+    stairStep(p,v,t);
+    if(t<v.len){p.vault={...v,t};return}
+    p.x=v.tx;p.z=v.tz;p.floor=p.y=p.vy=0;
+  }else if(v.climb==='ladder'){
     ladderStep(p,v,u);
     if(t<v.len){p.vault={...v,t};return}
     p.floor=v.top??roofHeight;p.y=0;

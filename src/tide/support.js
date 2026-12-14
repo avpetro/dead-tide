@@ -9,7 +9,7 @@ export function deploy(game,p){
   if(game.supports.some(d=>d.owner===p.id)){
     game.emit('notice',{id:p.id,text:kind?'One active support at a time  ·  Charge kept':'Support is already active'});return
   }
-  if(!kind){game.emit('notice',{id:p.id,text:'Get support at the trader  ·  B to locate'});return}
+  if(!kind){game.emit('notice',{id:p.id,text:game.keep?'Order support by radio  ·  B to locate':'Get support at the trader  ·  B to locate'});return}
   const q=footprint(p,game.arena,game.solid,game.supports);
   if(!q){game.emit('notice',{id:p.id,text:'Find open, flat ground  ·  Support kept'});return}
   const life=lifetime(kind,p);
