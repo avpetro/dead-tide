@@ -40,7 +40,7 @@ test('rescue needs an uninterrupted 750 ms even with two allies holding E',()=>{
   const {g,a,p,e,tick,view}=squad({third:true});
   const both={A:help,B:help};
   tick(duration/2,both);
-  assert.equal(view(p).rescue,.5);assert.equal(view(p).escapeMax,0);
+  assert.equal(view(p).rescue,.5);assert.equal(view(p).escapeMax,6);
   tick();
   assert.equal(view(p).rescue,0);
   tick(duration-1,both);assert.equal(p.held,e.id);
@@ -64,14 +64,14 @@ test('rescuers outside 2.5 m or on the far side of a wall cannot free a teammate
   tick(duration,{A:help});assert.equal(p.held,0);
 });
 
-test('a pinned guest cannot move, fire, swap, interact, heal or jump free with help available',()=>{
+test('a pinned guest cannot move, fire, swap, interact, heal or escape by holding the mouse',()=>{
   const {g,p,e,tick,view}=squad();
   const {x,z,gun}=p,mag=p.inventory[gun].mag;
   p.bag.med=1;
   Object.assign(g.op,{status:'offer',deadline:g.age+30});
   apply(g,p,{type:'interact'});
   assert.equal(g.op.votes.has(p.id),false);
-  tick(90,{P:{jump:true,f:1,sprint:true,fire:true,aim:true,use:true,buy:true,item:'med'}});
+  tick(90,{P:{tap:false,f:1,sprint:true,fire:true,aim:true,use:true,buy:true,item:'med'}});
   tick(1,{P:{slot:2}});
   assert.deepEqual([p.x,p.y,p.z,p.speed],[x,0,z,0]);
   assert.equal(p.gun,gun);assert.equal(p.inventory[gun].mag,mag);
@@ -111,12 +111,30 @@ test('leaving a match releases the victim or enables the last survivor to strugg
   assert.equal(next.g.players.size,1);
 });
 
-test('simultaneous pins permit a struggle until one teammate escapes and can rescue',()=>{
+test('simultaneous pins permit a struggle even after a teammate escapes and can rescue',()=>{
   const {a,p,e,other,tick,view}=squad({pair:true});
   assert.equal(a.held,other.id);
   assert.equal(view(a).escapeMax,6);assert.equal(view(p).escapeMax,6);
   tick(26,{A:jump,P:help});
-  assert.equal(a.held,0);assert.equal(p.held,e.id);assert.equal(view(p).escapeMax,0);
+  assert.equal(a.held,0);assert.equal(p.held,e.id);assert.equal(view(p).escapeMax,6);
   tick(duration,{A:help,P:jump});
   assert.equal(p.held,0);assert.equal(p.escape,0);
+});
+
+test('fast clicks beat a co-op pin, stale progress decays, no shot escapes with the final tap',()=>{
+  const {p,e,tick,g,view}=squad();
+  const click={P:{tap:true,fire:true}},before=p.inventory[p.gun].mag;
+  tick(1,click);tick(3);tick(1,click);
+  assert.equal(view(p).escape,2);
+  tick(36);assert.equal(view(p).escape,0);
+  for(let i=1;i<=6;i++){
+    tick(1,click);
+    if(i<6){
+      assert.equal(view(p).escape,i);assert.equal(p.held,e.id);
+      tick(4);
+    }
+  }
+  assert.equal(p.held,0);assert.equal(p.y,0);
+  assert.equal(before,p.inventory[p.gun].mag);
+  assert.ok(!g.events.some(q=>q.type==='shot'&&q.id===p.id));
 });

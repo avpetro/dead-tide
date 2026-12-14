@@ -30,7 +30,7 @@ test('Wretch roams until provoked, then rushes only after the scream',()=>{
 });
 test('a shot into a pair of Blisters triggers both once and awards chain kills',()=>{
   const {g,p,add}=setup();
-  const a=add('blister',9),b=add('blister',7.8),c=add('walker',7);
+  const a=add('blister',11.2),b=add('blister',9.8),c=add('walker',9);
   g.damage(p,a,220);
   assert.ok(a.hp<=0&&b.hp<=0&&c.hp<=0);
   assert.equal(p.kills,3);
@@ -42,10 +42,11 @@ test('Blister windup gives time to leave and solid cover absorbs its burst',()=>
     const {g,p,add,step}=setup();
     const e=add('blister',2.7);step(24);
     assert.equal(e.act,'prime');assert.equal(p.hp,100);
-    if(approach==='retreat')p.z+=4;
+    if(approach==='retreat')p.z+=6.6;
     if(approach==='cover')g.solid=[{x:p.x,z:p.z-1,w:2,d:.2,x0:p.x-1,x1:p.x+1,z0:p.z-1.1,z1:p.z-.9}];
     step(20);
     assert.equal(e.hp,0);assert.equal(p.hp<100,approach==='stay');
+    assert.equal(g.state().players[0].splatter>0,approach==='stay');
   }
 });
 for(const type of ['reel','skitter']){

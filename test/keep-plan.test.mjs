@@ -7,7 +7,7 @@ const hooks=registerHooks({
     return id.startsWith('tide/')?{url:new URL('../src/'+id,import.meta.url).href,shortCircuit:true}:next(id,ctx);
   }
 });
-const {arenaFor,clear,move,inside,DT,LIMIT,R,solids,dist,storey}=await import('tide/shared.js');
+const {arenaFor,clear,move,inside,DT,LIMIT,R,solids,dist,storey,nearby}=await import('tide/shared.js');
 const {entrances,packPosition}=await import('tide/director.js');
 const {buildGraph}=await import('tide/paths.js');
 const {wallRoutes}=await import('tide/traversal.js');
@@ -22,15 +22,20 @@ const arena=arenaFor('fortress'),solid=solids(arena),hall=arena.houses[0];
 const spawn=([x,z])=>({x,z,floor:0,y:0,vy:0,hp:100});
 const starts=arena.starts.map(spawn);
 
-test('Blackpine has one keep, four gates and a protected route to supplies',()=>{
+test('Blackpine Station has eight connected rooms and protected routes to supplies',()=>{
   assert.equal(arena.id,'fortress');
   assert.equal(arena.houses.length,1);
   assert.equal(hall.doors.length,4);
-  assert.equal(arena.bars.length,2);
+  assert.equal(arena.bars.length,4);
+  assert.equal(hall.w,26);
+  assert.equal(hall.rooms.length,8);
+  assert.equal(hall.passages.length,16);
   assert.equal(arena.ramps.length,0);
   assert.ok(!arena.mission);
-  // Include the initial barriers when routing survivors through the keep.
-  const {ground,upper}=buildGraph({...arena,fixed:solid}).planes;
+  // Even with every exterior gate boarded, both approaches to each room
+  // must be reachable without vaulting through furniture.
+  const closed=solids(arena,[100,100,100,100]);
+  const {ground,upper}=buildGraph({...arena,fixed:closed}).planes;
   assert.ok(starts.length>=4);
   for(const p of starts){
     assert.ok(inside(p,hall)&&clear(p,p,1,solid));
@@ -39,9 +44,38 @@ test('Blackpine has one keep, four gates and a protected route to supplies',()=>
   const shop=storeFor(arena),ammo=arena.stations.filter(s=>s.id==='ammo');
   assert.ok(atStore({...shop,hp:100},arena));
   assert.deepEqual(ammo.map(q=>q.floor).sort(),[0,storey]);
-  for(const q of [...starts,...ammo,shop,hall.stair.low,hall.hatch]){
+  for(const q of [...starts,...ammo,shop,hall.stair.low,hall.hatch,...hall.passages]){
     const length=q.floor?upper.get(hall).distance(hall.stair.high,q):ground.distance(starts[0],q);
     assert.ok(Number.isFinite(length),'blocked at '+[q.x,q.z]);
+  }
+});
+
+test('gate boards cost cash or a kit, block entry and allow paid repairs',()=>{
+  const g=new Match('KEEP',false,'fortress'),p=g.add('p','Scout'),ally=g.add('q','Pilot');
+  g.begin(p.id);
+  assert.deepEqual(g.bars,[0,0,0,0]);
+  const board=()=>{g.age++;g.act(p,{item:'wire',yaw:0,pitch:0})};
+  for(const [j,b] of arena.bars.entries()){
+    const inside={x:b.x-b.dx,z:b.z-b.dz,floor:0};
+    const outside={x:b.x+b.dx,z:b.z+b.dz,floor:0};
+    Object.assign(p,inside,{points:99});p.bag.wire=0;
+    assert.equal(nearby(p,[p,ally],arena,g.bars,g.solid)?.id,'gate');
+    assert.ok(clear(inside,outside,R,g.solid));
+    board();assert.equal(g.bars[j],0);
+    p.points=100;
+    Object.assign(ally,{x:b.x,z:b.z});
+    board();assert.equal(p.points,100);
+    Object.assign(ally,starts[1]);
+    for(let i=0;i<80;i++)g.mend(p,new Set());
+    g.use(p);assert.equal(g.bars[j],0);
+    board();assert.equal(p.points,0);assert.equal(g.bars[j],100);
+    assert.ok(!clear(inside,outside,R,g.solid));
+    assert.ok(!clear(inside,outside,R,solids(arena,g.state().bars)));
+    g.damageBar(j,50);p.points=30;p.bag.wire=1;
+    board();assert.equal(p.points,0);assert.equal(g.bars[j],100);
+    g.damageBar(j,100);
+    assert.ok(clear(inside,outside,R,g.solid));
+    board();assert.equal(p.bag.wire,0);assert.equal(g.bars[j],100);
   }
 });
 
@@ -93,9 +127,11 @@ test('players can climb stairs and all four exterior ladders and descend the roo
     for(let i=0;i<110&&dist(p,b)>.13;i++)move(p,{f:1,r:0,yaw:b.z<a.z?0:Math.PI},solid);
     assert.ok(dist(p,b)<=.13&&p.floor===b.floor);
   }
-  function climb(p,yaw,floor){
+  function climb(p,yaw,floor,walk=false){
     const still={f:0,r:0,yaw};
-    move(p,{...still,jump:true},solid);
+    if(walk){
+      for(let i=0;i<24&&!p.vault;i++)move(p,{...still,f:1},solid);
+    }else move(p,{...still,jump:true},solid);
     assert.equal(p.vault?.climb,'ladder');
     for(let i=0;i<100&&p.vault;i++){
       const y=p.floor+p.y;
@@ -106,19 +142,26 @@ test('players can climb stairs and all four exterior ladders and descend the roo
     assert.ok(!p.vault&&clear(p,p,R,solid));
   }
   assert.equal(arena.ladders.length,4);
-  for(const l of arena.ladders)climb({...starts[0],...l.low},Math.atan2(l.dx,l.dz),roofHeight);
+  for(const l of arena.ladders){
+    const yaw=Math.atan2(l.dx,l.dz);
+    climb({...starts[0],...l.low},yaw,roofHeight);
+    climb({...starts[0],...l.low,x:l.low.x+l.dx,z:l.low.z+l.dz},yaw,roofHeight,true);
+  }
   const {x,z}=hall.hatch,p={...starts[0],x,z:z+1.3,floor:storey};
   assert.ok(!arena.floors.some(f=>f.bottom>=2*storey&&inside(hall.hatch,f)));
   climb(p,0,roofHeight);
   climb(p,Math.PI,storey);
+  climb(p,0,roofHeight,true);
+  for(let i=0;i<20;i++)move(p,{f:1,r:0,yaw:Math.PI},solid);
+  assert.ok(!p.vault&&p.floor===roofHeight,'walking across the hatch never initiates descent');
 });
 
 test('the roof drop, defenses and radio all have reachable interactions',()=>{
-  const sites=keepSites(),keep={drop:true};
+  const sites=keepSites(),keep={drop:true,deliveries:[{id:'buyer',eta:0}]};
   assert.equal(sites.filter(q=>q.type==='roof').length,8);
   assert.equal(sites.filter(q=>q.type==='field').length,16);
   for(const q of sites){
-    const p={...starts[0],x:q.x,z:q.z+(q.type==='radio'?1.2:0),floor:q.floor};
+    const p={...starts[0],id:'buyer',x:q.x,z:q.z+(q.type==='radio'?1.2:0),floor:q.floor};
     assert.ok(clear(p,p,R,solid));
     assert.equal(nearKeep(p,keep,solid)?.index,q.index);
     if(q.type==='roof'){

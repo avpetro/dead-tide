@@ -71,3 +71,10 @@ test('the crouch leads a crossing survivor who can still reverse after takeoff',
     assert.equal(p.held,reverse?0:e.id);
   }
 });
+
+test('an unobstructed 28 m pounce reaches the victim within 1.1 seconds',()=>{
+  const {g,p,e,tick}=setup('blackwater',45,-40,28);
+  for(let n=0;n<44&&!p.held;n++)tick();
+  assert.equal(p.held,e.id);
+  assert.equal(g.state().players[0].pinned,true);
+});

@@ -9,7 +9,7 @@ const hooks=registerHooks({
 });
 globalThis.document={getElementById:()=>({getContext:()=>({}),querySelectorAll:()=>[]})};
 const {stepMaterial,feedback}=await import('tide/hud.js');
-const {setAudio,prepareAudio,playSurface,playFinish,setFeedbackVolume}=await import('tide/audio.js');
+const {setAudio,prepareAudio,sound,playSurface,playFinish,setFeedbackVolume}=await import('tide/audio.js');
 const {finishes}=await import('tide/finishes.js');
 hooks.deregister();
 
@@ -34,7 +34,7 @@ test('floor audio follows overlapping materials, decks and standing water',()=>{
 // Capture the audio clock and note scheduling without decoding files or
 // requiring a sound device. Rendering and levels are checked in Chromium.
 const notes=[];
-const param=()=>({setValueAtTime(v){this.value=v},setTargetAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+const param=()=>({cancelScheduledValues(){},setValueAtTime(v){this.value=v},setTargetAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
 const node=()=>({gain:param(),frequency:param(),Q:param(),delayTime:param(),pan:param(),
   threshold:param(),ratio:param(),knee:param(),attack:param(),release:param(),
   connect(){},disconnect(){},start(){},stop(){},setPeriodicWave(){}});
@@ -51,6 +51,12 @@ test('every finish has a distinct signature, accents are local, and hits and vol
   globalThis.fetch=async()=>({ok:false});
   globalThis.window={AudioContext:class {constructor(){return clock}}};
   setAudio(.75,false);await prepareAudio();
+  notes.length=0;
+  sound('klaxon');
+  assert.equal(notes.length,10,'a fresh audio clock should still sound the first generator warning');
+  assert.ok(Math.abs(notes[5][1]-notes[0][1]-.89)<.001);
+  sound('klaxon');
+  assert.equal(notes.length,10,'duplicate warnings should not stack');
   const signatures=new Set();
   for(const finish of finishes){
     notes.length=0;

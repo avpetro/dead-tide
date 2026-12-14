@@ -10,11 +10,14 @@ const hook=registerHooks({
 });
 const {Match}=await import('match');
 const {apply}=await import('link');
+const {storeFor}=await import('tide/stores.js');
+const {generatorTarget}=await import('tide/stronghold.js');
+const {supplies}=await import('tide/stock.js');
 const {directFrame,restoreFrame}=await import('tide/frames.js');
 const {keepSites,keepChoices,nearKeep}=await import('tide/keep-sites.js');
 const {keepState,tickKeep,keepTarget}=await import('tide/keep.js');
 const {posts,nearPost,postAim,resetPosts,tickPosts}=await import('tide/holdouts.js');
-const {stats}=await import('tide/shared.js');
+const {stats,prices}=await import('tide/shared.js');
 hook.deregister();
 
 const sites=keepSites();
@@ -39,7 +42,7 @@ const mount=(g,p)=>g.act(p,{item:'post',yaw:p.yaw,pitch:p.pitch});
 
 test('Keep stations have stable IDs, clear views, prices and authoritative reach checks',()=>{
   const {g,p,friend}=setup();
-  assert.equal(sites.length,26);
+  assert.equal(sites.length,27);
   assert.equal(keepState(g).units.length,24);
   assert.equal(posts('fortress').length,8);
   for(const q of sites.slice(0,25)){
@@ -70,7 +73,7 @@ test('Keep stations have stable IDs, clear views, prices and authoritative reach
 
 test('Mounted defenses share reserves, take damage and unseat survivors when lost',()=>{
   const {g,p,friend}=setup();
-  stand(p,0);use(g,p,0,'comet');
+  p.points=1500;stand(p,0);use(g,p,0,'comet');
   g.phase='wave';g.wave=1;
   assert.equal(posts('fortress',keepState(g))[0].kind,'bell');
   const foe=enemy(0,16);g.foes=[foe];
@@ -83,6 +86,8 @@ test('Mounted defenses share reserves, take damage and unseat survivors when los
   g.foes=[enemy(0)];
   tickKeep(g);
   assert.ok(g.keep.units[0].hp<g.keep.units[0].max);
+  assert.equal(keepState(g).units[0].attacked,true);
+  assert.ok(g.events.some(e=>e.type==='build'&&e.post===0&&e.action==='attack'));
   const before=p.points;use(g,p,0,'repair');
   assert.ok(p.points<before);
   assert.equal(g.keep.units[0].hp,g.keep.units[0].max);
@@ -97,7 +102,9 @@ test('Mounted defenses share reserves, take damage and unseat survivors when los
 
 test('A sentry can see approaching packs but cannot shoot through the roof or wake a wandering Wretch',()=>{
   const {g,p}=setup();
-  stand(p,2);p.points=850;use(g,p,2,'sentry');
+  stand(p,2);p.points=1449;use(g,p,2,'sentry');
+  assert.equal(g.keep.units[2],null);
+  p.points=1450;use(g,p,2,'sentry');assert.equal(p.points,0);
   mount(g,p);assert.equal(p.post,null);
   const foe=enemy(2,16),below=enemy(2),witch=enemy(2,12);
   below.floor=0;witch.kind='wretch';
@@ -153,7 +160,7 @@ test('A radio order survives the prep transition and one collection refills the 
 test('Room frames carry builds and timed deliveries without exposing mutable station state',()=>{
   const {g,p}=setup();
   const frame=i=>JSON.parse(JSON.stringify({...g.state(),frame:i,round:1}));
-  stand(p,3);
+  stand(p,3);p.points=1450;
   const base=frame(1);
   use(g,p,3,'sentry');stand(p,24);use(g,p,24,'order');
   const next=frame(2),delta=directFrame(base,next);
@@ -167,4 +174,125 @@ test('Room frames carry builds and timed deliveries without exposing mutable sta
   for(let i=0;i<480;i++)g.step();
   assert.equal(g.state().keep.drop,true);assert.equal(remote.keep.drop,false);
   assert.equal(g.state().banks[3][0],120);
+});
+
+function counter(g,p){
+  const {x,z}=storeFor(g.arena);
+  Object.assign(p,{x,z,y:0,floor:0,post:null,points:10000});
+}
+const buy=(g,p,item)=>apply(g,p,{type:'buy',item});
+
+test('Two shoppers share a roof landing zone, with individual timed orders and no duplicate charges',()=>{
+  const {g,p,friend}=setup();
+  counter(g,p);counter(g,friend);
+  p.loadout[1].mag=0;
+  buy(g,p,'breaker');buy(g,p,'breaker');
+  buy(g,p,'med');buy(g,p,'ammo');buy(g,p,'ammo');
+  const balance=10000-prices.breaker-supplies.med.cost-prices.ammo;
+  assert.equal(p.points,balance);assert.equal(p.buys,3);
+  assert.ok(!p.inventory.breaker&&!p.bag.med);assert.equal(p.loadout[1].mag,0);
+  assert.deepEqual(keepState(g).deliveries[0].items,['breaker','med','ammo']);
+  g.age=2;buy(g,friend,'rocket');
+  stand(p,24);use(g,p,24,'order');
+  stand(p,26);stand(friend,26);
+  g.age=9.9;tickKeep(g);use(g,p,26,'claim');assert.equal(p.bag.med,0);
+  g.age=10;tickKeep(g);use(g,friend,26,'claim');assert.equal(friend.bag.rocket,0);
+  p.hp=0;use(g,p,26,'claim');assert.equal(p.bag.med,0);
+  p.hp=60;use(g,p,26,'claim');use(g,p,26,'claim');
+  assert.ok(p.inventory.breaker);assert.equal(p.bag.med,1);assert.equal(p.points,balance);
+  assert.equal(p.loadout[1].mag,stats(p.loadout[1]).mag);
+  assert.equal(keepState(g).deliveries.length,1);
+  g.age=12;tickKeep(g);use(g,friend,26,'claim');
+  assert.equal(friend.bag.rocket,1);assert.equal(keepState(g).deliveries.length,0);
+  g.age=14;tickKeep(g);assert.ok(keepState(g).drop);
+});
+
+test('Radio and emergency refills reconcile with paid orders. Pending stock respects inventory caps',()=>{
+  const {g,p}=setup();counter(g,p);
+  p.bag.med=2;p.loadout[0].mag=0;
+  buy(g,p,'breaker');buy(g,p,'med');buy(g,p,'med');buy(g,p,'ammo');
+  assert.equal(p.buys,3);
+  const station=g.arena.stations.find(s=>s.id==='ammo'&&!s.floor);
+  Object.assign(p,{x:station.x,z:station.z});
+  g.use(p);assert.equal(p.loadout[0].mag,stats(p.loadout[0]).mag);
+  stand(p,24);use(g,p,24,'order');
+  g.age=12;tickKeep(g);
+  stand(p,25);use(g,p,25,'collect');
+  assert.equal(p.bag.med,3);assert.ok(p.inventory.breaker);
+  stand(p,26);use(g,p,26,'claim');
+  assert.equal(p.bag.med,3);assert.equal(p.points,10000-prices.ammo);
+  assert.ok(!keepState(g).deliveries.length);
+});
+
+test('Abandoned paid orders survive a disconnect without giving another player a cash refund',()=>{
+  const {g,p,friend}=setup();counter(g,p);
+  buy(g,p,'deal:1:0');buy(g,p,'wire');
+  assert.equal(p.bag.med,0);assert.equal(p.bag.plate,0);
+  stand(friend,26);use(g,friend,26,'claim');assert.equal(friend.bag.med,0);
+  const cash=friend.points;
+  g.remove(p.id);
+  assert.equal(keepState(g).deliveries[0].id,null);
+  g.age=10;tickKeep(g);friend.bag.wire=8;
+  use(g,friend,26,'claim');
+  assert.equal(friend.bag.med,1);assert.equal(friend.bag.plate,50);
+  assert.equal(friend.points,cash);
+  const back=g.add('new-id','p');stand(back,26);use(g,back,26,'claim');
+  assert.equal(back.bag.wire,1);
+  assert.equal(keepState(g).deliveries.length,0);
+});
+
+test('Mixed pressure sends enemies after survivors on the roof, roof equipment and the generator',()=>{
+  const {g,p}=setup();
+  g.phase='wave';g.wave=3;g.left=10;
+  stand(p,0);p.points=1450;use(g,p,0,'sentry');
+  Object.assign(p,{x:0,z:4,floor:sites[0].floor,grace:0});
+  const roles=[];
+  for(let order=0;order<10;order++){
+    const e={...enemy(0,18),order,id:40+order,pace:2,cool:0,hurt:0,repath:0};
+    const pad=keepTarget(g,e,p,35),core=generatorTarget(g,e,p,35);
+    assert.ok(!(pad&&core));
+    g.chase(e,[p]);
+    roles.push(pad?'pad':core?'core':'player');
+    assert.equal(!!e.distracted,!!(pad||core));
+    if(!core)assert.equal(e.targetDeck?.kind,'roof');
+  }
+  assert.deepEqual(roles,['core','pad','player','core','pad','player','pad','player','core','player']);
+  const close={...enemy(0),order:4};
+  assert.equal(keepTarget(g,close,p,5),null);
+  close.order=1;assert.ok(keepTarget(g,close,p,5));
+  close.order=0;assert.ok(generatorTarget(g,close,p,5));
+  close.order=8;assert.ok(!generatorTarget(g,close,p,5));
+  // A pursuer within reach of a player on the roof commits to the survivor.
+  Object.assign(close,{x:p.x,z:p.z+1,order:2,cool:0,hurt:0,repath:0,pace:2});
+  g.chase(close,[p]);assert.equal(close.victim,p.id);
+});
+
+test('A full wave can breach the roof, destroy a station and hurt both defenders and generator',()=>{
+  // Keep the wave running until all three targets have taken damage. No
+  // manual enemy placements or overrides of the pursuit logic.
+  const {g,p}=setup();
+  g.add('C','c');g.add('D','d');
+  p.points=8*425;
+  for(let i=0;i<8;i++){stand(p,i);use(g,p,i,'minigun')}
+  assert.equal(g.keep.pads.length,8);
+  for(const q of g.players.values())Object.assign(q,{
+    x:q.slot%2?3:-3,z:q.slot>1?3:-3,floor:sites[0].floor,y:0
+  });
+  g.wave=12;g.timer=.01;
+  let hurt=false,breach=false;
+  for(let i=0;i<40*65;i++){
+    g.step();
+    if(g.core.hp<1000)breach=true;
+    g.core.hp=1000;
+    for(const q of g.players.values()){
+      if(q.hp<100&&q.floor===sites[0].floor)hurt=true;
+      q.hp=100;
+    }
+    if(hurt&&breach&&g.keep.pads.length<8)break;
+    g.events.length=0;
+  }
+  assert.equal(g.wave,13);
+  assert.ok(hurt,'roof survivors under attack');
+  assert.ok(breach,'generator under attack');
+  assert.ok(g.keep.pads.length<8,'roof station destroyed');
 });

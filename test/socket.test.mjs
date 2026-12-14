@@ -71,6 +71,15 @@ test('four seats, leader permissions, simultaneous actions and leader departure'
   await waitFor(squad,()=>extra.error||extra.closed,'fifth seat rejected');
   assert.equal(extra.ticket,undefined);
   assert.match(extra.error||extra.closed,/full|capacity|four|limit/i);
+  const guest=squad[1];
+  guest.send({type:'customize',character:3,kit:'repair',finish:'ember'});
+  guest.send({type:'standby',ready:true});
+  await waitFor(squad,()=>squad.every(c=>{
+    const member=c.world.players.find(q=>q.id===guest.ticket.id);
+    return member.character===3&&member.kit==='repair'&&member.finish==='ember'&&c.world.ready.includes(member.id);
+  }),'shared character, finish, kit and ready status');
+  guest.send({type:'customize',kit:'battery'});
+  await waitFor(squad,()=>squad.every(c=>!c.world.ready.includes(guest.ticket.id)),'selection clears ready status');
   squad[1].send({type:'start'});
   await sleep(150);
   assert.ok(squad.every(c=>c.world.phase==='lobby'));

@@ -8,7 +8,7 @@ const hook=registerHooks({
   resolve(id,ctx,next){return Object.hasOwn(modules,id)?{url:'game:'+id,shortCircuit:true}:next(id,ctx)},
   load(url,ctx,next){return url.startsWith('game:')?{shortCircuit:true,format:'module',source:modules[url.slice(5)]}:next(url,ctx)}
 });
-const {keepKey,keepHint,closeKeep}=await import('tide/keep-ui.js');
+const {keepKey,keepClick,keepOpen,keepHint,closeKeep}=await import('tide/keep-ui.js');
 const {keepSites}=await import('tide/keep-sites.js');
 const {arenaFor}=await import('tide/shared.js');
 const {makePosts}=await import('tide/post-fx.js');
@@ -21,20 +21,21 @@ function setup(){
   const p={id:'local',hp:100,points:1500,post:null,y:0};
   const keep={units:Array(24).fill(null),drop:false,ordered:false,eta:0,weapon:'Timber'};
   const s={map:'fortress',players:[p],enemies:[],storms:[],keep,banks:Array.from({length:8},()=>[4,0])};
-  const messages=[],key=code=>keepKey(code,s,p,solid,m=>messages.push(m.choice));
+  const messages=[],send=m=>messages.push(m.choice);
+  const key=code=>keepKey(code,s,p,solid,send),click=id=>keepClick(id,s,p,solid,send);
   function walk(index){
     const q=sites[index];
     Object.assign(p,{x:q.x-q.dx,z:q.z-q.dz,floor:q.floor});
   }
-  return {p,s,keep,key,walk,messages,hint:()=>keepHint(s,p,solid,false)};
+  return {p,s,keep,key,click,walk,messages,hint:(blocked=false)=>keepHint(s,p,solid,blocked)};
 }
 
 test('Keep menus respect available cash, close on movement and reject stale teammate purchases',()=>{
   const {p,keep,key,walk,messages,hint}=setup();
-  walk(0);p.points=600;key('KeyE');
-  assert.match(hint(),/Sentry/);
-  key('Digit1');assert.match(hint(),/Need \$250/);
-  walk(1);assert.doesNotMatch(hint(),/keep-menu/);
+  walk(0);p.points=1100;key('KeyE');
+  assert.equal(keepOpen(),true);assert.equal(hint(),'');
+  key('Digit1');assert.deepEqual(messages,[]);assert.equal(keepOpen(),true);
+  walk(1);assert.match(hint(),/Build/);assert.equal(keepOpen(),false);
   assert.equal(key('Digit1'),false);
   key('KeyE');keep.units[1]={kind:'minigun',hp:100,max:100};
   key('Digit1');assert.deepEqual(messages,[]);
@@ -42,6 +43,45 @@ test('Keep menus respect available cash, close on movement and reject stale team
   keep.units[1].hp=60;key('KeyE');key('Numpad1');
   walk(8);key('KeyE');key('Digit2');
   assert.deepEqual(messages,['keep:1:repair','keep:8:fence']);
+});
+
+test('Clicks and numbers both validate station, price and current rescue state',()=>{
+  const {s,p,key,click,walk,messages,keep,hint}=setup();
+  walk(0);p.points=1100;assert.equal(click('minigun'),false);
+  key('KeyE');click('sentry');assert.equal(keepOpen(),true);
+  p.points=1450;click('sentry');assert.equal(keepOpen(),false);
+  click('sentry');assert.deepEqual(messages,['keep:0:sentry']);
+  walk(8);key('KeyE');click('wire');
+  walk(9);key('KeyE');keep.units[9]={kind:'fence',hp:70,max:100,attacked:true};
+  click('remove');assert.match(hint(),/Under attack/);
+  key('KeyE');click('repair');
+  key('KeyE');s.players.push({...p,id:'ally',hp:0});click('remove');
+  assert.deepEqual(messages,['keep:0:sentry','keep:8:wire','keep:9:repair']);
+});
+
+test('An open build menu captures combat keys and closes on interruptions or fresh movement',()=>{
+  const {walk,key,messages,hint}=setup();
+  walk(0);
+  for(const code of ['Escape','KeyE','KeyW']){
+    key('KeyE');assert.equal(key('KeyF'),true);assert.ok(keepOpen());
+    assert.equal(key(code),code!=='KeyW');assert.ok(!keepOpen());
+  }
+  key('KeyE');hint(true);assert.ok(!keepOpen());
+  key('KeyE');walk(1);key('Digit2');assert.ok(!keepOpen());
+  assert.deepEqual(messages,[]);
+});
+
+test('Private and abandoned deliveries share a roof pad and use E directly',()=>{
+  const {p,keep,key,walk,hint,messages}=setup();
+  walk(26);keep.deliveries=[{id:'other',eta:0,names:['Ammo']}];
+  assert.equal(hint(),null);
+  keep.deliveries.push({id:p.id,eta:2.4,names:['Timber','Ammo']});
+  assert.match(hint(),/3s/);key('KeyE');assert.deepEqual(messages,[]);
+  keep.deliveries[1].eta=0;
+  assert.match(hint(),/Timber/);key('KeyE');
+  keep.deliveries=[{id:null,eta:0,names:['Ammo']}];
+  assert.match(hint(),/shared order/);key('KeyE');
+  assert.deepEqual(messages,['keep:26:claim','keep:26:claim']);
 });
 
 test('Radio and cargo use E directly while revives take precedence',()=>{

@@ -87,7 +87,7 @@ test('a leap and its pin do not coast beyond the server impact when packets stal
   assert.ok(actor.root.position.x<=.4);
 });
 
-for(const kind of ['reel','skitter'])test(kind+' replicates struggle progress and releases a lone remote player after repeated commands',()=>{
+for(const [kind,click] of [['reel',false],['skitter',false],['skitter',true]])test(kind+' replicates struggle progress and releases a lone guest after repeated '+(click?'clicks':'jump commands'),()=>{
   const game=new Match('PLAY01',false,'ashfield',false,4);
   game.dedicated=true;
   const p=game.add('S1','North');
@@ -101,7 +101,7 @@ for(const kind of ['reel','skitter'])test(kind+' replicates struggle progress an
   for(let frame=1;frame<=100;frame++){
     const jump=!!held&&frame%5===0;
     if(jump)taps++;
-    const input={type:'input',seq:frame,seen:frame-1,round:1,jump};
+    const input={type:'input',seq:frame,seen:frame-1,round:1,jump:jump&&!click,fire:click&&jump,tap:click&&jump};
     apply(game,p,unpackInput(travel(packInput(input))));
     game.step();
     const s=game.state();
@@ -133,4 +133,29 @@ for(const kind of ['reel','skitter'])test(kind+' replicates struggle progress an
   }
   assert.equal(taps,count);
   assert.deepEqual([...actions],kind==='reel'?['cast','pull','rest']:['crouch','leap','pin','rest']);
+});
+
+test('Blister splatter on an exposed guest follows the host timer through packed frames and clears',()=>{
+  const g=new Match('PLAY01',false,'ashfield',false,4);
+  g.dedicated=true;
+  const host=g.add('S1','North'),guest=g.add('S2','South');
+  g.begin(host.id);g.timer=0;g.step();g.next=999;
+  Object.assign(host,{x:9,z:20,grace:0});
+  Object.assign(guest,{x:9,z:8,grace:0});
+  const e=foe(++g.uid,'blister',{x:9,z:0,hp:180,max:180,pace:4,repath:0,cool:0});
+  g.foes=[e];
+  let base;
+  function send(frame){
+    const s=g.state(),next=travel({...s,enemies:encodeHorde(s.enemies),round:1,frame});
+    base=restoreFrame(base,unpackFrame(travel(packFrame(directFrame(base,next)))));
+    assert.deepEqual(base,next);
+    return base.players.find(p=>p.id===guest.id);
+  }
+  send(1);g.damage(host,e,250);
+  const hit=send(2);
+  assert.ok(hit.hp<100&&hit.splatter>1.5&&hit.splatter<2.5);
+  assert.equal(base.players[0].splatter,0);
+  assert.equal(host.hp,100);
+  for(let n=0;n<100;n++)g.step();
+  assert.equal(send(3).splatter,0);
 });

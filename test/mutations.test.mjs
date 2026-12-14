@@ -18,7 +18,7 @@ hook.deregister();
 globalThis.window={art:{head:html.match(/"head":"(data:application\/octet-stream;base64,[^"]+)"/)[1]}};
 await prepareActors();
 delete globalThis.window;
-const sets={wretch:['sleep','roam','rage'],reel:['cast','pull'],blister:['prime'],skitter:['crouch','leap','pin']};
+const sets={wretch:['sleep','roam','rage'],reel:['cast','pull'],blister:['prime'],skitter:['stride','crouch','leap','pin']};
 const dt=.025;
 for(const name of [...Object.keys(sets),'breaker','maw','brood']){
   test(name+' uses one skinned draw with a critical zone on the animated face',t=>{
@@ -80,4 +80,24 @@ test('Wretch recoils, throws back her head and lifts both claws before the rush'
   pose('rage',1,6.5);
   for(const side of [-1,1])assert.ok(y('palm'+side)<y('head'));
   assert.ok(bone('jaw').rotation.x<.65);
+});
+
+test('Skitter bounds low, alternating which hand reaches the ground during pursuit',t=>{
+  const actor=createActor('skitter',4);
+  t.after(()=>actor.dispose());
+  const bones=actor.root.children[0].skeleton;
+  const y=name=>bones.getBoneByName(name).getWorldPosition(new Vector3()).y;
+  const contact=new Set();
+  for(let n=0;n<40;n++){
+    actor.update(.025,n*.025,11.45,0,0,0,0,0,undefined,0,{});
+    actor.root.updateMatrixWorld();
+    if(n<12)continue;
+    assert.ok(y('head')<1);
+    for(const side of [1,-1]){
+      const palm=y('palm'+side);
+      assert.ok(palm>-.03);
+      if(palm<.13)contact.add(side);
+    }
+  }
+  assert.equal(contact.size,2);
 });
