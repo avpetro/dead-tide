@@ -123,7 +123,9 @@ test('crew finishes follow each player and held item while preserving slot lamps
   function read(mesh){
     const shader={...ShaderLib.standard,uniforms:{}};
     mesh.material.onBeforeCompile(shader);
-    assert.ok(shader.fragmentShader.includes('totalEmissiveRadiance+=crewGlow'));
+    assert.match(shader.fragmentShader,/texture2D\(kitStencil,p\)/);
+    assert.match(shader.fragmentShader,/diffuseColor.rgb=mix\(diffuseColor.rgb,dye/);
+    assert.doesNotMatch(shader.fragmentShader,/crewGlow|crewPhase/);
     return shader.uniforms;
   }
   const x=read(left),y=read(right);

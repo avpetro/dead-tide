@@ -65,6 +65,7 @@ test('Keep stations have stable IDs, clear views, prices and authoritative reach
   assert.equal(p.points,1000);stand(p,0);
   use(g,p,0,'minigun');use(g,p,0,'minigun');
   assert.equal(p.points,575);
+  assert.equal(keepState(g).units[0].builder,p.slot);
   stand(friend,0);use(g,friend,0,'remove');
   assert.equal(g.keep.units[0].kind,'minigun');
   mount(g,friend);assert.equal(friend.post,0);
@@ -170,7 +171,7 @@ test('Room frames carry builds and timed deliveries without exposing mutable sta
   assert.equal(delta.type,'delta');
   const remote=restoreFrame(base,delta);
   assert.deepEqual(remote.keep,next.keep);
-  assert.deepEqual(Object.keys(remote.keep.units[3]).sort(),['hp','kind','level','max']);
+  assert.deepEqual(Object.keys(remote.keep.units[3]).sort(),['builder','hp','kind','level','max']);
   assert.equal(base.keep.units[3],null);
   g.paused=true;g.step();assert.equal(g.age,0);
   g.paused=false;

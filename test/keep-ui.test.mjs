@@ -71,6 +71,20 @@ test('An open build menu captures combat keys and closes on interruptions or fre
   assert.deepEqual(messages,[]);
 });
 
+test('teammates can repair and upgrade but only the builder sees dismantle until leaving',()=>{
+  const {p,keep,key,walk,messages,hint}=setup();
+  walk(0);p.slot=1;
+  const u=keep.units[0]={kind:'minigun',level:0,hp:120,max:280,builder:0};
+  key('KeyE');key('Digit3');assert.ok(keepOpen());
+  key('Digit1');assert.deepEqual(messages,['keep:0:repair']);
+  u.hp=u.max;key('KeyE');key('Digit1');
+  assert.equal(messages.at(-1),'keep:0:upgrade1-minigun');
+  u.level=2;assert.match(hint(),/Max tier/);
+  key('KeyE');assert.ok(!keepOpen());
+  delete u.builder;
+  key('KeyE');key('Digit3');assert.equal(messages.at(-1),'keep:0:remove');
+});
+
 test('Private and abandoned deliveries share a roof pad and use E directly',()=>{
   const {p,keep,key,walk,hint,messages}=setup();
   walk(25);keep.deliveries=[{id:'other',eta:0,names:['Ammo']}];

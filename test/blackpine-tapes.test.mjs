@@ -12,13 +12,37 @@ const hook=registerHooks({
 const {tapes,nextTape}=await import('tide/blackpine-tapes.js');
 const {tapeHint,playTape}=await import('tide/tapes-sound.js');
 const {drawTapes}=await import('tide/tapes-art.js');
-const {stationGuide,stationRoom}=await import('tide/station-guide.js');
+const {stationGuide,stationRoom,supplyWaypoint}=await import('tide/station-guide.js');
 const {arenaFor,clear}=await import('tide/shared.js');
 const {drawAtlas,drawPlan}=await import('tide/atlas.js');
 const {landmarks,surveyHTML}=await import('tide/survey.js');
 const {Scene}=await import('three');
 hook.deregister();
 const a=arenaFor('fortress');
+test('radio locator leads from the roof via the hatch and around each stair wall to the desk',()=>{
+  const {hatch,stair}=a.hall;
+  const roof=supplyWaypoint(a,{x:0,z:0,floor:8.04});
+  assert.deepEqual([roof.x,roof.z,roof.floor],[hatch.x,hatch.z,8.04]);
+  let p={x:hatch.x,z:hatch.z+1.24,floor:hatch.floor};
+  for(const name of ['Around the railing','Top of stairs','Down the stairs']){
+    p=supplyWaypoint(a,p);
+    assert.equal(p.name,name);
+  }
+  assert.equal(p.z,stair.low.z);
+  for(const sign of [-1,1]){
+    const low=supplyWaypoint(a,{...stair.low,x:stair.x+.1*sign});
+    assert.equal(low.name,'Around the stairs');
+    assert.ok((low.x-stair.x)*sign>stair.w/2);
+    const aisle=supplyWaypoint(a,low);
+    assert.equal(aisle.name,'South aisle');
+    assert.equal(supplyWaypoint(a,aisle).radio,true);
+  }
+  assert.equal(supplyWaypoint(a,{x:0,z:4.5,floor:0}).radio,true);
+  const east={x:5,z:-8,floor:0};
+  assert.ok(clear(east,supplyWaypoint(a,east),.34,a.fixed));
+  assert.equal(supplyWaypoint(arenaFor('ashfield'),p).name,'June');
+});
+
 function start(map='fortress'){
   const g=new Match('TRAIL',false,map,false,4);
   const squad=['a','b','c','d'].map(id=>g.add(id,id));
@@ -81,7 +105,7 @@ test('the recorder meshes are pooled, and picking up a tape extinguishes only it
 test('station guidance prioritizes emergencies, filters out other buyers and shows one marker for all incoming supplies',()=>{
   const {g}=start(),s=g.state(),p=s.players[0];
   const guide=()=>stationGuide(s,p,a);
-  assert.match(guide().info,/Signal room/);
+  assert.match(guide().info,/1F, south of stairs/);
   s.keep.deliveries=[{id:'b',eta:0}];assert.deepEqual(guide().markers,[]);
   s.keep.deliveries.push({id:p.id,eta:2});s.keep.drop=true;
   assert.deepEqual(guide().markers.map(m=>m.q.type),['drop']);

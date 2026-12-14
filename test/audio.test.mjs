@@ -12,7 +12,7 @@ const hooks=registerHooks({
 globalThis.document={getElementById:()=>({getContext:()=>({}),querySelectorAll:()=>[]})};
 const {arenaFor,houseAt}=await import('tide/shared.js');
 const {stepMaterial,feedback}=await import('tide/hud.js');
-const {setAudio,prepareAudio,sound,playSurface,playFinish,setFeedbackVolume,warnWave,resetWarnings}=await import('tide/audio.js');
+const {setAudio,prepareAudio,sound,playSurface,setFeedbackVolume,warnWave,resetWarnings}=await import('tide/audio.js');
 const {finishes}=await import('tide/finishes.js');
 hooks.deregister();
 
@@ -56,7 +56,7 @@ const clock={
   createOscillator:()=>({...node(),start(t){notes.push([this.frequency.value,t-clock.currentTime])}})
 };
 
-test('every finish has a distinct signature, accents are local, and hits and volume are bounded',async t=>{
+test('cosmetics leave action sounds alone, radio respects mute, and feedback is bounded',async t=>{
   const fetch=globalThis.fetch;
   t.after(()=>{globalThis.fetch=fetch;delete globalThis.window;delete globalThis.document});
   globalThis.fetch=async()=>({ok:false});
@@ -94,43 +94,45 @@ test('every finish has a distinct signature, accents are local, and hits and vol
     return JSON.stringify(notes);
   });
   assert.notEqual(...bridgeSounds);
-  const signatures=new Set();
+  // Radio takes are deliberately unavailable here. Both fallbacks still play.
+  for(const cue of ['radioOpen','radioClose']){
+    notes.length=0;sound(cue);assert.ok(notes.length, cue);
+  }
+  const lock={id:1,type:'lock',gun:'pulse'};
+  const heard=new Set();
   for(const finish of finishes){
     notes.length=0;
-    assert.ok(playFinish(finish.id));
-    assert.ok(notes.length&&notes.every(([hz,time])=>hz>0&&time>=0&&time<.5));
-    signatures.add(JSON.stringify(notes));
+    const p={id:1,gun:'pulse',finish:finish.id,loadout:[{id:'pulse',finish:finish.id}],x:0,z:0,yaw:0};
+    feedback({...lock,alreadyPlayed:true},p,{players:[p]});
+    assert.equal(notes.length,0);
+    feedback(lock,p,{players:[p]});
+    assert.ok(notes.length);
+    heard.add(JSON.stringify(notes));
   }
-  assert.equal(signatures.size,7);
-  notes.length=0;
-  const p={id:1,gun:'pulse',finish:'tide',loadout:[{id:'pulse',finish:'signal'}],x:0,z:0,yaw:0};
-  const lock={id:1,type:'lock',gun:'pulse'};
-  feedback({...lock,alreadyPlayed:true},p,{players:[p]});
-  assert.equal(notes.length,0);
-  feedback(lock,p,{players:[p]});
-  assert.ok(notes.some(([hz])=>hz===663),'the held finish overrides the default');
-  assert.equal(playFinish('signal','kill'),false);
+  assert.equal(heard.size,1,'changing fabric must not add an electronic jingle');
+  const p={x:0,z:0,yaw:0};
   assert.equal(playSurface('metal',{x:99,y:1,z:0},p),false);
   assert.equal(playSurface('metal',{x:1,y:1,z:0},p),true);
   assert.equal(playSurface('metal',{x:1,y:1,z:0},p),false);
   clock.currentTime+=3;
   setFeedbackVolume(0);
-  assert.equal(playFinish('signal','kill'),false);
+  notes.length=0;sound('hit');assert.equal(notes.length,0);
   setAudio(0,false);
-  assert.equal(playFinish('signal'),false);
+  sound('radioOpen');sound('radioClose');assert.equal(notes.length,0);
 });
 
 // A valid MP3 can still contain silence if a fade ran before the trim.
 // Inspect the samples of every embedded take, including the rare collapse.
-test('Blackpine embeds audible drawbridge, foghorn, evacuation and delivery recordings',t=>{
+test('Blackpine embeds audible drawbridge, foghorn, evacuation, delivery and police dispatch recordings',t=>{
   const page=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const bank=JSON.parse(page.match(/window\.sfx=(.+);/)[1]);
-  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0','klaxon0','airRaid0','flyover0'];
+  const clips=['gateHit0','gateHit1','gateHit2','gateStress0','gateStress1','gateBreach0','klaxon0','airRaid0','flyover0','radioOpen0','radioClose0'];
   const encoded=clips.map(name=>{
     const uri=bank[name+'.mp3'];
     assert.match(uri,/^data:audio\/mpeg;base64,/,name);
     return Buffer.from(uri.split(',')[1],'base64');
   });
+  assert.notDeepEqual(encoded.at(-1),encoded.at(-2));
   for(const [i,input] of encoded.entries()){
     const result=spawnSync('ffmpeg',['-v','error','-i','pipe:0','-ac','1','-ar','16000','-f','s16le','pipe:1'],{input});
     if(result.error?.code==='ENOENT')return t.skip('Install ffmpeg to check decoded sound levels');
@@ -151,6 +153,11 @@ test('Blackpine embeds audible drawbridge, foghorn, evacuation and delivery reco
       assert.ok(rms(152000,156800)<tail*.1,'the wind-down ends gently');
     }
     for(let j=0;j<pcm.length;j+=2)energy+=(pcm.readInt16LE(j)/32768)**2;
-    assert.ok(pcm.length>16000&&Math.sqrt(energy/(pcm.length/2))>.012,clips[i]+' is short or silent');
+    const radio=clips[i].startsWith('radio');
+    if(radio){
+      const timing=clips[i]==='radioOpen0'?.424:.530;
+      assert.ok(Math.abs(pcm.length/32000-timing)<.05,clips[i]+' must have the full dispatch cue');
+    }
+    assert.ok((radio||pcm.length>16000)&&Math.sqrt(energy/(pcm.length/2))>.012,clips[i]+' is short or silent');
   }
 });

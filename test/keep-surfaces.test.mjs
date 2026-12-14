@@ -22,29 +22,32 @@ const a=keepPlan(),h=a.hall,scene=new T.Scene();
 const material=new T.MeshBasicMaterial();
 const k=workshop(scene,{all:new Proxy({},{get:()=>material})});
 stationRooms(k,h,{lamp(){}},a.blocks.find(o=>o.kind==='radio'));
-k.flush('Service bays');
+k.flush('Station fixtures');
 
-test('service partitions and headers meet the ceiling without showing through the gallery',()=>{
-  const deck=h.hatch.floor,ray=new T.Raycaster();
-  const hitAt=(x,z)=>ray.set(new T.Vector3(x,deck+1,z),new T.Vector3(0,-1,0));
-  for(const b of [...h.pieces.filter(p=>p.kind==='partition'),...h.passages]){
-    hitAt(b.x,b.z);
-    const top=ray.intersectObjects(scene.children)[0]?.point.y;
-    assert.ok(top>deck-.19&&top<deck-.04,'slab contact at '+[b.x,b.z,top]);
-  }
+test('the dispatch desk has a wall chart, solid drawers and no protrusions above the ceiling',()=>{
+  const desk=a.blocks.find(o=>o.kind==='radio');
+  const ray=new T.Raycaster();
   for(const mesh of scene.children){
     const vertices=mesh.geometry.attributes.position;
-    for(let i=0;i<vertices.count;i++)assert.ok(vertices.getY(i)<deck-.04,mesh.name);
+    for(let i=0;i<vertices.count;i++)assert.ok(vertices.getY(i)<h.hatch.floor-.19,mesh.name);
+  }
+  ray.set(new T.Vector3(desk.x,2.04,desk.z+2),new T.Vector3(0,0,-1));
+  const chart=ray.intersectObjects(scene.children)[0];
+  assert.equal(chart.object.name,'Station fixtures / chart');
+  assert.ok(chart.point.z>h.stair.z1+.2&&chart.point.z<desk.z);
+  for(const side of [-1,1]){
+    ray.set(new T.Vector3(desk.x+side*1.13,.425,desk.z+1.5),new T.Vector3(0,0,-1));
+    const drawer=ray.intersectObjects(scene.children)[0];
+    assert.ok(Math.abs(drawer.point.z-desk.z1)<.1);
   }
 });
 
-test('the exposed ends of the service walls have one finish at each depth',()=>{
+test('the old radio area and east aisle have no leftover freestanding walls or header meshes',()=>{
   const ray=new T.Raycaster();
-  for(const b of h.pieces.filter(p=>p.kind==='partition'&&p.x0<3)){
-    for(const y of [.095,.72,1.18,2.07,3.19]){
-      ray.set(new T.Vector3(b.x0-1,y,b.z+.023),new T.Vector3(1,0,0));
-      const faces=ray.intersectObjects(scene.children).filter(v=>Math.abs(v.distance-1)<.001);
-      assert.equal(faces.length,1,'exposed end at '+[b.x0,y,b.z]);
+  for(const x of [2.72,4,6.1,9.5,11.8]){
+    for(const y of [.095,1.18,2.07,3.19,3.48]){
+      ray.set(new T.Vector3(x,y,8),new T.Vector3(0,0,-1));
+      assert.ok(ray.intersectObjects(scene.children).every(v=>v.point.z<-9));
     }
   }
 });

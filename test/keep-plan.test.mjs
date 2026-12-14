@@ -22,14 +22,17 @@ const arena=arenaFor('fortress'),solid=solids(arena),hall=arena.houses[0];
 const spawn=([x,z])=>({x,z,floor:0,y:0,vy:0,hp:100});
 const starts=arena.starts.map(spawn);
 
-test('Blackpine Station has two open bays and a clear gallery perimeter',()=>{
+test('Blackpine Station has a clear east aisle and a continuous gallery perimeter',()=>{
   assert.equal(arena.id,'fortress');
   assert.equal(arena.houses.length,1);
   assert.equal(hall.doors.length,4);
   assert.equal(arena.bars.length,4);
   assert.equal(hall.w,26);
-  assert.equal(hall.passages.length,2);
-  assert.ok(hall.passages.every(q=>q.floor===0&&q.width>5));
+  assert.equal(hall.passages.length,0);
+  assert.ok(!hall.pieces.some(b=>b.kind==='partition'||b.kind==='transom'));
+  for(const x of [3.1,4,7,9.4]){
+    assert.ok(clear({x,z:-10},{x,z:10},R,solid),'east aisle at '+x);
+  }
   assert.ok(!hall.pieces.some(b=>b.bottom===storey&&['partition','furniture'].includes(b.kind)));
   const furnishings=hall.pieces.filter(b=>b.kind==='furniture');
   assert.deepEqual(furnishings.map(b=>b.detail).sort(),['desk','rack','storage']);
@@ -64,6 +67,28 @@ test('Blackpine Station has two open bays and a clear gallery perimeter',()=>{
   for(const q of [...starts,...ammo,...sills,shop,hall.stair.low,hall.hatch,...hall.passages]){
     const length=q.floor?upper.get(hall).distance(hall.stair.high,q):ground.distance(starts[0],q);
     assert.ok(Number.isFinite(length),'blocked at '+[q.x,q.z]);
+  }
+});
+
+test('the radio desk uses the stair back, with direct routes from spawn and room for the squad',()=>{
+  const desk=arena.blocks.find(q=>q.kind==='radio');
+  const marker=keepSites().find(q=>q.type==='radio'),shop=storeFor(arena);
+  assert.equal(desk.x,hall.stair.x);
+  assert.ok(desk.z0>hall.stair.z1&&desk.z0-hall.stair.z1<.4);
+  assert.deepEqual([desk.x,desk.z],[marker.x,marker.z]);
+  assert.equal(shop.x,desk.x);
+  assert.ok(clear(shop,shop,R,solid));
+  assert.ok(starts.every(p=>clear(p,shop,R,solid)));
+  for(const offset of [-1.44,-.48,.48,1.44]){
+    const p={...starts[0],x:shop.x+offset,z:shop.z};
+    assert.ok(clear(p,p,R,solid));
+    assert.ok(atStore(p,arena));
+    assert.equal(nearKeep(p,{},solid),marker);
+  }
+  for(const p of [{...starts[0],x:4,z:-4.8},{...starts[0],x:desk.x,z:hall.stair.z1-.35},
+    {...shop,hp:100,floor:storey},{...shop,hp:100,held:1}]){
+    assert.equal(atStore(p,arena),false);
+    assert.notEqual(nearKeep(p,{},solid),marker);
   }
 });
 
