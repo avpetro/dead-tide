@@ -11,7 +11,7 @@ const lastCue=new Map();
 const random=(a,b)=>a+(b-a)*Math.random();
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const counts={spark:2,ripper:2,breaker:1,volt:1,ranger:2,tempest:2,ember:2,frost:1,sentry:1,explosion:1,
-  airRaid:1,flyover:1,
+  klaxon:1,airRaid:1,flyover:1,
   gateHit:3,gateStress:2,gateBreach:1,rubble:1,hit:1,land:3,vault:3,head:3,load:2,blast:2,boss:2,plank:4,collapse:3,mend:2,release:3,seat:3,lock:3,kill:2,step:4,gasp:6,growl:14};
 // The recordings already include a short natural decay. Avoid routing them
 // back through the game's repeating harbor echo, especially on rapid bursts.
@@ -189,9 +189,10 @@ function sample(name,bus,amount,rate,distance=0,delay=0) {
     active.delete(oldest);
   }
   const dest=distance>.04?filter(bus,'lowpass',1700+13600*(1-distance)**2,.65):bus;
-  const amp=gain(dest,name==='hit'?amount:amount*random(.962,1.02));
+  const warning=name==='airRaid'||name==='klaxon';
+  const amp=gain(dest,warning||name==='hit'?amount:amount*random(.962,1.02));
   const source=ctx.createBufferSource();
-  const v={source,amp,distant:distance>.48,priority:name==='shriek'||name==='airRaid'};
+  const v={source,amp,distant:distance>.48,warning,priority:warning||name==='shriek'};
   source.buffer=buffer;
   source.playbackRate.value=rate;
   source.connect(amp);
@@ -199,7 +200,7 @@ function sample(name,bus,amount,rate,distance=0,delay=0) {
   source.onended=()=>active.delete(v);
   // The crack lasts 32 ms. Release its voice before the trailing silence.
   if(name==='hit')source.start(now+delay,offset,.075);
-  else source.start(now+delay,offset);
+  else source.start(now+delay,warning?0:offset);
   return v;
 }
 
@@ -674,7 +675,27 @@ export function playSurface(material,point,listener){
 export function setFeedbackVolume(value) {
   feedbackVolume=Number.isFinite(value)?clamp(value,0,1.5):1;
 }
-const spacing={swim:.38,klaxon:2.4,plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
+// Key the countdown and wave event to one playback. A skip may jump
+// directly to the wave event without sending a final countdown frame.
+let warnedWave=0;
+export function warnWave(wave){
+  if(!ctx||!volume||!(wave>warnedWave))return;
+  warnedWave=wave;
+  sound('airRaid');
+}
+export function resetWarnings(){
+  warnedWave=0;
+  lastCue.delete('klaxon');
+  // Only leaving or finishing a match retires a warning mid-playback.
+  for(const v of active)if(v.warning){
+    const now=ctx.currentTime;
+    v.amp.gain.cancelScheduledValues(now);
+    v.amp.gain.setTargetAtTime(0,now,.025);
+    v.source.stop(now+.15);
+    active.delete(v);
+  }
+}
+const spacing={swim:.38,klaxon:5,plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
 const urgent=new Set(['klaxon','airRaid','down','hurt','windup','shock','boss']);
 const handling={load:.49,release:.68,seat:.81,lock:.65};
 export function sound(type,level=1,stereo=0,character=1,device=0) {
@@ -710,7 +731,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     lastStep=now;
   }
   const rate=random(.961,1.046);
-  const send=reports[type]?0:({airRaid:0,radioOpen:0,radioClose:0,blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,gateHit:.11,gateStress:.12,gateBreach:.21,mend:.18})[type]??.78;
+  const send=reports[type]?0:({klaxon:0,airRaid:0,radioOpen:0,radioClose:0,blast:.15,telephone:.43,ignition:.18,step:.08,wade:.34,swim:.26,land:.17,vault:.1,hit:0,kill:.035,head:0,melee:.08,slashHit:.045,click:0,down:.49,load:.05,release:.08,seat:.09,lock:.08,hurt:.19,pickup:.56,growl:.45,plank:.28,collapse:.38,gateHit:.11,gateStress:.12,gateBreach:.21,mend:.18})[type]??.78;
   const trim=({growl:.61,down:.72,wave:.86,clear:.74})[type]??1;
   const {bus,tone,air,latch,bell,boom,foghorn}=play(mix,send,clamp(level,0,1.65)*trim,stereo);
   // The caller computes attenuation and pan from world positions. Dull the
@@ -757,9 +778,15 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       break;
     case 'airRaid':
       if(sample('airRaid',bus,.83,1))break;
-      // Preserve the rising warning even before the audio bank is ready.
-      tone(0,3.1,.21,216,463,voice,.22,1.57);
-      tone(.04,3.01,.095,221,456,horn,.25,1.51);
+      // Keep the full sweep even on a cold start without MP3 decoding.
+      foghorn(.08,1.2,.98,9.6);
+      for(const [pitch,weight] of [[1,.13],[1.006,.055]]){
+        const motor=tone(0,9.8,weight,146*pitch,432*pitch,voice,1.5,3.8);
+        motor.frequency.cancelScheduledValues(now+.01);
+        motor.frequency.exponentialRampToValueAtTime(432*pitch,now+2.3);
+        motor.frequency.setValueAtTime(432*pitch,now+3.1);
+        motor.frequency.exponentialRampToValueAtTime(91*pitch,now+9.65);
+      }
       break;
     case 'winch':
       air(0,.32,.22,420,172,1.8,.04);
@@ -994,8 +1021,9 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       air(.25,1.31,.24,204,3290,1.3,.86);
       break;
     case 'klaxon':{
-      // Twin detuned horns with a winding motor and a longer falling tail.
-      // One pair per breach warning, never a permanent loop.
+      // Play the evacuation recording dry and at fixed pitch, squad-wide.
+      if(sample('klaxon',bus,1.29,1))break;
+      // A codec failure must still leave the team an audible warning.
       for(const at of [0,.89]){
         for(const [hz,weight] of [[178,.225],[181,.105],[356,.109],[534,.055],[712,.024]]){
           const voice=tone(at,.87,weight,hz*.76,hz,'sine',.084,.37);

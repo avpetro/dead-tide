@@ -1,4 +1,5 @@
 import {kitAvailable} from 'tide/district-kit.js';
+import {wallHeight} from 'tide/buildings.js';
 // District architecture is generated from the collision pieces and gaps, with
 // each lot batched separately to keep the rest of the district cullable.
 import * as T from 'three';
@@ -435,7 +436,8 @@ export function buildLandmarks(scene,arena){
         place();continue;
       }
       const color=b.kind==='stairwall'||b.kind==='transom'?paint:b.kind==='sill'?trim:wall;
-      box(b.x,b.bottom+b.h*.5,b.z,b.w,b.h,b.d,color,b.kind==='wall'||b.kind==='partition'?'siding':'body');
+      const rise=wallHeight(b);
+      box(b.x,b.bottom+rise*.5,b.z,b.w,rise,b.d,color,b.kind==='wall'||b.kind==='partition'?'siding':'body');
       if(b.kind==='wall'||b.kind==='partition'){
         const h=style===3 ? .74 : style===1 ? .97 : 1.15;
         box(b.x,b.bottom+h/2,b.z,b.w+.017,h,b.d+.017,paint);

@@ -19,7 +19,7 @@ import {entries,inspectable,countFound} from 'tide/trail.js';
 import {squadMap} from 'tide/squad-map.js';
 import {parts} from 'tide/attachments.js';
 import {arenaFor,colors,drops,dist,nearby,nearRescue,guns,clamp,stats,tiers,benefits,slamRadius,blisterRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
-import {sound,setEnvironment,playFinish} from 'tide/audio.js';
+import {sound,setEnvironment,playFinish,warnWave} from 'tide/audio.js';
 const $=id=>document.getElementById(id),cache=new Map;
 function set(i,v){
   if(cache.get(i)===v)return;
@@ -383,7 +383,7 @@ export function feedback(e,p,s,me=p){
     if(b?.openInitially&&s.map==='fortress')gateFeedback(e,b,p,s,pan);
     else if(b&&dist(p,b)<24)sound(e.broken?'collapse':'plank',clamp(1-dist(p,b)/26,.12,1)*(e.broken?1:.87),pan(b))
   }
-  if(e.type==='wave')sound('airRaid',1);
+  if(e.type==='wave')warnWave(e.wave);
   if(e.type==='wave'&&!s.hunt){
     banner(e.title||'Wave '+String(e.wave).padStart(2,'0'),1720);
     if(e.twist)notice(e.twist+'  •  '+e.detail,3900);

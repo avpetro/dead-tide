@@ -9,25 +9,29 @@ const sides=[-1,1];
 
 function bays(k,h,light){
   const {at,box,shade,rod}=k;
+  // Bury the caps inside the slab. Extending them to the full collision
+  // height makes their top faces compete with the wood floor upstairs.
+  const top=h.hatch.floor-.16,post=.1,clearance=3.2;
   for(const b of h.pieces){
     if(b.kind!=='partition')continue;
     at(b.x,b.bottom,b.z,0,()=>{
-      const w=b.w,colour=b.z<0?0x356161:0x775037;
-      box(0,b.h/2,0,w,b.h,b.d,0xb9bcb0,'plaster');
+      // Only the end post should be visible from the central aisle.
+      const w=b.w-2*post,height=top-b.bottom,colour=b.z<0?0x356161:0x775037;
+      box(0,height/2,0,w,height,b.d,0xb9bcb0,'plaster');
       box(0,.58,0,w,1.16,b.d+.014,colour,'clapboard');
       for(const y of [.094,1.18,3.19])box(0,y,0,w,.097,b.d+.043,iron,'iron');
-      for(const s of sides)box((w/2-.05)*s,b.h/2,0,.1,b.h,b.d+.06,iron,'iron');
-      shade(0,.011,0,w+.7,1.14,true);
+      for(const s of sides)box((b.w-post)*s/2,height/2,0,post,height,b.d+.06,iron,'iron');
+      shade(0,.011,0,b.w+.7,1.14,true);
     });
   }
   for(const b of h.passages){
     at(b.x,b.floor,b.z,0,()=>{
-      const w=b.width;
-      box(0,3.5,0,w,.6,.224,0xbfbcab,'plaster');
+      const w=b.width,head=top-b.floor-clearance;
+      box(0,clearance+head/2,0,w,head,.224,0xbfbcab,'plaster');
       box(0,3.24,0,w,.096,.32,iron,'iron');
       for(const s of sides){
         const x=(w/2+.102)*s;
-        box(x,1.6,0,.202,3.2,.335,iron,'iron');
+        box(x,clearance/2,0,.202,clearance,.335,iron,'iron');
         box(x,.17,0,.23,.34,.36,0xb5aca2,'cement');
         rod([x,2.59,0],[x-.74*s,3.26,0],.075,iron,'iron',1,6);
       }
@@ -123,7 +127,8 @@ function details(k,light){
     }
     for(const j of [0,1,2])ring(.493,2.01,.146,.264+.041*j,.028,j===2?iron:brass,'trim');
     light.lamp(0,2.52,.62,3.4,0xffbd74,3.9);
-    mark(6,.083,.024,1.92,1.34,1.18,.225,true);
+    // Keep the floor scuff underneath the desk's contact shadow.
+    mark(6,.083,.012,1.92,1.34,1.18,.225,true);
   });
   // Inactive service gauges above the storage bench keep the center
   // console and its bright green displays easy to identify.

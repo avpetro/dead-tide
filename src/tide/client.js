@@ -26,7 +26,7 @@ import {syncWindowPanels,DT,move,clamp,arenaFor,solids,dist,sameLevel,clear,near
 import {graphics} from 'tide/render.js';
 import {rows,feedback,hud,notice} from 'tide/hud.js';
 import {airliftPose} from 'tide/airlift-path.js';
-import {setAudio,sound,updateFlyover,prepareAudio,setFeedbackVolume,previewSound} from 'tide/audio.js';
+import {setAudio,sound,warnWave,resetWarnings,updateFlyover,prepareAudio,setFeedbackVolume,previewSound} from 'tide/audio.js';
 const $=id=>document.getElementById(id);
 const world=$('world'),shell=$('shell'),dialog=$('dialog'),panel=$('panel');
 const saved=(id,fallback)=>{try{return localStorage.getItem('tide-'+id)??fallback}catch{return fallback}};
@@ -95,7 +95,7 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v25.0 • '+arena.name;
+  document.title='Dead Tide v25.1 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Signal room  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -315,7 +315,7 @@ function waiting(on){
 }
 function leave(txt=''){
   ++attempt;waiting(false);shared=listed=false;id=null;
-  shop.close();live=false;networkClock.stop();show('home');release();toggleAudio();engine?.reset();
+  shop.close();live=false;resetWarnings();networkClock.stop();show('home');release();toggleAudio();engine?.reset();
   const old=socket;socket=null;old?.close();state=p=null;prevLobby='';pending=[];seq=0;
   showSelection();
   if(!fileOnly){joinCode='';history.replaceState(null,'',location.pathname)}
@@ -389,7 +389,7 @@ function over(){
   }
   const title=resultTitle(state);
   const duration=Math.floor(state.age/60)+'m '+Math.floor(state.age%60)+'s';
-  shop.close();live=false;networkClock.stop();
+  shop.close();live=false;resetWarnings();networkClock.stop();
   show('over',heading(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+String(state.wave).padStart(2,'0'))+'  /  '+duration,title)+
     summary(state,id)+'<div id="list">'+rows(state,id,true)+'</div>'+
     (state.host===id?btn('start','Run it back',true):'<p>Waiting for the leader to restart.</p>')+btn('leave','Main menu'));
@@ -547,6 +547,8 @@ function update(s){
   // The shop prompt and purchases must agree even if the local view
   // has already predicted a few steps beyond the last confirmed location.
   shop.update(s,mine);
+  // Start with the entrance preview so the horn crests as the wave begins.
+  if(s.phase==='break'&&!s.paused&&s.timer<=2.4)warnWave(s.wave+1);
   const listener=spectator.select(s,p);
   for(const event of s.events){
     if(event.type==='seatPost'&&event.id===id&&mine.post===event.post){

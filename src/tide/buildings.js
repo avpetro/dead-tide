@@ -130,6 +130,14 @@ function baluster(k,w,x,y,z,hotel){
     if(hotel&&j%2===0)box(a,y+.456,z,.092,.093,.092,brass,'trim',0,0,.785);
   }
 }
+// The collision spans reach the next storey. Stop the visible interior
+// walls inside the slab shared by the rooms above, below both floor finishes.
+export function wallHeight(b){
+  if(b.bottom<3.8&&(b.kind==='partition'||b.kind==='transom'||b.kind==='stairwall'))
+    return Math.min(b.h,3.7-b.bottom);
+  return b.h;
+}
+
 function wallTrim(k,h,b,hotel,rnd,light){
   const {box,at,plane,shade,cyl,sign}=k;
   const c=h.style;
@@ -143,7 +151,8 @@ function wallTrim(k,h,b,hotel,rnd,light){
       baluster(k,length,0,0,0,hotel);
       return;
     }
-    box(0,b.h*.5,0,length,b.h,depth,finish,surface);
+    const rise=wallHeight(b);
+    box(0,rise*.5,0,length,rise,depth,finish,surface);
     if(b.kind==='lintel'||b.kind==='transom')return;
     for(const j of [-1,1]){
       if(!hotel&&outer&&j<0){
@@ -308,7 +317,8 @@ export function structure(k,a,h,light,furnish){
     if(b.wing!=null||b.kind==='barricade')continue;
     if(b.kind==='furniture'){furnish.furniture(b);continue}
     if(b.kind==='stairwall'){
-      box(b.x,1.87,b.z,b.w,3.74,b.d,hotel?0xb69b7c:0xcac1ae,'plaster');
+      const rise=wallHeight(b);
+      box(b.x,rise*.5,b.z,b.w,rise,b.d,hotel?0xb69b7c:0xcac1ae,'plaster');
       continue;
     }
     if(b.kind==='stairrail'){

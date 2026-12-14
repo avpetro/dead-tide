@@ -6,6 +6,7 @@ import {seed,TAU,H,clamp} from 'tide/scenery.js';
 import {districtMesh} from 'tide/sculpt.js';
 import {grove} from 'tide/vegetation.js';
 import {riverSurface} from 'tide/keep-river.js';
+import {keepSites} from 'tide/keep-sites.js';
 
 function mountains(scene,random){
   const pos=[],rgb=[],index=[];
@@ -101,6 +102,7 @@ function woodline(scene,mats,k,random,arena,light){
 
 function banks(k,wall,crossing){
   const {z0:inner,z1:outer}=crossing,steps=bankSteps;
+  const level=.006;
   for(let side=0;side<4;side++)k.at(0,0,0,side*H,()=>{
     // Rows are [distance, elevation, inner/outer contour weight, colour].
     // Each strip shares its edge vertices with the next. World-space UVs
@@ -112,7 +114,14 @@ function banks(k,wall,crossing){
         for(let j=0;j<n;j++){
           const [d,height,weight,tint]=rows[j];
           const r=d+Math.abs(weight)*contour(side,t,weight>0);
-          xyz.push(t*r,height,r);
+          // Recess the dry approaches beneath the lowered gates. Across
+          // the channel, the raised gravel lip must not poke through the
+          // narrow plank joints. Keep the wet edge shared with the river.
+          const track=clamp((crossing.w*.5+.6-Math.abs(t*r))/.4);
+          let y=height;
+          if(d<inner)y+=(-.022-height)*track*clamp((d-wall)/.25);
+          else if(d>outer)y-=height*track;
+          xyz.push(t*r,y,r);
           uv.push(t,j/(n-1));
           rgb.push(...new T.Color(tint).toArray());
           if(i&&j){
@@ -130,11 +139,11 @@ function banks(k,wall,crossing){
     }
     const left=[inner-1.16,0,-.8,0xb7bda4],right=[outer+1.16,0,.8,0xb7bda4];
     const stonesA=[inner-.46,.024,-1,0xb8afa0],stonesB=[outer+.46,.024,1,0xb8afa0];
-    strip('turf',[[wall,0,0,0x94b395],[inner-1.74,0,0,0xc3c6aa],left]);
+    strip('turf',[[wall,0,0,0x94b395],[wall+.25,0,0,0x94b395],[inner-1.74,0,0,0xc3c6aa],left]);
     strip('silt',[left,stonesA]);
-    strip('shingle',[stonesA,[inner-.18,.031,-1,0xc5c1ac],[inner+.08,-.004,-1,0x687e81]]);
-    strip('moat',[[inner,.006,-1,0xffffff],[outer,.006,1,0xffffff]]);
-    strip('shingle',[[outer-.08,-.004,1,0x687e81],[outer+.18,.031,1,0xc5c1ac],stonesB]);
+    strip('shingle',[stonesA,[inner-.18,.031,-1,0xc5c1ac],[inner-.016,.008,-1,0x718487],[inner,level,-1,0x687e81]]);
+    strip('moat',[[inner,level,-1,0xffffff],[outer,level,1,0xffffff]]);
+    strip('shingle',[[outer,level,1,0x687e81],[outer+.18,.031,1,0xc5c1ac],stonesB]);
     strip('silt',[stonesB,right]);
     strip('turf',[right,[outer+2,0,0,0xc3c6aa],[36,0,0,0xc5debc],[46,0,0,0x90ab91],[90,0,0,0x465450]]);
   });
@@ -151,7 +160,7 @@ function bankMaterials(mats){
     s.uniforms.pebbles={value:stone.map};
     s.vertexShader='varying float stony;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      stony=position.y/.024;`);
+      stony=clamp(position.y/.024,0.,1.);`);
     s.fragmentShader='varying float stony;uniform sampler2D grass,pebbles;\n'+s.fragmentShader
       .replace('#include <map_fragment>',`
         vec3 soil=sqrt(texture2D(map,vMapUv).rgb);
@@ -183,7 +192,7 @@ function crossings(k,light,random,crossing){
     }
     // Continuous timber from the drawbridge toe to the dry landing.
     const length=d+.45,n=32;
-    box(0,.004,inner+length/2,w,.018,length,0x4c3f36,'iron');
+    box(0,.009,inner+length/2,w,.03,length,0x4c3f36,'iron');
     for(let i=0;i<n;i++){
       const z=inner+(i+.5)*length/n;
       box(0,.016,z,w,.052,length/n-.012,[0xb59073,0xd3b291,0xbba388][i%3],'clapboard');
@@ -216,10 +225,18 @@ export function forest(scene,arena,mats,k,light){
   banks(k,arena.houses[0].x1,crossing);
   crossings(k,light,random,crossing);
   woodline(scene,mats,k,random,arena,light);
+  const fields=keepSites().filter(s=>s.type==='field');
+  const towers=arena.houses[0].towers;
   for(let i=0;i<2800;i++){
     const a=random()*TAU,r=16+random()*36,x=r*Math.cos(a),z=r*Math.sin(a);
     const d=Math.max(Math.abs(x),Math.abs(z)),t=Math.min(Math.abs(x),Math.abs(z));
-    if(d<arena.houses[0].x1+.35||d>crossing.z0-.69&&d<crossing.z1+.69||t<2.4&&d<26)continue;
+    if(d<arena.houses[0].x1+.35||d>crossing.z0-1.01&&d<crossing.z1+1.01||t<2.5&&d<26)continue;
+    // Keep cards out of tower walls, painted build rings and fence feet.
+    if(towers.some(b=>Math.abs(x-b.x)<b.w/2+.35&&Math.abs(z-b.z)<b.d/2+.35))continue;
+    if(fields.some(b=>{
+      const dx=Math.abs(x-b.x),dz=Math.abs(z-b.z);
+      return dx*dx+dz*dz<1.35**2||(b.dx?dx<.49&&dz<.5*b.width+.36:dz<.49&&dx<.5*b.width+.36);
+    }))continue;
     if(r>43&&random()>.67)hedge(x,0,z,.77+random()*1.23);
     else shoot(x,-.03,z,.25+random()*(r>36?1.11:.45));
   }

@@ -29,6 +29,19 @@ function livery(mats){
   // Neutralise the red clay slightly under the warm exterior lights.
   mats.photo('ashlar','castle_brick_07',4.15,1.72,.91,.72,'castle_brick_07N').color.setHex(0xa5cbe6);
   mats.flat('beacon',null).userData.gain=4.7;
+  // Filter the expansion joints by pixel footprint. The old 4 mm raised
+  // strips crossed one another and broke into black dots at shallow angles.
+  const slab=mats.all.slab=mats.all.cement.clone();
+  slab.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 metres=vMapUv*${slab.userData.unit.toFixed(3)};
+      vec2 joint=abs(fract(metres*.25)-.5)*4.;
+      vec2 pixel=max(fwidth(metres),vec2(.0001));
+      vec2 coverage=clamp((.011-joint)/pixel+.5,0.,1.);
+      coverage=min(coverage,.022/pixel);
+      diffuseColor.rgb*=1.-.46*max(coverage.x,coverage.y);`);
+  };
 }
 
 function lantern(k,light,x,y,z){
@@ -78,7 +91,8 @@ function ramparts(k,h,light,a){
       const x=(lo+hi)*.5;
       box(x,3.79,outward,hi-lo,.27,.49,ash,'cement');
       box(x,7.68,outward,hi-lo,.47,.66,ash,'ashlar');
-      box(x,7.97,outward,hi-lo,.138,.8,edge,'cement');
+      // The outer coping needs a visible lip above the roof at 8.04 m.
+      box(x,7.986,outward,hi-lo,.17,.8,edge,'cement');
       box(x,7.795,outward+.34,hi-lo,.102,.062,green,'trim');
     }
     for(let j=-7;j<=7;j++){
@@ -131,14 +145,15 @@ function stairs(k,s,light){
     for(let i=0;i<20;i++){
       const y=(i+1)*.19,z=-4+(i+.5)*.4;
       box(0,y*.5,z,s.w,y,.4,0x9a9287,'cement');
-      box(0,y,z,s.w,.026,.419,0xb8b3a5,'cement');
+      box(0,y,z,s.w,.026,i===19?.4:.419,0xb8b3a5,'cement');
       box(0,y+.009,z-.2,s.w,.028,.046,ochre,'trim');
     }
     for(const side of sides){
       const x=(s.w/2+.1)*side;
       for(let i=0;i<10;i++){
         const h=(i+1)*.38;
-        box(x,h/2,-3.6+i*.8,.2,h,.8,ash,'ashlar');
+        const curb=i===9?h-.08:h;
+        box(x,curb/2,-3.6+i*.8,.2,curb,.8,ash,'ashlar');
         cyl(x,h+.39,-3.6+i*.8,.036,.98,iron,'iron',7);
         cyl(x,4.28,-3.6+i*.8,.037,.96,iron,'iron',7);
       }
@@ -147,7 +162,8 @@ function stairs(k,s,light){
     }
     for(let i=-3;i<=3;i++)box(i*.48,4.28,-4.1,.067,.94,.067,iron,'iron');
     for(const y of [3.9,4.32,4.76])box(0,y,-4.1,s.w+.18,.095,.14,y>4.7?ochre:iron,'iron');
-    box(0,1.9,4.1,s.w,3.8,.2,ash,'ashlar');
+    // End the support inside the landing slab, below the parquet.
+    box(0,1.86,4.1,s.w,3.72,.2,ash,'ashlar');
     for(const z of [-2.8,2.6])light.lamp(0,z*.475+3.5,z,6,0xffc791,5.3);
   });
 }
@@ -159,6 +175,12 @@ function deck(k,y,t,hole,mat,h){
     const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
     box(x,y-t/2-.01,z,w,t,d,0xb6b1a3,'cement');
     plane(x,y,z,w,d,y<5?0x7f868d:0xb5bcbc,mat,0,-H);
+  }
+  // Exposed ends of the finish at the stair and hatch. Close the 1 cm
+  // slit above the structural slab without laying a second top face.
+  for(const s of sides){
+    plane(hole.x+s*hole.w/2,y-.005,hole.z,hole.d,.01,iron,'trim',-s*H);
+    plane(hole.x,y-.005,hole.z+s*hole.d/2,hole.w,.01,iron,'trim',s>0?PI:0);
   }
 }
 
@@ -183,13 +205,9 @@ function gallery(k){
   });
 }
 
-function interior(k,h,light){
+export function stationInterior(k,h,light){
   const {plane,box,at}=k;
-  plane(0,0,0,h.w,h.d,0xacaea9,'cement',0,-H);
-  // Cast slab joints. Continue the central aisle into each gate.
-  for(const a of [0,H])at(0,0,0,a,()=>{
-    for(let j=-3;j<=3;j++)if(j)box(4*j-Math.sign(j)*2,.002,0,.022,.004,26,0x55534d,'cement');
-  });
+  plane(0,0,0,h.w,h.d,0xacaea9,'slab',0,-H);
   deck(k,3.8,.184,h.stair,'wood',h);
   deck(k,roofHeight,.43,h.hatch,'cement',h);
   stairs(k,h.stair,light);
@@ -200,7 +218,7 @@ function interior(k,h,light){
     at(0,0,-.77,0,()=>ladderRails(k,y,true));
     for(const s of sides){
       box(0,y-.013,s,2.25,.048,.148,ochre,'trim');
-      box(s,y-.013,0,.148,.048,2,ochre,'trim');
+      box(s,y-.013,0,.148,.048,1.852,ochre,'trim');
       for(let i=-4;i<=4;i++)box(.2*i,y+.013,s,.103,.011,.14,0x484339,'trim');
     }
     light.lamp(0,2,0,5.5,0x85edd7,3.8);
@@ -280,7 +298,7 @@ export function buildKeep(scene,a){
   const k=workshop(scene,mats),light=worldLight(scene,a,k,mats);
   const h=a.houses[0],water=forest(scene,a,mats,k,light);
   ramparts(k,h,light,a);k.flush('Blackpine battlements');
-  interior(k,h,light);generator(k,light);
+  stationInterior(k,h,light);generator(k,light);
   stationRooms(k,h,light,a.blocks.find(b=>b.kind==='radio'));
   k.flush('Blackpine Station');
   light.finish();

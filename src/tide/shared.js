@@ -174,11 +174,21 @@ export function slide(p,dx,dz,r=R,solid=pierSolids){
   for(const b of column)if(p.x>b.x0-r&&p.x<b.x1+r&&p.z>b.z0-r&&p.z<b.z1+r)p.z=p.z<b.z?b.z0-r:b.z1+r;
   if(solid.houses)p.floor=elevation(p,solid);
 }
+// Reserve the slab and the standing camera's full clearance.
+const stairHeadroom=storey-.2-1.82;
+const stairDepth=(p,a)=>a.dir>0?p.z-a.z0:a.z1-p.z;
 // A survivor slides around corners with a circular footprint. The horde
 // retains a conservative rectangular sweep matching the navigation graph.
 function walk(p,dx,dz,solid){
   const oldFloor=p.floor||0,feet=oldFloor+p.y;
   const indoors=oldFloor>0&&houseAt(p,solid);
+  // A running jump down the stairs can outpace the fall. Treat the low
+  // edge of the gallery as a wall only while the head is above its soffit.
+  // Keep gravity and sideways movement live until the body can pass under.
+  if(p.y>0&&feet>stairHeadroom&&indoors?.stair&&inside(p,indoors.stair)){
+    const a=indoors.stair,room=Math.max(0,stairDepth(p,a)-R);
+    if(dz*a.dir< -room)dz=-a.dir*room;
+  }
   const high=feet>=roofHeight-.001;
   const slope=oldFloor>roofHeight&&!p.y&&solid.rooftop.find(b=>b.slope&&
     toBox(p,b)<R&&Math.abs(oldFloor-platformHeight(b,p))<.015);
@@ -452,7 +462,16 @@ export function move(p,i,solid=pierSolids,dt=DT){
   if(jump&&(standing||p.ledge>0)){
     p.vy=6.45;p.queuedJump=p.ledge=0;
   }
+  const rising=p.vy>0;
   p.y=Math.max(0,p.y+(p.vy-8*dt)*dt);p.vy=p.y?p.vy-16*dt:0;
+  // A jump from a lower tread may still be rising after it clears the
+  // edge. Stop the ascent against the underside, without losing the run.
+  if(rising&&p.floor<stairHeadroom&&p.floor+p.y>stairHeadroom){
+    const a=houseAt(p,solid)?.stair;
+    if(a&&(!inside(p,a)||stairDepth(p,a)<R-1e-6)){
+      p.y=stairHeadroom-p.floor;p.vy=0;
+    }
+  }
   // A low annex has .16 m of roof and needs 1.82 m of standing
   // clearance, including the camera's step and landing motion.
   if(!p.floor&&p.y>0&&solid.wings){
