@@ -1,3 +1,4 @@
+import {kitAvailable} from 'tide/district-kit.js';
 // District architecture is generated from the collision pieces and gaps, with
 // each lot batched separately to keep the rest of the district cullable.
 import * as T from 'three';
@@ -689,6 +690,7 @@ export function buildLandmarks(scene,arena){
     // Different rooflines still identify the districts through fog and above
     // the old centre blocks. Leave clearance under Blackwater's high gantries.
     // Keep the route from each ladder clear around the central roof plant.
+    if(kitAvailable()){flush(home.name);continue}
     function setBack(sx,sy,sz){
       pose.scale(scale.set(sx,sy,sz)).setPosition(x,7.8*(1-sy),z);
     }

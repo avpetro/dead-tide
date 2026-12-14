@@ -1,3 +1,4 @@
+import {installDistrict} from 'tide/district-kit.js';
 import {halo} from 'tide/yard.js';
 import {keepsakes} from 'tide/keepsakes.js';
 import * as T from 'three';
@@ -82,6 +83,7 @@ export function buildCrossroads(scene,a){
   if(hotel||a.id==='ashfield'){
     for(const h of a.houses){
       annexArchitecture(k,a,h,light);
+      installDistrict(k,a,h);
       structure(k,a,h,light,furnish);
     }
   }else{
@@ -89,6 +91,7 @@ export function buildCrossroads(scene,a){
     hall=buildHall(scene,a);
     for(const h of a.houses){
       annexArchitecture(k,a,h,light);
+      installDistrict(k,a,h);
       k.flush(h.name);
       for(const door of h.doors)light.lamp(door.x,2.67,door.z,4.7,0xffc985,1.65);
       for(const y of [2.92,6.74])light.lamp(h.x,y,h.z,7.85,0xffcd86,2.9);

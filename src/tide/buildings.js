@@ -1,3 +1,4 @@
+import {kitAvailable} from 'tide/district-kit.js';
 import {dressWall,dressWindow,occupied,serviceWall} from 'tide/keepsakes.js';
 import {H,PI,TAU,seed,clamp} from 'tide/scenery.js';
 const ivory=0xf1ecdf,bronze=0xa3773d,brass=0xd6ac64,walnut=0x482c20,
@@ -148,7 +149,7 @@ function wallTrim(k,h,b,hotel,rnd,light){
       if(!hotel&&j===1&&outer){
         // Lower storey curtains and unbroken sashes identify which
         // openings are passable. All upper sashes are genuinely open.
-        if(!b.bottom&&length>2.37){
+        if(!b.bottom&&length>2.37&&!kitAvailable()){
           const n=Math.floor(length/3.7)||1;
           for(let i=0;i<n;i++){
             const x=(i+.5)*length/n-length*.5;
@@ -228,7 +229,7 @@ function doorTrim(k,h,q,hotel,light,n){
         box(0,3.092,0,w,.068,.113,hotel?bronze:ivory,'trim');
         if(!hotel&&n%4!==1)k.mark(10,0,2.71,.179,w-.11,.82);
         if(!hotel&&n%4===0)k.mark(8,-w*.327,2.29,.107,w*.25,1.83);
-        if(!hotel&&q.front)for(const j of [-1,1]){
+        if(!hotel&&q.front&&!kitAvailable())for(const j of [-1,1]){
           box(j*(w*.5+.317),2,.219,.411,2.52,.118,paint[h.style],'paint');
           for(let i=0;i<10;i++)box(j*(w*.5+.317),.981+i*.223,.283,.36,.124,.05,paint[h.style],'trim',0,.23);
         }
@@ -298,8 +299,8 @@ export function structure(k,a,h,light,furnish){
       cyl(h.x+j*(h.w/2+.081),3.86,h.z+v*(h.d/2-.37),.07,7.58,0x797d76,'trim',8);
     }
   }
-  if(hotel)hvac(k,roof);
-  else{rafters(k,h,roof);porch(k,h,light);frontGable(k,h,roof)}
+  if(hotel){if(!kitAvailable())hvac(k,roof)}
+  else{if(!kitAvailable())rafters(k,h,roof);porch(k,h,light);frontGable(k,h,roof)}
   for(const b of h.pieces){
     if(b.wing!=null||b.kind==='barricade')continue;
     if(b.kind==='furniture'){furnish.furniture(b);continue}

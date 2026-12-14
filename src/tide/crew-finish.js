@@ -65,8 +65,9 @@ const apply=`
     float filigree=paint*min(1.,design.g*1.8);
     vec3 weave=mix(baseCoat*depth,inlay,min(1.,design.r*1.28)*paint);
     vec3 enamel=mix(weave,thread,filigree);
-    diffuseColor.rgb=mix(enamel,vec3(.46,.47,.44),design.b*.58)*(vPanelData.y/192.);
-    crewGlow=thread*(filigree*(.42+.09*sin(crewPhase*flow.w))+(polish>.8?.11:0.)
+    vec3 dye=mix(enamel,vec3(.46,.47,.44),design.b*.58)*(vPanelData.y/192.);
+    diffuseColor.rgb=mix(diffuseColor.rgb,dye,carry?.82:.57);
+    crewGlow=.6*thread*(filigree*(.42+.09*sin(crewPhase*flow.w))+(polish>.8?.11:0.)
       +polish*shine*(.06+.44*filigree));
   }
 `;
