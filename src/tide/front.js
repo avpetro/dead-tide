@@ -8,16 +8,16 @@ const $=id=>document.getElementById(id);
 const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
-  fortress:['Northern woods','Forest siege','Protect the generator. Build defenses, fortify windows and call in rooftop supplies.'],
+  fortress:['Northern woods','Forest siege','Defend the generator against waves from the woods. Board gates and build on the roof.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
   town:['Fountain square','Sundown','Carry medicine through market alleys. Protect the courier.'],
   blackwater:['Flooded marsh','Low visibility','Light the beacons and find your way across the flooded marsh.'],
   pier:['Cargo terminal','High tide','Open cargo gates to cut a path through the container yards.']
 };
-const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly',fortress:'Fortress'};
+const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
 let district='ashfield';
-const terrain={fortress:'Fortress',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
+const terrain={fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
 const districtPatch={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 const difficultyInfo={
   survival:['Survival','24s','Standard damage'],
@@ -76,6 +76,10 @@ function describe(){
   const entry=difficultyInfo[difficulty],weekly=!!challenge;
   for(const b of document.querySelectorAll('[data-expedition]'))b.setAttribute('aria-pressed',String(mode===b.dataset.expedition));
   for(const b of document.querySelectorAll('[data-tier]'))b.setAttribute('aria-pressed',String(difficulty===b.dataset.tier));
+  const station=arena.id==='fortress';
+  $('dt-district').textContent=arena.name;
+  $('dt-size').hidden=path!=='host'||station;
+  $('dt-run-desc').previousElementSibling.hidden=station;
   $('dt-tier').hidden=weekly;
   $('dt-weeks').hidden=!weekly;
   $('dt-weeks').disabled=!weekly;
@@ -84,7 +88,7 @@ function describe(){
     (hunt?'':(mode==='fortress'?parseInt(entry[1])+6+'s':entry[1])+' to resupply · ')+entry[2];
   $('dt-run-desc').textContent=weekly?arena.name+' · '+entry[0]+' · 8 waves':
     hunt?'Fight a boss now. Rematches rotate all three.':
-    mode==='fortress'?'Endless defense · 1–4 players · $1,100 each.':
+    mode==='fortress'?'Endless defense  ·  $1,100 per survivor':
     mode==='endless'?'Hold a new building each wave. No extraction.':'Hold a building each wave. Extract after eight.';
   const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt)||{};
   p.querySelector('span').textContent=s.badges?.length?'Records · '+s.badges.length:'Records';
@@ -101,55 +105,89 @@ function resetWeek(){
   if(!Object.hasOwn(difficultyInfo,difficulty))difficulty='survival';
   mode='survival';
 }
+let path='solo';
+const routes={solo:['Solo','Start solo'],host:['Private co-op','Create private lobby'],public:['Public co-op','Open public lobby']};
+function navigate(view,next=path){
+  path=next;
+  const shell=$('shell');
+  shell.dataset.stage=view;
+  for(const pane of $('home').querySelectorAll('[data-pane]'))pane.hidden=pane.dataset.pane!==view;
+  if(view==='maps'){
+    $('dt-path').textContent=routes[path][0];
+    const start=$('dt-deploy');
+    start.dataset.do=path;
+    start.querySelector('span').textContent=routes[path][1];
+    $('dt-size').hidden=path!=='host'||arena.id==='fortress';
+    const chosen=$('dt-grid').querySelector('[aria-pressed=true]');
+    if(chosen)chosen.focus({preventScroll:true});
+    const grid=$('dt-grid');
+    if(chosen&&grid.scrollHeight>grid.clientHeight)grid.scrollTop=chosen.offsetTop;
+  }
+  shell.scrollTop=0;
+}
+function back(){
+  const {stage}=$('shell').dataset;
+  if(stage==='maps'&&path!=='solo')navigate('coop');
+  else navigate('title');
+}
 function setup(options){
   handlers=options;
   if(booted)return;
   booted=true;
-  const home=$('home'),menu=home.querySelector('.menu'),choices=home.querySelector('.choices');
-  const mast=document.createElement('div');mast.className='dt-mast';
-  const eyebrow=home.querySelector('.eyebrow');
-  eyebrow.innerHTML='<b class="slashes"></b>Co-op zombie survival &nbsp; / &nbsp; v20.0';
-  mast.append(eyebrow,home.querySelector('h1'),menu);
-  const maps=choices.querySelector('[aria-label="Map"]');
-  maps.className='dt-maps';
-  maps.querySelector('span').remove();
-  [...maps.querySelectorAll('[data-map]')].forEach((b,i)=>{
-    const a=arenaFor(b.dataset.map);
-    b.innerHTML='<span><small>0'+(i+1)+' / '+terrain[a.id].toUpperCase()+'</small><strong>'+a.name+'</strong></span>'+miniPlan(a);
-    b.title=labels[a.id][2];
-    b.setAttribute('aria-label',a.name);
-    b.addEventListener('click',()=>{if(challenge)resetWeek()});
-  });
-  const hint=choices.querySelector('#modehint');
+  const home=$('home'),shell=$('shell'),call=home.querySelector('.callname');
+  const shared=home.querySelector('[data-do=shared]'),offline=shared.hidden;
+  const maps=home.querySelector('[aria-label="Map"]'),hint=$('modehint');
   hint.hidden=true;
-  choices.remove();
-  const controls=document.createElement('div');controls.className='dt-board';
-  controls.innerHTML='<div class="dt-briefing">'+title('01','District')+'<span id="dt-map-intel"></span><button id="dt-open-map" type="button">View plans '+svg('next')+'</button></div>'+
-    '<div class="dt-front-spec">'+
-      '<div>'+title('02','Run')+'<div class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>(id==='weekly'?svg(id):'')+modes[id])+'</div><p id="dt-run-desc"></p></div>'+
-      '<div>'+title('03','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier" class="dt-front-tabs" role="group" aria-label="Difficulty">'+buttons('tier',difficultyInfo,(id,i)=>'<i aria-hidden="true">'+'<b></b>'.repeat(i+1)+'</i>'+difficultyInfo[id][0])+'</div>'+
-      '<select id="dt-weeks" hidden aria-label="Challenge week"></select><p id="dt-tier-desc"></p></div>'+
-      '<div>'+title('04','Support kit <span class="dt-hotkey">T</span>')+'<div id="dt-kits" class="dt-front-tabs" role="group" aria-label="Starting support kit">'+buttons('dtkit',Object.fromEntries(kitOrder.map(k=>[k,1])),id=>svg(id)+fieldKits[id].name)+'</div><p id="dt-kit-desc"></p></div>'+
-    '</div>';
-  const solo=menu.querySelector('[data-do=solo]'),shared=menu.querySelector('[data-do=shared]');
-  menu.querySelector('.party').prepend(solo);solo.textContent='Play solo';
-  if(shared.hidden){
-    menu.prepend(solo);
-    solo.classList.add('primary');
-    menu.insertBefore(menu.querySelector('.callname'),solo);
-  }else{
-    shared.querySelector('span').innerHTML='Search for game<small>Find open squads by player or map</small>';
-    const host=menu.querySelector('[data-do=host]'),join=menu.querySelector('[data-do=join]');
-    host.textContent='Open lobby';host.dataset.do='public';host.title='Create a public four-player lobby';
-    join.textContent='Private play';join.dataset.do='host';join.title='Host privately or enter an invite';
-    shared.querySelector('b').innerHTML='1–4 '+svg('next');
+  const mast=document.createElement('section');
+  mast.className='dt-mast';mast.dataset.pane='title';
+  const eyebrow=home.querySelector('.eyebrow');
+  eyebrow.innerHTML='<b class="slashes"></b>Zombie survival';
+  const play=document.createElement('div');
+  play.className='dt-play';
+  const action=(label,icon,attr,main=false)=>'<button type="button" class="action'+(main?' primary':'')+'" '+attr+'><svg aria-hidden="true"><use href="#'+icon+'"/></svg><span>'+label+'</span>'+svg('next')+'</button>';
+  play.innerHTML=action('Play solo','solo','data-view="solo"',true)+action('Play co-op','squad','data-view="coop"');
+  mast.append(eyebrow,home.querySelector('h1'),play);
+  const coop=document.createElement('section');
+  coop.dataset.pane='coop';coop.className='dt-mast dt-coop';
+  const backButton='<button class="dt-return-home" type="button" data-view="back">← &nbsp; Back</button>';
+  coop.innerHTML=backButton+'<h2>Play co-op</h2><div class="dt-play">'+
+    action('Host private','squad','data-view="host"',true)+action(offline?'Join with code':'Join by invite','solo','data-do="join"')+
+    (offline?'':'<div class="dt-caption">Public games</div>'+action('Open public lobby','squad','data-view="public"'))+'</div>';
+  const stack=coop.querySelector('.dt-play');
+  stack.prepend(call);
+  shared.classList.remove('primary');
+  shared.innerHTML='<svg aria-hidden="true"><use href="#squad"/></svg><span>Search for game</span>'+svg('next');
+  stack.insertBefore(shared,stack.querySelector('[data-view=public]'));
+  maps.id='dt-grid';maps.className='';
+  maps.querySelector('span').remove();
+  for(const b of maps.querySelectorAll('[data-map]')){
+    const a=arenaFor(b.dataset.map);
+    b.innerHTML='<span><small>'+terrain[a.id]+'</small><strong>'+a.name+'</strong></span>'+miniPlan(a);
+    b.style.setProperty('--cover','var(--art-'+a.id+')');
+    b.title=labels[a.id][2];b.setAttribute('aria-label',a.name);
+    b.addEventListener('click',()=>{if(challenge)resetWeek()});
   }
-  controls.firstChild.after(maps);
-  home.replaceChildren(mast,controls,hint);
+  maps.prepend(maps.querySelector('[data-map=fortress]'));
+  const controls=document.createElement('section');
+  controls.dataset.pane='maps';controls.className='dt-deck';
+  controls.innerHTML='<div class="dt-browse"><div class="dt-route">'+backButton+'<span id="dt-path"></span></div>'+
+      '<div class="dt-map-head"><h2>Choose a map</h2><button id="dt-open-map" type="button">Floor plans '+svg('next')+'</button></div></div>'+
+    '<div class="dt-brief">'+
+      '<div><h3 id="dt-district"></h3><p id="dt-map-intel"></p></div>'+
+      '<div>'+title('01','Mode')+'<div class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>modes[id])+'</div><p id="dt-run-desc"></p></div>'+
+      '<div>'+title('02','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier" class="dt-front-tabs" role="group" aria-label="Difficulty">'+buttons('tier',difficultyInfo,(id,i)=>'<i aria-hidden="true">'+'<b></b>'.repeat(i+1)+'</i>'+difficultyInfo[id][0])+'</div>'+
+      '<select id="dt-weeks" hidden aria-label="Challenge week"></select><p id="dt-tier-desc"></p></div>'+
+      '<div>'+title('03','Support kit <span class="dt-hotkey">T</span>')+'<div id="dt-kits" class="dt-front-tabs" role="group" aria-label="Starting support kit">'+buttons('dtkit',Object.fromEntries(kitOrder.map(k=>[k,1])),id=>svg(id)+fieldKits[id].name)+'</div><p id="dt-kit-desc"></p></div>'+
+      '<label id="dt-size">Squad size <select id="dt-capacity"><option value="4">4 players</option><option value="5">5 players</option></select></label>'+
+      '<button class="action primary" type="button" id="dt-deploy"><span></span>'+svg('next')+'</button>'+
+    '</div>';
+  controls.querySelector('.dt-browse').append(maps);
+  home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
-  $('shell').classList.add('dt-front');
+  shell.classList.add('dt-front');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V21.0</strong>');
   installGuide(handlers);
-  $('shell').querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
+  shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
   if(handlers.weekly){
     for(let offset=0;offset>=-3;offset--){
@@ -160,11 +198,16 @@ function setup(options){
     }
     $('dt-weeks').onchange=()=>pickWeek($('dt-weeks').value);
   }else controls.querySelector('[data-expedition=weekly]').disabled=true;
-  controls.addEventListener('click',event=>{
-    if($('shell').classList.contains('busy'))return;
+  home.addEventListener('click',event=>{
+    if(shell.classList.contains('busy'))return;
     const b=event.target.closest('button');if(!b)return;
-    const {expedition,tier,dtkit}=b.dataset;
-    if(expedition){
+    const {expedition,tier,dtkit,view}=b.dataset;
+    if(view){
+      handlers.click();
+      if(view==='back')back();
+      else if(view==='coop')navigate('coop');
+      else navigate('maps',view);
+    }else if(expedition){
       if(expedition==='weekly'){
         if(!challenge)pickWeek(0);
         return;
@@ -172,12 +215,12 @@ function setup(options){
       if(challenge)resetWeek();
       mode=expedition;
       save('mode',mode==='hunt'?'hunt':'survival');save('endless',mode==='endless'?'1':'0');
-      handlers.onSelect(mode==='fortress'?'fortress':district,mode==='hunt');
+      handlers.onSelect(district,mode==='hunt');
     }else if(tier&&!challenge){
       difficulty=tier;save('difficulty',tier);describe();
     }else if(dtkit)pickKit(dtkit);
   });
-  pickKit(kit);
+  pickKit(kit);navigate('title');
 }
 function select(next,isHunt=false){
   if(!booted)return;
@@ -189,8 +232,7 @@ function select(next,isHunt=false){
   else if(mode==='hunt'||mode==='fortress')mode='survival';
   const [place,sun,description]=labels[arena.id];
   $('zone').textContent=place+'  /  '+sun;
-  $('dt-map-intel').textContent=hunt?'Track the boss through '+arena.name+'. Watch for phase changes.':
-    challenge||arena.id==='fortress'?description:place+' · '+sun+' · Keep a defender in the marked building. Restock on 1F.';
+  $('dt-map-intel').textContent=description;
   describe();
 }
 function selection(){
@@ -200,12 +242,7 @@ function settingsLine(a,opts,isHunt){
   const run=a.id==='fortress'?'Fortress':opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
   return [a.name,run,(difficultyInfo[opts?.difficulty]||difficultyInfo.survival)[0]].join(' · ');
 }
-function caption(element,text){
-  if(!element)return;
-  const mark=document.createElement('b');mark.className='slashes';
-  element.replaceChildren(mark,text);
-}
-function form(join){
+function form(){
   const form=$('entry'),submit=form.querySelector('button[type=submit]');
   const picker=document.createElement('div');picker.className='dt-kit-picker';
   picker.innerHTML='<label for="dt-prekit">Starting support kit</label><select id="dt-prekit"></select><p role="status"></p>';
@@ -215,28 +252,6 @@ function form(join){
   const update=()=>{pickKit(list.value);picker.querySelector('p').textContent=fieldKits[kit].desc};
   list.onchange=update;update();
   submit.before(picker);
-  if(!join){
-    caption($('panel').querySelector('.eyebrow'),settingsLine(arena,selection(),hunt));
-    const local=document.querySelector('[data-do=shared]').hidden;
-    $('panel').querySelector('p').textContent=(local?'Share the room code.':'Share one invite link.')+' The squad size includes you.';
-  }
-}
-function lobby(state,id){
-  const panel=$('panel'),a=arenaFor(state.map);
-  const header=panel.querySelector('.eyebrow');
-  caption(header,settingsLine(a,state.options,state.hunt));
-  const entries=panel.querySelectorAll('#list .person');
-  state.players.forEach((p,i)=>{
-    const badge=document.createElement('span');
-    if(!entries[i]||!fieldKits[p.kit])return;
-    badge.textContent=fieldKits[p.kit].name;
-    badge.className='dt-kit-name';badge.title=fieldKits[p.kit].desc;
-    entries[i].append(badge);
-    if(state.dedicated&&p.id!==state.host){
-      const note=entries[i].querySelector('small');
-      if(note){note.textContent=state.ready?.includes(p.id)?'READY':'JOINED';if(state.ready?.includes(p.id))note.style.color='#73ebc4'}
-    }
-  });
 }
 function openStats(){
   const modal=document.createElement('dialog');
@@ -267,7 +282,7 @@ function openStats(){
       const item=document.createElement('span');item.innerHTML='<svg><use href="#mark"/></svg>';item.append(String(badge));badges.append(item);
     }
     const objectives=[
-      hunt?['Boss hunter','Defeat a boss.']:[districtPatch[arena.id],arena.id==='fortress'?'Reach wave 9 at Blackpine Keep.':'Defend three buildings or complete three weekly contracts in one run.'],
+      hunt?['Boss hunter','Defeat a boss.']:[districtPatch[arena.id],arena.id==='fortress'?'Reach wave 9 at Blackpine Station.':'Defend three buildings or complete three weekly contracts in one run.'],
       ['Carpenter','Make three repairs in one run.'],
       ['Lifeline','Rescue two squadmates in one run.'],
       ['Wingmate','Earn 15 assists in one run.'],
@@ -290,4 +305,4 @@ function openStats(){
   };
   modal.onclose=()=>modal.remove();modal.showModal();
 }
-export const front={setup,select,selection,form,lobby,setKit:pickKit};
+export const front={setup,select,selection,form,navigate,back,settingsLine,setKit:pickKit};

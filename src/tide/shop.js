@@ -264,7 +264,9 @@ export function startShop(sendBuy,onClose){
   }
 
   function message(text,style=''){
-    note.textContent=text===normal&&snapshot?.phase==='wave'?'Combat is live. Taking damage closes the shop.':text===normal&&tab?hints[tab]:text;note.className=style;
+    note.textContent=text===normal&&snapshot?.keep?
+      (snapshot.phase==='wave'?'LIVE  ·  ':'')+'Guns, ammo and supplies arrive on the roof in 10s. Collect with E. Upgrades apply here.':
+      text===normal&&snapshot?.phase==='wave'?'Combat is live. Taking damage closes the shop.':text===normal&&tab?hints[tab]:text;note.className=style;
     noticeUntil=text===normal?0:performance.now()+3000;
   }
   function price(item,cost,action='',blocked=''){
@@ -384,7 +386,11 @@ export function startShop(sendBuy,onClose){
       const reply=snapshot.events?.find(e=>e.id===p.id&&['notice','forged'].includes(e.type)&&e.text);
       // In a shared match another player's discovery can change our credits
       // while a purchase is in transit. Wait for the requested effect.
-      if(confirmed(p)){
+      const cargo=snapshot.keep?.deliveries?.find(q=>q.id===p.id);
+      const previous=orderSnapshot.keep?.deliveries?.find(q=>q.id===p.id);
+      if(cargo&&cargo.items.length>(previous?.items.length||0)){
+        message('Ordered  ·  Roof in '+Math.ceil(cargo.eta)+'s  ·  E to collect','dt-confirmed');pending='';orderSnapshot=null;
+      }else if(confirmed(p)){
         const current=p.loadout.find(g=>g.id===p.gun);
         const result=orderText?orderText:pending==='forge'?guns[p.gun].name+' upgraded to level '+current.level+'. Ammo refilled.':
           pending==='armor'?'Armor upgraded. Incoming damage reduced by '+percent(armorReduction[p.armor])+'.':

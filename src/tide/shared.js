@@ -73,7 +73,7 @@ export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const storey=3.8;
 export const inside=(a,b)=>a.x>=b.x0&&a.x<=b.x1&&a.z>=b.z0&&a.z<=b.z1;
-export const blisterRadius=6.4;
+export const blisterRadius=9;
 export const sameLevel=(a,b)=>Math.abs((a.floor||0)-(b.floor||0))<1.1;
 // A walker crossing the suspended galleries still belongs to the upper
 // level. Ground traffic directly below keeps its own route and collision.
@@ -386,6 +386,11 @@ export function move(p,i,solid=pierSolids,dt=DT){
   // A tap just before landing is spent once on the next supported step.
   p.queuedJump=i.jump?.11:Math.max(0,(p.queuedJump||0)-dt);
   const jump=i.jump||p.queuedJump>0&&!p.y;
+  // A forward stride into the rungs starts an ascent. Passing the ladder
+  // sideways, backing up and walking over a hatch remain ordinary steps.
+  if(!jump&&!p.vault&&p.hp>0&&!p.y&&i.f>0&&p.floor!==roofHeight){
+    p.vault=ladderPlan(p,dx,dz,solid,true)||null;
+  }
   if(!p.vault&&(jump||p.y>0&&p.vy> -4.6)){
     // Honor the on-screen prompt when Space is pressed while strafing.
     // A deliberate backwards jump should still move away from the ledge.
@@ -499,9 +504,10 @@ export const arenaFor=id=>Object.hasOwn(arenas,id)?arenas[id]:arenas.pier;
 // The journal, weekly rotation and extraction surveys enumerate districts.
 // Keep the endless arena addressable separately, and lazy on both hosts.
 let keepArena;
-Object.defineProperty(arenas,'fortress',{get:()=>keepArena??=arena('fortress','Blackpine Keep')});
+Object.defineProperty(arenas,'fortress',{get:()=>keepArena??=arena('fortress','Blackpine Station')});
 export function solids(a,hp,windowBoards=[]){
-  const solid=layers(a.fixed.concat(a.bars.filter((b,i)=>!b.disabled&&hp?.[i]!==0)),a.houses,a.climbs,a.ramps,a);
+  const bars=a.bars.filter((b,i)=>!b.disabled&&(hp?.[i]??(b.openInitially?0:100))>0);
+  const solid=layers(a.fixed.concat(bars),a.houses,a.climbs,a.ramps,a);
   // The sill already blocks walking. Only vault planning needs the boards.
   solid.windowBoards=windowBoards;
   return solid;
@@ -559,6 +565,18 @@ export function nearRescue(p,players,solid){
   }
   return nearest;
 }
+// Gate planks use the same authority and collision data as district barriers.
+// Keep them out of the free hold-to-repair path, including when fully open.
+export function nearbyGate(p,a,hp){
+  if(a.id!=='fortress'||!(p.hp>0)||p.floor||p.held||p.vault||p.post!=null||p.y>.12)return;
+  const bar=a.bars.findIndex(b=>b.openInitially&&!b.disabled&&toBox(p,b)<1.92&&clear(p,b,0,a.fixed));
+  if(bar>=0)return {id:'gate',bar,hp:hp?.[bar]||0};
+}
+export function gateOccupied(b,players,enemies){
+  const inWay=q=>sameLevel(q,b)&&(toBox(q,b)<.42||q.vault&&
+    intersect(q.x,q.z,q.vault.tx-q.x,q.vault.tz-q.z,b,R)<=1);
+  return players.some(inWay)||enemies.some(q=>q.hp!==0&&inWay(q));
+}
 export function nearby(p,players,a=arenas.pier,hp,solid=solids(a,hp)){
   const near=players.find(q=>q.id!==p.id&&q.hp<=0&&sameLevel(p,q)&&dist(q,p)<2.65&&clear(p,q,0,solid));
   if(near)return {id:'revive',target:near.id,name:near.name,cost:0};
@@ -574,6 +592,7 @@ export function nearby(p,players,a=arenas.pier,hp,solid=solids(a,hp)){
     return p.inventory?.[st.id]||p.owned?.includes(st.id)?{...st,cost:0}:st;
   }
   if(Math.abs(p.floor)>1.25)return;
+  if(a.id==='fortress')return nearbyGate(p,a,hp);
   const bar=a.bars.findIndex((b,j)=>!b.disabled&&b.gate===undefined&&hp?.[j]<100&&toBox(p,b)<1.92&&clear(p,b,0,a.fixed));
   if(bar>=0)return {id:'repair',bar,hp:hp[bar],cost:0};
 }

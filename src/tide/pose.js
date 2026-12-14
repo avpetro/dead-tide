@@ -48,6 +48,7 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
       b.inhale=a==='rage'?smooth(0,.14,u)*(1-smooth(.14,.32,u)):0;
       b.shriek=a==='rage'?smooth(.12,.36,u)*(1-smooth(.65,1,u)):0;
     }
+    if(r.kind==='skitter')b.crawl=mix(b.crawl||0,a==='pin'||a==='leap'?0:1,k);
     b.ready=true;
   }
 
@@ -67,7 +68,7 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
     r.shock=mix(r.shock,hurt,1-exp(-34*dt));
     r.fast=smooth(1.5,3.77,r.rate);
     r.length=(1.26+.79*r.fast+(r.sprinter?.42:0)*smooth(3.6,6.5,r.rate))*r.stepSize;
-    frequency=min(2.73,r.rate/(r.length*r.scale[2]));
+    frequency=min(r.kind==='skitter'?3.56:2.73,r.rate/(r.length*r.scale[2]));
   }
   r.cycle=(r.cycle+dt*frequency)%1;
   // Joiners and actors returning to view converge on the host's footsteps
@@ -158,9 +159,14 @@ export function actorPose(r,time,attack,climb,dead=0){
     }else if(r.kind==='skitter'){
       // Drop the hips between spread knees. Twist over the planted arm
       // before each alternating rake. Hit volumes use this same pose.
-      const rake=sin(t*6.1);
-      sink=.169+.273*hunch+.097*air+(.251+.048*rake*rake)*latch;
-      lean=.421+.304*hunch+.508*air+(.137+.19*rake*rake)*latch;
+      const rake=sin(t*6.1),crawl=r.stance.crawl||0;
+      // A low, shoulder-led bound. Hold the face up even when the torso
+      // is nearly parallel to the ground. The opposite hand takes weight.
+      sink=.169+.126*hunch+.097*air+(.251+.048*rake*rake)*latch+crawl*(.215+.031*rise-.082*weight);
+      lean=.421+.124*hunch+.508*air+(.137+.19*rake*rake)*latch+crawl*(.527-.093*fast);
+      chest[1]+=k*crawl*.128*back*weight;
+      head[1]-=k*crawl*.106*back*weight;
+      head[0]-=k*.135*crawl;
       head[0]+=k*(.058-.11*air+.862*latch);
       chest[1]+=k*latch*.235*rake;
       head[1]-=k*latch*.29*rake;

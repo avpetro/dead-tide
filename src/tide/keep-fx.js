@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {dist,clear} from 'tide/shared.js';
-import {keepSites,keepCatalog} from 'tide/keep-sites.js';
+import {keepSites,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
 
 const steel=0x57666a,trim=0xa7b2a6,iron=0x222e32,rubber=0x11181b,teal=0x276467,
   paint=0xcc8338,amber=0xffb763,mint=0x76ffdc,ivory=0xf2e3bd,PI=Math.PI,TAU=2*PI;
@@ -40,9 +40,9 @@ function prop(name,make){
   return copy;
 }
 function plate(type){
-  const roof=type==='roof',drop=type==='drop',r=drop?1.54:roof?1.08:.88;
+  const roof=type==='roof',paid=type==='delivery',drop=type==='drop'||paid,r=drop?1.54:roof?1.08:.88;
   return prop('plate-'+type,(add,box,disc)=>{
-    const c=drop?ivory:roof?mint:amber;
+    const c=paid?amber:drop?ivory:roof?mint:amber;
     if(roof){disc(iron,.025,r,.044);disc(steel,.048,r*.8,.02);disc(rubber,.059,r*.69,.008)}
     function arc(inner,outer,y,start=0,len=TAU){
       add(new T.RingGeometry(inner*r,outer*r,Math.ceil(64*len/TAU),1,start,len)
@@ -53,7 +53,10 @@ function plate(type){
       arc(.78,1.06,.066,i*PI/2-.036,.072);
     }
     arc(.6,.62,.067);
-    if(drop){
+    if(paid){
+      for(const s of [-1,1])for(const z of [-.2,.23])
+        add(new T.BoxGeometry(.51,.012,.144).rotateY(s*.55),c,.212*s,.07,z,true);
+    }else if(drop){
       for(const s of [-1,1])box(c,s*.36,.069,0,.14,.008,1.1,true);
       box(c,0,.069,0,.67,.008,.14,true);
     }
@@ -106,30 +109,90 @@ function radio(){
     box(amber,0,1.26,-.27,.69,.033,.02,true);
   });
 }
-function cargo(){
-  return prop('cargo',(add,box)=>{
-    box(teal,0,.47,0,1.44,.78,1);
-    box(iron,0,.1,0,1.49,.17,1.05);box(paint,0,.857,0,1.51,.225,1.065);
+function cargo(paid){
+  return prop('cargo-'+paid,(add,box)=>{
+    const light=paid?amber:mint;
+    box(paid?0x66472b:teal,0,.47,0,1.44,.78,1);
+    box(iron,0,.1,0,1.49,.17,1.05);box(paid?paint:steel,0,.857,0,1.51,.225,1.065);
+    box(iron,0,.74,0,1.528,.052,1.078);
     for(const s of [-1,1]){
       box(steel,s*.502,.52,0,.115,.94,1.08);
       box(iron,s*.502,.53,0,.086,.956,1.094);
-      box(mint,0,.85,.54*s,.79,.04,.015,true);
-      box(ivory,0,.461,.505*s,.316,.085,.022);
-      box(ivory,0,.461,.505*s,.085,.315,.022);
+      box(light,0,.85,.54*s,.79,.04,.015,true);
+      for(const x of [-.52,.52]){
+        box(trim,x,.719,s*.565,.12,.19,.053);
+        box(rubber,x,.712,s*.598,.072,.076,.027);
+        box(light,x,.722,s*.614,.052,.016,.013,true);
+      }
+      if(paid){
+        for(const x of [-1,1])for(const y of [.38,.54])
+          box(ivory,x*.09,y,.516*s,.223,.051,.03,true,-x*.56);
+      }else{
+        box(ivory,0,.461,.505*s,.316,.085,.022);
+        box(ivory,0,.461,.505*s,.085,.315,.022);
+      }
       for(let i=0;i<4;i++)box(iron,s*.726,.318+i*.1,0,.031,.043,.69);
+      for(const z of [-.45,.45]){
+        box(steel,.698*s,.141,z,.162,.201,.216);
+        box(light,.698*s,.159,z,.174,.042,.231,true);
+      }
     }
   });
 }
-function canopy(){
-  return prop('canopy',(add)=>{
-    for(let i=0;i<12;i++){
-      const a=i*TAU/12;
-      add(new T.SphereGeometry(2.35,5,7,a,TAU/12,0,1.48).scale(1,.63,1),i%3?paint:ivory,0,4.25,0);
+function canopy(paid){
+  return prop('canopy-'+paid,(add)=>{
+    for(let i=0;i<16;i++){
+      const a=i*TAU/16;
+      add(new T.SphereGeometry(1.8,4,7,a,TAU/16,0,1.48).scale(1,.72,1),i%4?(paid?paint:teal):ivory,0,4.25,0);
       const x=-Math.cos(a),z=Math.sin(a);
-      const line=new T.LineCurve3(new T.Vector3(.5*Math.sign(x),.955,.5*Math.sign(z)),new T.Vector3(2.33*x,4.4,2.33*z));
-      add(new T.TubeGeometry(line,1,.013,3,false),trim);
+      const line=new T.LineCurve3(new T.Vector3(.5*Math.sign(x),.955,.5*Math.sign(z)),new T.Vector3(1.79*x,4.37,1.79*z));
+      add(new T.TubeGeometry(line,1,.014,3,false),trim);
     }
   });
+}
+// The two approaches share timing and geometry, but separate colors and
+// symbols let players tell a private order from the squad's medical crate.
+function landing(base,q){
+  const paid=q.type==='delivery',light=paid?amber:mint,load=cargo(paid),chute=canopy(paid);
+  const lamps=prop('landing-'+paid,(add,box)=>{
+    for(let i=0;i<4;i++){
+      const a=PI/4+i*PI/2,x=1.19*Math.cos(a),z=1.19*Math.sin(a);
+      box(iron,x,.127,z,.18,.225,.18);
+      box(light,x,.263,z,.13,.076,.13,true);
+      box(trim,x,.311,z,.145,.028,.145);
+    }
+  });
+  const wave=new T.Mesh(new T.RingGeometry(.96,1,48).rotateX(-PI/2),
+    new T.MeshBasicMaterial({color:light,transparent:true,depthWrite:false,toneMapped:false}));
+  const arrow=prop('marker-'+paid,(add,box)=>{
+    for(const s of [-1,1])box(light,.108*s,.06,0,.287,.061,.05,true,s*.67);
+  });
+  wave.position.y=.09;load.add(chute);base.add(load,lamps,wave,arrow);
+  return {q,load,chute,lamps,wave,arrow,eta:0,landedAt:-10};
+}
+function drawDrop(m,order,t,dt,steady,cam){
+  const {q,load,chute,lamps,wave,arrow}=m;
+  load.visible=lamps.visible=wave.visible=arrow.visible=!!order;
+  if(!order){m.eta=0;return}
+  const {eta}=order;
+  const air=eta>0;
+  if(!air&&m.eta>0)m.landedAt=t;
+  // Damp jitter from room updates without delaying the arrival prompt.
+  m.eta=!air||Math.abs(m.eta-eta)>.25?eta:Math.max(0,m.eta-dt+(eta-m.eta)*.24);
+  const sway=steady?0:Math.min(1,m.eta)*Math.sin(m.eta*1.4);
+  const since=t-m.landedAt,impact=steady?0:Math.max(0,1-since/.72);
+  load.position.set(0,.079+m.eta*2.5+impact*.092*Math.abs(Math.sin(since*13)),sway*.56);
+  load.rotation.x=sway*.045;chute.visible=air;
+  lamps.lights.visible=!air||steady||Math.sin(t*8)>-.38;
+  wave.visible=!steady&&(air||impact>0);
+  if(wave.visible){
+    const phase=air?(t%1.15)/1.15:1-impact;
+    wave.scale.setScalar((air?.97:.4)+phase*(air?.63:1.72));
+    wave.material.opacity=.95*(1-phase);
+  }
+  arrow.visible=!air;
+  arrow.position.y=1.51+(steady?0:.075*Math.sin(t*3));
+  arrow.rotation.y=Math.atan2(cam.position.x-q.x,cam.position.z-q.z);
 }
 function sentry(){
   const rig=prop('robot',(add,box,disc)=>{
@@ -169,22 +232,21 @@ const warning=new T.Mesh(new T.RingGeometry(.96,1.016,40).rotateX(-PI/2),
   new T.MeshBasicMaterial({color:0xff692f,side:T.DoubleSide,toneMapped:false}));
 export function makeKeepFX(scene){
   const pads=keepSites(),point=new T.Vector3(),root=new T.Group();
-  const desk=radio(),load=cargo(),chute=canopy();
-  load.add(chute);
+  const desk=radio();
   const stations=pads.map(q=>{
     const base=new T.Group(),radio=q.type==='radio',drop=q.type==='drop';
     base.position.set(q.x,q.floor,q.z);base.rotation.y=Math.atan2(q.dx,q.dz);
     root.add(base);
     if(radio){base.add(desk);return {q}}
     base.add(plate(q.type));
-    if(drop){base.add(load);return {q}}
+    if(drop||q.type==='delivery')return landing(base,q);
     const cross=plus.clone(),danger=warning.clone();
     cross.position.y=.078;danger.position.y=.079;
     base.add(cross,danger);
     return {base,q,cross,danger,kind:null,flash:0};
   });
   scene.add(root);
-  let last=0,eta=0;
+  let last=0;
   function draw(t,state,p,view,label,solid,cam){
     const k=state.keep;
     root.visible=!!k;
@@ -199,14 +261,9 @@ export function makeKeepFX(scene){
         desk.lights.visible=!k.ordered&&!k.drop&&!k.eta;
         continue;
       }
-      if(q.type==='drop'){
-        load.visible=!!(k.eta>0||k.drop);
-        if(!load.visible)continue;
-        chute.visible=k.eta>0;
-        eta=Math.abs(eta-k.eta)>.2||!k.eta?k.eta:Math.max(0,eta-dt+(k.eta-eta)*.24);
-        const sway=view.steady?0:Math.min(1,eta)*Math.sin(eta*1.4);
-        load.position.set(sway*.73,eta*2.5+.025,0);
-        load.rotation.z=sway*.05;
+      if(m.load){
+        const order=q.type==='delivery'?deliveryFor(k,p):k.drop||k.eta?k:null;
+        drawDrop(m,order,t,dt,view.steady,cam);
         continue;
       }
       if(m.kind!==kind){
@@ -217,7 +274,7 @@ export function makeKeepFX(scene){
         if(m.model)base.add(m.model);
         cross.visible=!kind;
       }
-      const low=u&&u.hp<=.45*u.max;
+      const low=u&&(u.attacked||u.hp<=.45*u.max);
       danger.visible=!!low;
       if(low)danger.scale.setScalar(view.steady?1:1+.03*Math.sin(t*6));
       if(kind==='sentry'){
@@ -233,9 +290,9 @@ export function makeKeepFX(scene){
       const y=q.floor+(kind?2.08:.82);
       point.set(q.x,y,q.z).project(cam);
       if(point.z<0||point.z>1||Math.abs(point.x)>.82||Math.abs(point.y)>.85)continue;
-      const cost=d+Math.abs(point.x)*9-(low?4:0);
+      const cost=d+Math.abs(point.x)*9-(u?.attacked?24:low?4:0);
       if(cost>=score||!clear(p,q,0,solid))continue;
-      const word=u?keepCatalog[kind].name.toUpperCase()+'  ·  '+Math.ceil(100*u.hp/u.max)+'%':
+      const word=u?.attacked?'UNDER ATTACK  ·  '+Math.ceil(100*u.hp/u.max)+'%':u?keepCatalog[kind].name.toUpperCase()+'  ·  '+Math.ceil(100*u.hp/u.max)+'%':
         q.type==='roof'?'BUILD PAD':'FIELD SITE';
       chosen=[q.x,y,q.z,word+'  /  '+Math.ceil(d)+' m',low?'#ff936b':q.type==='roof'?'#88ffdc':'#ffce8d'];
       score=cost;

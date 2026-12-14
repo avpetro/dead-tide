@@ -1,9 +1,11 @@
 // Blackpine's authority lives on the same clock as the horde. Static site
 // geometry is shared. Clients only receive occupied slots and radio status.
-import {dist,guns,stats} from 'tide/shared.js';
+import {guns,prices,stats} from 'tide/shared.js';
 import {keepSites,nearKeep,keepChoices,keepCatalog} from 'tide/keep-sites.js';
 import {postVisible} from 'tide/holdouts.js';
-import {syncComet,supplies} from 'tide/stock.js';
+import {stockOrder,syncComet,supplies} from 'tide/stock.js';
+import {manifest} from 'tide/field-kits.js';
+import {parseKit} from 'tide/loadouts.js';
 
 const sites=keepSites();
 const stations=sites.filter(q=>q.type==='roof'||q.type==='field').map(q=>({...q,attractor:true}));
@@ -16,9 +18,12 @@ const credit=(g,u)=>g.players.get(u.owner)||g.players.values().next().value;
 
 export function initKeep(g){
   g.keep=g.arena.id==='fortress'?{
-    units:stations.map(()=>null),active:[],pads:[],next:0,orderedWave:0,cargo:null
+    units:stations.map(()=>null),active:[],pads:[],next:0,orderedWave:0,cargo:null,shared:[]
   }:null;
-  if(g.keep)keepWave(g);
+  if(g.keep){
+    for(const p of g.players.values())p.shipment=null;
+    keepWave(g);
+  }
 }
 function resetBank(g,q){
   if(q.type!=='roof')return;
@@ -31,12 +36,123 @@ export function keepWave(g){
 export function keepState(g){
   const k=g.keep;
   if(!k)return;
+  const deliveries=[];
+  const describe=(id,{at,landed,lines})=>deliveries.push({
+    id,eta:landed?0:Math.max(.1,Math.ceil((at-g.age)*10)/10),
+    items:lines.map(line=>line.id),names:lines.map(line=>line.name)
+  });
+  for(const p of g.players.values())if(p.shipment)describe(p.id,p.shipment);
+  if(k.shared.length)describe(null,k.shared[0]);
   return {
-    units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max}),
+    deliveries,
+    units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,...(u.hit>g.age-2?{attacked:true}:{})}),
     ordered:!!k.cargo||k.orderedWave===round(g),
     eta:k.cargo&&!k.cargo.landed?Math.max(.1,Math.ceil((k.cargo.at-g.age)*10)/10):0,
     drop:!!k.cargo?.landed,weapon:guns[k.cargo?.weapon||equipment(g)].name
   };
+}
+function fullAmmo(p){
+  return p.loadout.slice(0,2).every(c=>c.mag===stats(c).mag&&c.stock===stats(c).stock);
+}
+function refill(p){
+  for(const clip of p.loadout.slice(0,2)){
+    const {mag,stock}=stats(clip);
+    Object.assign(clip,{mag,stock});
+  }
+  if(p.gun!=='rocket')p.reload=0;
+}
+
+// Match.buy already verified the customer is at this counter. Keep the
+// manifest on the buyer, never a reusable squad slot. The shop can batch
+// orders while a pod is coming down, including while solo time is paused.
+export function orderKeep(g,p,id){
+  if(!g.keep)return false;
+  const reject=text=>{tell(g,p,text);return true};
+  if(id.startsWith('kit:')){
+    const kit=parseKit(id);
+    if(kit?.pair.some(k=>!p.inventory[k]))return reject('Collect the missing weapons before equipping this kit');
+    return false;
+  }
+  const ammo=id==='ammo',deal=id.startsWith('deal:');
+  const weapon=!ammo&&Object.hasOwn(prices,id)&&Object.hasOwn(guns,id)&&!p.inventory[id];
+  if(!weapon&&!ammo&&!deal&&!Object.hasOwn(supplies,id))return false;
+  const pod=p.shipment;
+  if(pod?.landed)return reject('Collect your order on the roof first');
+  const bag={...p.bag};
+  for(const line of pod?.lines||[]){
+    if((weapon||ammo)&&line.id===id)return reject('Already on the way to the roof');
+    for(const [key,n] of Object.entries(line.goods||{}))bag[key]+=n;
+  }
+  const line={id};
+  if(deal){
+    const wave=round(g);
+    if((id!=='deal:'+wave+':0'&&id!=='deal:'+wave+':1')||p.dealWave===wave)return true;
+    const offers=manifest(wave),offer=offers[Number(id.slice(-1))];
+    line.cost=offers[2];line.name=offer.name;line.goods={...offer.goods};
+    for(const [key,n] of Object.entries(line.goods)){
+      if(key==='plate'&&bag.plate<supplies.plate.max)line.goods.plate=supplies.plate.max-bag.plate;
+      else if(bag[key]+n>supplies[key].max)return reject('Make space for '+supplies[key].name);
+    }
+  }else if(ammo||weapon){
+    if(ammo&&fullAmmo(p))return reject('Ammo full');
+    line.cost=prices[id];line.name=ammo?'Ammo':guns[id].name;
+  }else{
+    const kit=stockOrder({bag,loadout:p.loadout},id);
+    if(kit.blocked)return reject(kit.blocked);
+    line.cost=kit.cost;line.name=supplies[id].name;line.goods={[id]:kit.count-bag[id]};
+  }
+  if(p.points<line.cost)return reject('Need $'+(line.cost-p.points)+' more');
+  p.points-=line.cost;p.buys++;
+  if(deal)p.dealWave=round(g);
+  p.shipment??={at:g.age+10,landed:false,lines:[]};
+  p.shipment.lines.push(line);
+  if(!pod)g.emit('cargo',{id:p.id,action:'order',paid:true});
+  tell(g,p,line.name+' ordered  ·  Roof in '+Math.ceil(p.shipment.at-g.age)+'s');
+  return true;
+}
+// A reconnect receives a new player ID. Release abandoned orders to the
+// squad, preserving the arrival time, without trusting names or slot numbers.
+export function leaveKeep(g,p){
+  if(!g.keep||!p?.shipment)return;
+  const queue=g.keep.shared;
+  queue.push(p.shipment);
+  queue.sort((a,b)=>a.at-b.at);
+  p.shipment=null;
+}
+function claim(g,p){
+  const shared=!p.shipment;
+  const pod=shared?g.keep.shared[0]:p.shipment;
+  if(!pod?.landed)return;
+  if(shared)g.keep.shared.shift();
+  else p.shipment=null;
+  let refund=0;
+  const remaining=[];
+  function unfilled(line){
+    if(shared)remaining.push(line);
+    else refund+=line.cost;
+  }
+  // Reconcile against pickups, free radio drops and emergency refills made
+  // in flight. Refund any line that no longer fits instead of losing stock.
+  for(const line of pod.lines){
+    const {id,goods}=line;
+    if(goods){
+      if(Object.entries(goods).some(([k,n])=>p.bag[k]+n>supplies[k].max)){
+        unfilled(line);continue;
+      }
+      for(const [k,n] of Object.entries(goods))p.bag[k]+=n;
+      if(goods.rocket)syncComet(p);
+    }else if(id==='ammo'){
+      if(fullAmmo(p))unfilled(line);
+      else refill(p);
+    }else if(p.inventory[id])unfilled(line);
+    else g.awardPrimary(p,id);
+  }
+  // A teammate can collect leftover stock, never cash out someone else's purchase.
+  if(remaining.length)g.keep.shared.push({...pod,lines:remaining});
+  p.points+=refund;
+  if(remaining.length<pod.lines.length)g.emit('cargo',{id:p.id,action:'collect',paid:true,refund});
+  if(remaining.length)tell(g,p,'Shared supplies left on the roof  ·  Inventory full');
+  if(refund)tell(g,p,'Already supplied  ·  $'+refund+' refunded');
 }
 function collect(g,p){
   const {weapon}=g.keep.cargo;
@@ -45,11 +161,7 @@ function collect(g,p){
   else if(p.bag.rocket<supplies.rocket.max){p.bag.rocket++;syncComet(p)}
   for(const ally of g.players.values()){
     if(ally.hp<=0)continue;
-    for(const clip of ally.loadout.slice(0,2)){
-      const {mag,stock}=stats(clip);
-      Object.assign(clip,{mag,stock});
-    }
-    if(ally.gun!=='rocket')ally.reload=0;
+    refill(ally);
     for(const item of ['med','wire'])ally.bag[item]=Math.min(supplies[item].max,ally.bag[item]+1);
   }
   g.emit('cargo',{id:p.id,action:'collect'});
@@ -66,7 +178,7 @@ export function keepAction(g,p,choice){
   if(!g.keep||g.paused||!['break','wave'].includes(g.phase)||typeof choice!=='string')return;
   const state=keepState(g),q=nearKeep(p,state,g.solid);
   if(!q)return;
-  const option=keepChoices(q,state).find(o=>'keep:'+q.index+':'+o.id===choice);
+  const option=keepChoices(q,state,p).find(o=>'keep:'+q.index+':'+o.id===choice);
   if(!option)return tell(g,p,'Station updated  ·  Check available options');
   if(p.points<option.cost)return tell(g,p,'Need $'+(option.cost-p.points)+' more');
   const {id}=option;
@@ -77,6 +189,7 @@ export function keepAction(g,p,choice){
     return;
   }
   if(id==='collect')return collect(g,p);
+  if(id==='claim')return claim(g,p);
   const unit=g.keep.units[q.index];
   let action=id;
   if(id==='remove'){
@@ -93,16 +206,24 @@ export function keepAction(g,p,choice){
   g.emit('build',{id:p.id,post:q.index,kind:unit?.kind||id,action});
 }
 
-// Only the designated attackers abandon a distant player to climb to a pad.
-// Close targets and diversion effects retain priority.
+// Three in ten regular attackers raid the roof. Four chase survivors and
+// the remaining three threaten the generator. Two of the raiders turn to
+// fight nearby players earlier. Keep the same pad through a climb.
 export function keepTarget(g,e,t,d){
-  if(!g.keep?.pads.length||e.order%5!==1||d<=2.2||t.attractor||g.alarm>0||
+  const role=e.order%10;
+  if(!g.keep?.pads.length||(role!==1&&role!==4&&role!==6)||d<=(role===1?1.6:6)||t.attractor||g.alarm>0||
     !raiders.has(e.kind))return null;
+  if(g.keep.units[e.siegePad])return stations[e.siegePad];
   let target,best=Infinity;
   for(const q of g.keep.pads){
-    const r=(q.x-e.x)**2+(q.z-e.z)**2;
+    const unit=g.keep.units[q.index];
+    const active=g.banks[q.index].left>0;
+    const weight=!active?1.35:unit.kind==='sentry'?.68:1;
+    const r=((q.x-e.x)**2+(q.z-e.z)**2)*weight;
     if(r<best){target=q;best=r}
   }
+  e.siegePad=target.index;
+  e.repath=0;
   return target;
 }
 
@@ -141,6 +262,13 @@ function contact(g,q,u,e){
   if(!e.act&&!e.victim&&e.kind!=='warden')e.attack=.4;
   const impact=e.kind==='warden'?120:e.kind==='brute'?53:24;
   u.hp-=impact;
+  if(q.type==='roof'){
+    if(u.hp>0&&!(u.hit>g.age-3)&&!(g.keep.warn>g.age)){
+      g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'attack'});
+      g.keep.warn=g.age+1.5;
+    }
+    u.hit=g.age;
+  }
   if(u.kind==='wire'){
     const owner=credit(g,u);
     if(owner)g.damage(owner,e,22+Math.min(24,2*g.wave),false,true,'wire');
@@ -153,6 +281,18 @@ function contact(g,q,u,e){
 export function tickKeep(g){
   const k=g.keep;
   if(!k||g.paused)return;
+  const shared=k.shared[0];
+  if(shared&&!shared.landed&&shared.at<=g.age+1e-6){
+    shared.landed=true;
+    g.emit('cargo',{id:null,action:'land',paid:true});
+  }
+  for(const p of g.players.values()){
+    const pod=p.shipment;
+    if(pod&&!pod.landed&&pod.at<=g.age+1e-6){
+      pod.landed=true;
+      g.emit('cargo',{id:p.id,action:'land',paid:true});
+    }
+  }
   if(k.cargo&&!k.cargo.landed&&k.cargo.at<=g.age+1e-6){
     k.cargo.landed=true;
     g.emit('cargo',{id:k.cargo.id,action:'land'});

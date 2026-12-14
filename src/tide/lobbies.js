@@ -28,7 +28,7 @@ export function showGames({show,enter,arena,name,blocked}){
     '<button type="button" id="dt-reload" aria-label="Refresh open rooms">↻ Refresh</button></div>'+
     '<div id="dt-rooms" aria-label="Available squads"></div>'+
     '<div class="dt-personal"><span>Playing as <b>'+esc(name)+'</b></span><label>Kit <select id="dt-kit" aria-label="Support kit"></select></label></div>'+
-    '<div class="dt-search-actions"><button type="button" id="dt-quick" disabled>Quick play</button><button type="button" id="dt-open">Open lobby · '+esc(arena.name)+'</button></div>'+
+    '<div class="dt-search-actions"><button type="button" id="dt-quick" disabled>Quick play</button><button type="button" id="dt-open">Host a game →</button></div>'+
     '<div class="dt-directory-bottom"><button type="button" data-do="home">← &nbsp; Back</button><button type="button" data-do="join">Use a private invite</button></div></div>');
   const box=$('dt-rooms'),query=$('dt-query'),refresh=$('dt-reload'),tag=$('dt-state'),quick=$('dt-quick');
   const picker=$('dt-kit');

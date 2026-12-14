@@ -2,8 +2,8 @@ import {DT,LIMIT,clamp,clear,dist,inside,intersect,storey} from 'tide/shared.js'
 import {roofHeight} from 'tide/roofs.js';
 import {depth} from 'tide/underground.js';
 
-const windup=13*DT,reach=24,contact=1.22,offset=.58;
-const flight=length=>Math.max(8,Math.ceil(length/(31.5*DT)))*DT;
+const windup=12*DT,reach=28,contact=1.28,offset=.58;
+const flight=length=>Math.max(8,Math.ceil(length/(36*DT)))*DT;
 
 // Never skip the lip of a roof, cross a stair cutout, or land in an
 // unloaded layer. Use the same sweep for takeoff and each airborne step
@@ -77,7 +77,7 @@ export function pounceStep(g,e,t,d,dt,{action,advance,grab,recover,vulnerable}){
     const q={x:arc.x+u*arc.dx,z:arc.z+u*arc.dz,floor:e.floor};
     if(!lane(g,e,q)){recover(g,e);return true}
     e.air=4*u*(1-u)*arc.peak;
-    if(u>=.55&&e.air<=.96&&vulnerable(g,p)&&dist(q,p)<1.8&&
+    if(u>=.46&&e.air<=1.17&&vulnerable(g,p)&&dist(q,p)<1.8&&
        touches(e,q,p,arc)&&lane(g,q,p)){
       // Settle the shoulders above the victim without moving the player.
       const angle=dist(e,p)>.05?Math.atan2(p.x-e.x,p.z-e.z):e.yaw;

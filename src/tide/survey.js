@@ -7,8 +7,9 @@ import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
   fortress:{
-    '1F':['Generator hall','Protect the generator at the center. Use the radio for one roof delivery per wave. The green circles beyond the moat mark field defenses.'],
-    '2F':['Roof access','Board the windows with K. Climb the central hatch or an outside ladder to reach the eight roof pads. Press E on a pad to build.']
+    '1F':['Generator hall','K boards an open gate. Keep one way out for supply runs. Call a free drop in the Signal room or place an order at the Trading post.'],
+    '2F':['Upstairs','Restock in the Mess hall. Board windows with K. The northeast room has a hatch to the roof. Press Space to climb.'],
+    'Roof':['Observation deck','Build with E at any of eight blue circles. Collect the squad crate in the center and trader orders just west of it.']
   },
   ashfield:{
     '1F':['Porch patrol','Climb the sunroom roof to reach an upstairs window. The garage and car roofs offer another way across the cul-de-sac.'],
@@ -34,18 +35,20 @@ const advice={
     '2F':['Dock offices','Find the upper windows overlooking the cargo lanes. Watch the stairwell when your squad splits up.'],
   }
 };
-const levels=['1F','2F','B1'];
+const levels=['1F','2F','B1','Roof'];
 
 export function landmarks(a,floor){
   const trader=storeFor(a),[x,z]=(a.starts||starts)[0];
   const objectives=(a.mission?.nodes||[]).filter(q=>(q.floor<0?'B1':q.floor>0?'2F':'1F')===floor);
   let sites;
   if(a.id==='fortress'){
+    const rooms=a.hall.rooms;
     if(floor==='1F')return [{x,z,name:'Squad start'}, {x:0,z:0,name:'Generator'},
-      keepSites().find(q=>q.type==='radio'),{...trader,name:trader.name+' · Trader'},a.alarm,
-      {...a.stations.find(q=>q.id==='ammo'&&!q.floor),name:'Ammo'}].map(planSpot);
-    if(floor==='2F')return [{...a.houses[0].hatch,name:'Roof hatch'},
-      {...a.stations.find(q=>q.id==='ammo'&&q.floor),name:'Ammo'},
+      ...rooms.filter(q=>!q.floor)].map(planSpot);
+    if(floor==='2F')return [{...a.hall.hatch,name:'Roof hatch'},
+      ...rooms.filter(q=>q.floor)].map(planSpot);
+    if(floor==='Roof')return [
+      ...keepSites().filter(q=>q.type==='drop'||q.type==='delivery'),
       ...keepSites().filter(q=>q.type==='roof'&&q.index%2===0)].map(planSpot);
     return [];
   }
@@ -68,7 +71,7 @@ export function surveyHTML(a){
       <div class="surveyCaption">Floor plans</div>
       <h3>${a.name}</h3>
       <div class="floors" role="group" aria-label="Floor">
-      ${levels.filter(l=>l!=='B1'||a.ramps.length).map(l=>`<button data-floor="${l}">${l}</button>`).join('')}</div>
+      ${levels.filter(l=>l==='Roof'?a.id==='fortress':l!=='B1'||a.ramps.length).map(l=>`<button data-floor="${l}">${l}</button>`).join('')}</div>
       <div class="surveyCopy" aria-live="polite"><h4></h4><p></p></div>
       <div class="surveySpots" role="group" aria-label="Locate on plan"></div>
       <div class="planKey"></div>
@@ -109,7 +112,8 @@ export function mountSurvey(dialog,a){
     ];
     if(a.id==='fortress'){
       entries[0]=['G|Generator','R|Radio','+|Field build','III|Ammo'];
-      entries[1]=['↑|Roof hatch','+|Roof pad','III|Ammo'];
+      entries[1]=['↑|Roof hatch','↓|Stairs down','III|Ammo'];
+      entries[3]=['D|Team drop','$|Trader drop','+|Roof pad','↓|Hatch'];
     }
     pane.querySelector('.planKey').innerHTML=entries[n].filter(row=>a.ramps.length||!row.startsWith('B1|')).map(row=>{
       const [icon,label]=row.split('|');

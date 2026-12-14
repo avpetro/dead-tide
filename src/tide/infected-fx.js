@@ -3,6 +3,7 @@ import {blisterRadius} from 'tide/shared.js';
 import {createChorus} from 'tide/chorus.js';
 import {playInfected} from 'tide/audio.js';
 import {halo} from 'tide/yard.js';
+import {createBile} from 'tide/bile.js';
 
 const {PI,sin,cos,min,max,sqrt}=Math,TAU=2*PI;
 const tint={breaker:0xff6522,brood:0xc1e64d,maw:0xff2354,wretch:0xc2faff,blister:0xe9fc56,reel:0xe98eff,skitter:0xff5239};
@@ -52,7 +53,7 @@ function warningMesh(root){
 }
 
 export function createInfectedFX(){
-  const root=new T.Group(),marks=warningMesh(root),chorus=createChorus(playInfected),splashes=[],glows=[];
+  const root=new T.Group(),bile=createBile(root),marks=warningMesh(root),chorus=createChorus(playInfected),splashes=[],glows=[];
   // Model a flexing wet tendon as overlapping tapered sections with a
   // narrower luminous vein. The same instances carry burst debris.
   const geometry=new T.SphereGeometry(1,9,6);
@@ -135,7 +136,7 @@ export function createInfectedFX(){
     marks.segment(e.x,e.z,e.x+dx*range*wind,e.z+dz*range*wind,y+.006,width*1.54,color,.95);
     if(cast)marks.circle(x,y,z,1.21,.047,color,.56+.42*wind,true);
     if(!cast){
-      marks.circle(x,y,z,1.22,.042,color,.8,true);
+      marks.circle(x,y,z,1.28,.042,color,.8,true);
       marks.circle(x,y,z,.88-.62*wind,.036,color,.7);
       for(let i=0;i<3;i++){
         const m=(i+.42)*range/3,ox=e.x+dx*m,oz=e.z+dz*m;
@@ -165,13 +166,14 @@ export function createInfectedFX(){
     if(act!=='burst'&&act!=='rage'&&act!=='shock')return;
     if(splashes.length>=6)splashes.shift();
     const burst=act==='burst',cry=act==='rage';
+    if(burst)bile.burst(ev);
     const cloud={x:ev.x,y:ev.floor||0,z:ev.z,color:tint[ev.strain||ev.kind]||tint.breaker,
       burst,cry,age:0,drops:[]};
-    for(let i=0;i<(burst?67:cry?19:44);i++){
-      const a=Math.random()*TAU,speed=1+Math.random()*(burst?8:6);
+    for(let i=0;i<(burst?97:cry?19:44);i++){
+      const a=Math.random()*TAU,speed=1+Math.random()*(burst?12:6);
       const hex=burst?[0x7b1426,0xb62631,0xdbe745,0x5c1418,0xc79543][i%5]:cloud.color;
-      cloud.drops.push({x:speed*sin(a),z:speed*cos(a),y:Math.random()*(burst?8:5)-.43,
-        r:(burst?.018:.016)+Math.random()**1.7*(burst?.095:.035),hex});
+      cloud.drops.push({x:speed*sin(a),z:speed*cos(a),y:Math.random()*(burst?9:5)-.43,
+        r:(burst?.018:.016)+Math.random()**1.7*(burst?.051:.035),hex});
     }
     splashes.push(cloud);
   }
@@ -179,6 +181,7 @@ export function createInfectedFX(){
     const t=state.age||0;
     nextGlow=cells.count=0;
     chorus.update(dt,state,p);
+    bile.update(dt,p,motion);
     for(const e of state.enemies){
       const color=tint[e.strain||e.kind];if(!color)continue;
       const dx=e.x-p.x,dz=e.z-p.z,d=sqrt(dx*dx+dz*dz);
@@ -215,6 +218,24 @@ export function createInfectedFX(){
         glow(b.x,floor+start,b.z,(b.cry?2:4)+a*6,b.color,f*f*(motion?1.5:.48));
         if(b.burst)marks.circle(b.x,floor,b.z,blisterRadius*(1-f**3),.172*f,b.color,.95*f);
       }
+      // The thin fluid sheets separate into trailing threads before the
+      // heavier debris comes down. Depth-test each strand against the scene.
+      if(b.burst&&motion&&a<.34){
+        const u=a/.34,reach=blisterRadius*(1-(1-u)**2);
+        for(let n=0;n<17;n++){
+          const angle=n*2.39996+sin(b.x+b.z)*2,dx=sin(angle),dz=cos(angle);
+          const span=reach*(.44+.43*cos(31*n)**2),bend=.22*sin(73*n);
+          const arc=(n%3===0?2.4:.47)*sin(2.7*u+n*.29);
+          let px,py,pz;
+          for(let j=0;j<5;j++){
+            const f=.12+.22*j,r=span*(u*.72+f*(1-u*.72));
+            const x=b.x+r*dx+dz*bend*f*f,z=b.z+r*dz-dx*bend*f*f;
+            const y=floor+max(.05,1.15+.22*sin(13*n)+arc*f-.72*u*u);
+            if(j)link(px,py,pz,x,y,z,(.016+.038*(1-f))*(1-u),n%3?0xb7aa32:0x88372c);
+            px=x;py=y;pz=z;
+          }
+        }
+      }
       let j=0;
       for(const q of b.drops){
         if(!motion&&++j%3)continue;
@@ -233,7 +254,7 @@ export function createInfectedFX(){
     marks.finish();
   }
   function reset(){
-    chorus.reset();splashes.length=0;
+    chorus.reset();bile.reset();splashes.length=0;
     for(const g of glows)g.visible=false;
     cells.visible=false;marks.finish();
   }

@@ -30,10 +30,19 @@ export function interrupted(s){
   if(!s||marked)return;
   const r=journal[stamp(s)]??=blank();r.disconnect++;save();marked=true;
 }
+export function resultTitle(s){
+  if(s.map==='fortress'){
+    if(s.defeat==='generator'||s.core?.hp===0)return 'Generator destroyed';
+    return s.solo?'You died':'Squad eliminated';
+  }
+  if(s.phase==='won')return s.hunt?'Boss defeated':s.operation?.early?'Early pickup':'Extracted';
+  return s.operation?.stranded?'Left behind':'Overrun';
+}
 export function summary(s,id){
   if(!marked){
     marked=true;
     const p=s.players.find(q=>q.id===id)||s.players[0],r=journal[stamp(s)]??=blank();
+    if(!firstDown&&s.players.some(q=>!q.hp))firstDown=s.age;
     const win=s.phase==='won'&&!s.operation?.early,safe=win&&s.players.every(q=>q.hp>0)&&(s.hunt||s.operation?.aboard===s.players.length);
     r.runs++;if(p.buys)r.buys++;
     r.wave=Math.max(r.wave,s.wave);
@@ -55,19 +64,22 @@ export function summary(s,id){
     save();
     const events=(s.log||[]).filter(e=>!e.text.includes('picked up')).slice(-3);
     const wipes=Object.entries(r.wipes).sort((a,b)=>b[1]-a[1])[0];
+    const failure=s.map==='fortress'?'Most runs ended on wave ':'Most wipes on wave ';
     samples.sort((a,b)=>a-b);
     recap='<div class="dt-result">'+
+      (s.map==='fortress'?'<p>Generator '+Math.ceil((s.core?.hp||0)/10)+'% · '+s.players.filter(q=>q.hp>0).length+' of '+s.players.length+' standing</p>':'')+
       '<p>'+p.kills+' kills · '+(p.assists||0)+' assists · '+(p.rescues||0)+' rescues · '+(p.repairs||0)+' repairs</p>'+
       (gained.length?'<b>Patch unlocked &nbsp; '+gained.map(escape).join(' · ')+'</b>':'')+weekly+
       '<details><summary>Run details &amp; connection</summary>'+
       events.map(e=>'<p>'+clock(e.at)+' &nbsp; '+escape(e.text)+'</p>').join('')+
       '<p>Peak crowd '+peak+(firstDown?' · First down '+clock(firstDown):' · No downs')+'</p>'+
       '<p>On this device · '+r.runs+' runs · '+Math.round(100*r.buys/r.runs)+'% with purchases · '+r.rematch+' rematches</p>'+
-      '<p>'+(wipes?'Most wipes on wave '+wipes[0]+' ('+wipes[1]+') · ':'')+r.disconnect+' disconnects</p>'+
+      '<p>'+(wipes?failure+wipes[0]+' ('+wipes[1]+') · ':'')+r.disconnect+' disconnects</p>'+
       (samples.length?'<p>Input confirmation · median '+samples[Math.floor(samples.length/2)]+' ms · p95 '+samples[Math.floor(.95*samples.length)]+' ms</p>':'')+
       '</details></div>';
   }
   const stats=s.record?.runs?s.record:records(s.map,s.options?.difficulty||'survival',s.hunt);
   return recap+'<div class="dt-best">'+(s.record?.runs?'Squad record':'Personal record')+' · '+
-    (stats.time?clock(stats.time)+' best time':'Wave '+stats.wave)+' · '+stats.wins+' wins · '+stats.safe+' all safe</div>';
+    (s.map==='fortress'?'Wave '+stats.wave+' · '+stats.runs+(stats.runs===1?' run':' runs'):
+      (stats.time?clock(stats.time)+' best time':'Wave '+stats.wave)+' · '+stats.wins+' wins · '+stats.safe+' all safe')+'</div>';
 }

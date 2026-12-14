@@ -445,8 +445,9 @@ export function buildStations(scene,blocks,stations,alarm){
   const walls=blocks.filter(b=>b.kind==='barricade').map(b=>{
     const holder=base.clone();
     holder.scale.set(Math.max(b.w,b.d)/3.8,1,Math.min(b.w,b.d)/.78);holder.position.set(b.x,0,b.z);holder.rotation.y=b.w<b.d?H:0;root.add(holder);
-    const panel=levels[4].clone();holder.add(panel);
-    return {b,holder,panel,level:4,health:100,kick:0}
+    const level=b.openInitially?0:4;
+    const panel=levels[level].clone();holder.add(panel);
+    return {b,holder,panel,level,health:level*25,kick:0}
   });
   const ammoCase=supplyCase(m,true),equipment=supplyCase(m,false),machine=forge(m);
   const shadows=new Assembly(m);
@@ -478,7 +479,7 @@ export function buildStations(scene,blocks,stations,alarm){
       if(obj)obj.visible=d<20*20;
     }
     for(let i=0;i<walls.length;i++){
-      const w=walls[i],health=Math.min(100,Math.max(0,state.bars?.[i]??100)),level=Math.ceil(health/25);
+      const w=walls[i],health=Math.min(100,Math.max(0,state.bars?.[i]??(w.b.openInitially?0:100))),level=Math.ceil(health/25);
       w.holder.visible=!active?.bars[i]?.disabled;
       if(!w.holder.visible)continue;
       if(health!==w.health){

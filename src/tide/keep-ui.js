@@ -1,8 +1,8 @@
 import {arenaFor,nearRescue,sameLevel,dist,clear} from 'tide/shared.js';
 import {nearPost} from 'tide/holdouts.js';
-import {nearKeep,keepChoices,keepCatalog} from 'tide/keep-sites.js';
+import {nearKeep,keepChoices,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
 
-// Stay in pointer lock. Use the normal HUD prompt so a rescue always takes priority.
+// The normal HUD prompt gives a rescue priority over the build station.
 const symbols={
   sentry:'M2 12Q12 -1 22 12Q12 25 2 12ZM15 12a3 3 0 1 0-6 0a3 3 0 1 0 6 0',
   minigun:'M2 14l7-8m-5 13L18 4m-7 15 10-11m-5 13 5-5',
@@ -17,60 +17,144 @@ const price=n=>'$'+n.toLocaleString('en-US');
 const unitAt=(s,q)=>s.keep.units[q.index];
 const find=(s,p,solid)=>s?.keep&&p?.hp>0&&p.post==null&&!p.held&&!p.vault&&nearKeep(p,s.keep,solid);
 const occupied=(s,q)=>s.players.some(o=>o.post===q.index);
-const status=u=>keepCatalog[u.kind].name+'  ·  '+Math.ceil(100*u.hp/u.max)+'% intact';
+const status=u=>(u.attacked?'Under attack  ·  ':'')+keepCatalog[u.kind].name+'  ·  '+Math.ceil(100*u.hp/u.max)+'% intact';
 const title=q=>q.name+'  /  '+String(q.index+(q.type==='roof'?1:-7)).padStart(2,'0');
-function actions(s,q){
-  const choices=keepChoices(q,s.keep);
+function actions(s,q,p){
+  const choices=keepChoices(q,s.keep,p);
   return occupied(s,q)?choices.filter(c=>c.id==='repair'):choices;
 }
-let menu=null;
-export function closeKeep(){menu=null}
+let menu=null,ui;
+export function keepOpen(){return !!menu}
+export function closeKeep(resume=false){
+  if(!menu)return;
+  menu=null;
+  ui?.close(resume);
+}
 function signature(s,q,choices){
   return [q.index,unitAt(s,q)?.kind,...choices.map(c=>c.id)].join('/');
 }
 function choose(send,q,c){send({type:'interact',choice:'keep:'+q.index+':'+c.id})}
-
-export function keepKey(code,s,p,solid,send){
-  if(code!=='KeyE'&&!menu)return false;
-  if(menu&&['Escape','KeyE','KeyP'].includes(code)){
-    closeKeep();return code!=='KeyP';
-  }
-  const number=/^(?:Digit|Numpad)([1-3])$/.exec(code);
-  if(!number&&code!=='KeyE')return false;
+function available(s,p,solid){
   const q=find(s,p,solid);
-  if(!q||nearRescue(p,s.players,solid)||s.players.some(o=>o.id!==p.id&&!o.hp&&sameLevel(p,o)&&dist(o,p)<2.65&&clear(p,o,0,solid))){
-    closeKeep();return !!number;
-  }
-  const choices=actions(s,q),id=signature(s,q,choices);
-  if(number){
-    // Another survivor may have built, repaired or lost this unit since the last frame.
-    if(menu.id===id){
-      const c=choices[Number(number[1])-1];
-      if(c&&p.points>=c.cost){choose(send,q,c);closeKeep()}
-      else menu.short=c?.id;
-    }else closeKeep();
-  }else if(q.type==='radio'||q.type==='drop'){
-    if(choices.length)choose(send,q,choices[0]);
-  }else if(choices.length)menu={id};
+  if(!q||nearRescue(p,s.players,solid)||s.players.some(o=>o.id!==p.id&&!o.hp&&
+    sameLevel(p,o)&&dist(o,p)<2.65&&clear(p,o,0,solid)))return;
+  return q;
+}
+
+// Recheck the current player and station on activation, including clicks.
+// A teammate could have built, repaired or lost the unit since menu open.
+export function keepClick(id,s,p,solid,send){
+  if(!menu)return false;
+  const q=available(s,p,solid),choices=q&&actions(s,q,p);
+  if(!q||menu.id!==signature(s,q,choices)){closeKeep(true);return true}
+  const c=choices.find(option=>option.id===id);
+  if(c&&p.points>=c.cost){closeKeep(true);choose(send,q,c)}
+  else ui?.update(p,unitAt(s,q),choices);
   return true;
 }
-function buildMenu(p,q,u,choices){
-  const rows=choices.map((c,i)=>{
-    const need=c.cost-p.points,short=need>0&&menu.short===c.id;
-    const glyph=symbols[c.id],detail=c.id==='remove'?'Builder only · no refund':c.detail;
-    return '<div class="keep-row '+(need>0?'locked':c.id==='remove'?'scrap':'')+'">'+key(i+1)+
-      '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+glyph+'"/></svg>'+
-      '<div>'+c.name+'<small>'+detail+'</small></div><b>'+(short?'Need '+price(need):c.cost?price(c.cost):'')+'</b></div>';
-  }).join('');
-  return '<div class="keep-menu"><div class="keep-title">'+title(q)+'<span>'+price(p.points)+'</span></div>'+
-    rows+'<div class="keep-foot">'+(u?status(u):'Press a number to build')+'<span>'+key('E')+'Close</span></div></div>';
+export function keepKey(code,s,p,solid,send){
+  if(menu){
+    if(code==='Escape'||code==='KeyE'){closeKeep(true);return true}
+    // A fresh movement key is an immediate way out of the menu.
+    if(['KeyW','KeyA','KeyS','KeyD'].includes(code)){closeKeep(true);return false}
+    const n=/^(?:Digit|Numpad)([1-3])$/.exec(code);
+    if(n)return keepClick(menu.ids[Number(n[1])-1],s,p,solid,send);
+    return true;
+  }
+  if(code!=='KeyE')return false;
+  const q=available(s,p,solid);
+  if(!q)return false;
+  const choices=actions(s,q,p);
+  if(q.type==='radio'||q.type==='drop'||q.type==='delivery'){
+    if(choices.length)choose(send,q,choices[0]);
+  }else if(choices.length){
+    ui?.release();
+    menu={id:signature(s,q,choices),ids:choices.map(c=>c.id)};
+    ui?.open(p,q,unitAt(s,q),choices);
+  }
+  return true;
+}
+
+// Keep the same button nodes during live cash and health updates. Replacing
+// them between pointerdown and click would discard the click or keyboard focus.
+export function bindKeep({open,resume,choose}){
+  const hud=document.getElementById('hud');
+  const layer=document.createElement('section');
+  layer.id='keep-build';layer.hidden=true;
+  layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');
+  layer.setAttribute('aria-labelledby','keep-title');layer.tabIndex=-1;
+  hud.append(layer);
+  layer.addEventListener('contextmenu',e=>e.preventDefault());
+  layer.addEventListener('click',e=>{
+    if(!menu)return;
+    const b=e.target.closest('button');
+    if(e.target===layer||b?.hasAttribute('data-close'))closeKeep(true);
+    else if(b?.dataset.choice)choose(b.dataset.choice);
+  });
+  layer.addEventListener('keydown',e=>{
+    const k=e.code;
+    if(!menu||!['Tab','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Space','Enter','NumpadEnter'].includes(k))return;
+    e.preventDefault();e.stopPropagation();
+    if(k==='Space'||k==='Enter'||k==='NumpadEnter'){
+      if(!e.repeat)e.target.closest('button')?.click();
+      return;
+    }
+    const keys=[...layer.querySelectorAll('button:not(:disabled)')];
+    const i=keys.indexOf(document.activeElement),prev=e.shiftKey||k==='ArrowUp'||k==='ArrowLeft';
+    const n=prev?(i<=0?keys.length-1:i-1):(i+1)%keys.length;
+    keys[n]?.focus();
+  });
+  let rows,balance,footer,latest;
+  function update(p,u,choices){
+    const token=[p.points,u?.hp,u?.attacked,...choices.map(c=>c.cost)].join('/');
+    if(token===latest)return;
+    latest=token;
+    balance.textContent=price(p.points);
+    footer.classList.toggle('keep-threat',!!u?.attacked);
+    footer.textContent=u?status(u):'Click a defense or press its number';
+    choices.forEach((c,i)=>{
+      const b=rows[i],need=c.cost-p.points;
+      b.disabled=need>0;
+      b.querySelector('b').textContent=c.cost?price(c.cost):'';
+      b.querySelector('em').textContent=need>0?'Need '+price(need):'';
+    });
+  }
+  ui={
+    release:open,
+    open(p,q,u,choices){
+      latest=null;
+      layer.innerHTML='<div class="keep-menu"><div class="keep-title"><span id="keep-title">'+title(q)+
+        '</span><span class="keep-balance"></span></div>'+
+        choices.map((c,i)=>'<button type="button" class="keep-row" data-choice="'+c.id+'">'+
+          key(i+1)+'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+symbols[c.id]+'"/></svg>'+
+          '<span>'+c.name+'<small>'+c.detail+'</small></span><span class="keep-price"><b></b><em></em></span></button>').join('')+
+        '<div class="keep-foot"><span></span><button data-close type="button">'+key('E')+'Close</button></div></div>';
+      rows=layer.querySelectorAll('.keep-row');
+      balance=layer.querySelector('.keep-balance');footer=layer.querySelector('.keep-foot span');
+      update(p,u,choices);
+      hud.classList.add('keep-building');layer.hidden=false;layer.focus({preventScroll:true});
+    },
+    update,
+    close(restore){
+      layer.hidden=true;hud.classList.remove('keep-building');
+      if(restore)resume();
+    }
+  };
 }
 export function keepHint(s,p,solid,blocked){
   const q=!blocked&&find(s,p,solid);
-  if(!q){closeKeep();return null}
-  const k=s.keep,u=unitAt(s,q),choices=actions(s,q),busy=occupied(s,q);
-  if(menu&&signature(s,q,choices)!==menu.id)closeKeep();
-  if(menu)return buildMenu(p,q,u,choices);
+  if(!q){closeKeep(true);return null}
+  const k=s.keep,u=unitAt(s,q),choices=actions(s,q,p),busy=occupied(s,q);
+  if(menu&&signature(s,q,choices)!==menu.id)closeKeep(true);
+  if(menu){ui?.update(p,u,choices);return ''}
+  if(q.type==='delivery'){
+    const order=deliveryFor(k,p);
+    if(!order)return null;
+    const label=order.id==null?'shared order':'your order';
+    if(!choices.length)return (order.id==null?'Shared order':'Your order')+'  ·  '+Math.ceil(order.eta)+'s';
+    const items=order.names.slice(0,3).join('  ·  ')+(order.names.length>3?'  +'+(order.names.length-3)+' more':'');
+    return key('E')+'Collect '+label+'<small>'+items+'</small>';
+  }
   if(q.type==='radio'||q.type==='drop'){
     const radio=q.type==='radio';
     if(!choices.length){

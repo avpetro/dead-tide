@@ -1,3 +1,4 @@
+import {drawTapes} from 'tide/tapes-art.js';
 import {drawDefense} from 'tide/defense-ui.js';
 import {makePosts} from 'tide/post-fx.js';
 import {ChestRig,cameraFov} from 'tide/chest-rig.js';
@@ -377,7 +378,7 @@ export async function graphics(){
       const visible=frustum.intersectsSphere(bounds);
       if(!a&&!visible)return;
       if(!a){
-        a=giant?createWarden(e.strain):createActor(player?'player':e.kind,player?e.slot:e.id);
+        a=giant?createWarden(e.strain):createActor(player?'player':e.kind,player?(e.character??e.slot):e.id);
         a.dead=0;a.shade=contact(giant?4.6:e.kind==='blister'?2.4:e.kind==='brute'?2.1:1.6);
         a.root.position.set(e.x,y,e.z);a.root.rotation.y=e.yaw+(player?Math.PI:0);
         if(e.kind!=='warden')yard.dress?.(a.root);
@@ -435,6 +436,7 @@ export async function graphics(){
     for(const [id,g] of items)if(!state.items.some(q=>q.id===id)){removeItem(g);items.delete(id)}
     updateCases(state,p,label);
     drawDefense(scene,state,p,label,T);
+    drawTapes(scene,state,p,label);
     if(state.core&&!state.core.underAttack&&state.core.hp>300&&p.floor<1&&Math.hypot(p.x,p.z)<15){
       label('core',0,2.52,0,'GENERATOR   /   '+Math.ceil(state.core.hp/10)+'%',state.core.underAttack?'#ff7758':'#a8f3cc');
     }

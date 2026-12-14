@@ -36,6 +36,20 @@ export function driveMutation(kind,a,b,s,upper,lower,palm,thigh,shin,boot,t,movi
     bend=-.77-.27*sway+.57*air-.48*hunch+.34*attack;
     curl=.18+.29*twist-.27*air;
     grip=-.58+.26*twist+.51*air;
+    const crawl=(a.crawl||0)*live;
+    if(crawl>.001){
+      // Swing opposite the supporting hind foot. Fold the elbow on the
+      // forward reach, extend on contact, and let the wrist trail behind.
+      const fold=.5+.5*sway;
+      pitch+=crawl*(-1.13+.50*sway-.36*hunch-pitch);
+      spread+=crawl*(.31+.16*hunch-spread);
+      bend+=crawl*(-.27-.77*fold+.11*hunch-bend);
+      curl+=crawl*(.62-.38*fold-curl);
+      grip+=crawl*(-.2-.28*fold-grip);
+      thigh.rotation.z+=s*.30*crawl;
+      thigh.rotation.x+=.29*crawl;
+      boot.rotation.x+=.21*crawl;
+    }
     if(latch>.001){
       const swipe=sin(t*6.1)*s;
       pitch+=latch*(-.05-.88*swipe);

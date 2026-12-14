@@ -10,7 +10,7 @@ export const mutations={
   blister:{hp:3.65,pace:3.85,reach:1.6},
   wretch:{hp:8.5,pace:1.53,reach:2.36},
   reel:{hp:3.25,pace:4.35,reach:1.62},
-  skitter:{hp:3.1,pace:8.6,reach:1.5}
+  skitter:{hp:3.1,pace:11.45,reach:1.5}
 };
 const floorAt=(p,y)=>Math.abs(p.floor-y)<.04;
 const onPlane=(g,a,b)=>floorAt(a,b.floor)&&!b.vault&&clear(a,b,.03,g.solid);
@@ -42,7 +42,7 @@ function release(g,e){
 function recover(g,e,wait=.72){
   release(g,e);
   e.air=0;e.aimRange=undefined;e.pounce=null;
-  e.ready=g.age+(e.kind==='skitter'?2.6:4.3);
+  e.ready=g.age+(e.kind==='skitter'?1.85:4.3);
   e.cool=wait+.08;action(g,e,'rest',wait);
 }
 function captor(g,p){
@@ -55,24 +55,26 @@ export function breakHold(g,p){
   if(e)recover(g,e,1.42);
   else free(g,p);
 }
-// A wipe, disconnect or simultaneous second grab must never leave the
-// last survivor without an input. A returning ally restores co-op rules.
+// A nearby teammate is still the quickest rescue. Anyone pinned can
+// struggle with individual click edges or Space, even with a living squad.
 export function escapeMax(g,p){
-  if(!p.held)return 0;
-  if(!p.pinned)return 5;
-  for(const ally of g.players.values())if(ally!==p&&ally.hp>0&&!ally.held)return 0;
-  return 6;
+  return !p.held?0:p.pinned?6:5;
 }
 export function escapeHold(g,p,i){
   if(!p.held)return;
   if(!captor(g,p)){free(g,p);return}
   const count=escapeMax(g,p);
-  if(!count)p.escape=0;
-  if(!i.jump)return;
+  // Lose one beat after a pause. Holding the button is not repeated input.
+  if(p.pinned&&p.escape&&g.age>=p.fadeAt){
+    p.escape--;p.fadeAt=g.age+.28;
+  }
+  const click=p.pinned&&i.tap;
+  if(!i.jump&&!click)return;
   i.jump=false;
-  if(!count||p.escapeAt>g.age)return;
-  // Jump commands are individual keydown edges. Rate-limit queued bursts.
-  p.escapeAt=g.age+.12;
+  if(click)i.fire=i.tap=false;
+  if(p.escapeAt>g.age)return;
+  p.escapeAt=g.age+(click?.08:.12);
+  p.fadeAt=g.age+.52;
   if(++p.escape<count)return;
   breakHold(g,p);
   g.emit('notice',{id:p.id,text:'Broke free'});
@@ -114,7 +116,12 @@ function burst(g,e,owner){
   const reach=q=>!sameLevel(e,q)||!clear(e,q,0,g.solid)?0:
     Math.max(0,1-Math.hypot(e.x-q.x,e.z-q.z,e.floor-q.floor-(q.y||0))/blisterRadius);
   for(const p of g.players.values()){
-    const f=reach(p);if(f>0)g.hit(p,e,19+61*f);
+    const f=reach(p);
+    if(!f||!p.hp)continue;
+    // The host places residue only on exposed survivors. Overlapping
+    // splashes refresh the strongest remaining smear, never stack forever.
+    p.splatterUntil=Math.max(p.splatterUntil||0,g.age+1.55+2.65*f);
+    g.hit(p,e,20+64*f);
   }
   for(const other of g.foes){
     if(other.hp<=0||other.gate||other.rise)continue;
@@ -144,9 +151,10 @@ export function spawnCue(g,e){
 export function wakeWretch(g,e,p){
   if(e.awake||e.hp<=0||!p)return;
   e.awake=true;e.lock=e.focus=p.id;
-  e.pace=Math.min(12.25,10.8+.18*g.wave);
+  const opening=g.keep?Math.max(0,5-g.wave):0;
+  e.pace=Math.min(12.25,10.8+.18*g.wave)-.53*opening;
   e.walkTo=e.previous=null;
-  action(g,e,'rage',.57,p);
+  action(g,e,'rage',.57+.08*opening,p);
 }
 export function stalk(g,e,dt){
   if(!e.awake)wakeWretch(g,e,intruder(g,e));
@@ -188,7 +196,7 @@ export function mutationStep(g,e,t,d,dt){
     if(advance(e,dt))burst(g,e);
     return true;
   }
-  if(e.attack<=0&&!t.attractor&&t.hp>0&&d<3.7&&onPlane(g,e,t)){
+  if(e.attack<=0&&!t.attractor&&t.hp>0&&d<4.65&&onPlane(g,e,t)){
     action(g,e,'prime',.76,t);return true;
   }
   return false;

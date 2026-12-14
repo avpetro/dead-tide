@@ -1,4 +1,5 @@
-import {keepSites} from 'tide/keep-sites.js';
+import {stationGuide} from 'tide/station-guide.js';
+import {nextTape} from 'tide/blackpine-tapes.js';
 import {projectLens} from 'tide/camera.js';
 import {Vector3} from 'three';
 import {missions,powers,availableObjectives} from 'tide/operations.js';
@@ -23,8 +24,13 @@ function coach(s,p,arena){
   if(o?.status==='offer')return (o.lastHold?o.lastHold+'   ·   ':'')+'J '+(o.votes.includes(p.id)?'cancel vote':'vote for early pickup')+'   ·   '+o.votes.length+'/'+s.players.filter(q=>q.hp>0).length+'   ·   No full win';
   if(o?.status==='evac')return 'Stay inside the pickup zone   ·   Faster with the whole squad';
   if(s.map==='fortress'&&s.keep){
-    if(s.phase==='break')return 'E   /   Build on circles   ·   P mount   ·   K board windows';
-    if(s.wave===1&&s.age<40)return 'Protect the roof and windows   ·   Field defenses slow the horde';
+    if(s.phase==='break'){
+      const clue=nextTape(s.tapes);
+      if(s.wave&&clue&&s.timer>12)return 'Ranger tapes   /   '+clue.hint+'   ·   Hold M for the log';
+      if(s.wave&&s.timer>7)return 'Roof access in the northeast room on 2F   ·   Space to climb';
+      return 'E build on circles   ·   P mount   ·   K board gates or windows   ·   M map';
+    }
+    if(s.wave===1&&s.age<40)return 'Guard the generator on 1F   ·   Check M for open gates';
   }
   const d=o?.defense;
   if(d?.hp&&s.phase==='break'&&(s.wave||!training||s.age>6))
@@ -46,7 +52,7 @@ function coach(s,p,arena){
   if(s.age<28)return 'C crouch   ·   Jump toward a ledge to climb';
   if(s.age<32)return 'Hold U for reactions   ·   Release to send';
   if(s.age<40&&s.age>32)return 'Hold E to repair barricades   ·   K board or repair windows';
-  if(s.age<47&&s.age>=40)return 'Miniguns   ·   M2 upstairs   ·   MR on roofs   ·   P to mount or leave';
+  if(!s.keep&&s.age<47&&s.age>=40)return 'Miniguns   ·   M2 upstairs   ·   MR on roofs   ·   P to mount or leave';
   if(s.age>55){
     training=false;try{localStorage.setItem('tide-schooled','1')}catch{}
   }
@@ -60,15 +66,12 @@ export function overlay(s,p,view,arena,cam,hidden){
   const hold=mode==='defend'?o.defense:null;
   goals.hidden=!list.length&&!keep&&!hold;
   bar.style.background='';
-  let supply;
+  let guide;
   if(keep){
-    const ready=keep.drop,air=keep.eta>0,radio=!ready&&!air&&!keep.ordered;
-    supply=ready||air?keepSites()[25]:radio?keepSites()[24]:null;
-    const positions=keep.units.slice(0,8).filter(Boolean).length;
-    const hp=Math.ceil((s.core?.hp??1000)/10),urgent=s.core?.underAttack||hp<=30;
-    set(target,'Generator '+hp+'% · '+positions+'/8 roof pads');
-    set(goal,urgent?'Return to 1F · E to repair for $100':ready?'Collect supplies on the roof':air?'Incoming drop · '+Math.ceil(keep.eta)+'s':
-      radio?'Order a free drop · radio on 1F':'Supplied · hold the perimeter');
+    guide=stationGuide(s,p,arena);
+    const {hp,active,urgent,info}=guide;
+    set(target,'Generator '+hp+'% · '+active+'/8 roof pads');
+    set(goal,info);
     bar.style.width=hp+'%';
     bar.style.background=urgent?'#ff795d':hp<70?'#ffcc4e':'#7df6cc';
   }else if(hold){
@@ -121,10 +124,7 @@ export function overlay(s,p,view,arena,cam,hidden){
   for(const q of s.players)if(q.held&&q.hp&&q.id!==view.id)
     marker(q,q.pinned?'PINNED':'SNARED','#fff2df',(q.slot+1)+' / ');
   for(const q of s.signals||[])marker(q,q.label,colors[q.slot],(q.slot+1)+' / ');
-  if(keep&&(s.core?.underAttack||s.core?.hp<=300)&&(Math.hypot(view.x,view.z)>3.1||view.floor>1))
-    marker({x:0,z:0,floor:0},'Generator','#ff8567');
-  if(supply&&(dist(supply,view)>2.35||floor(supply)!==floor(view)))
-    marker(supply,keep.eta>0?'Airdrop':supply.name,'#80efd5');
+  if(guide)for(const {q,title,color} of guide.markers)marker(q,title,color);
   if(hold?.hp){
     if(dist(hold,view)>3.2||floor(hold)!==floor(view))
       marker(hold,dist(hold,view)<9?'Ammo':hold.name,hold.inside?'#ffda85':'#ffaf78');

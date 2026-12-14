@@ -155,7 +155,7 @@ export function survey(id,houses,blocks,stations){
   for(const roof of roofs)ladders.push(...roof.access.slice(1));
   return {roofs,ladders,rooftop,rubble:[]};
 }
-export function ladderPlan(p,dx,dz,solid){
+export function ladderPlan(p,dx,dz,solid,walking=false){
   if(!solid.ladders||p.vault||p.vy< -2.8||p.y>1)return;
   if(p.floor){
     // A two-way ladder through the keep ceiling. Keep this out of the
@@ -164,8 +164,12 @@ export function ladderPlan(p,dx,dz,solid){
       const hatch=house.hatch;
       if(!hatch||p.floor!==hatch.floor&&p.floor!==roofHeight)continue;
       const x=hatch.x-p.x,z=hatch.z-p.z,d=Math.hypot(x,z);
-      if(d>1.75||d>.72&&x*dx+z*dz<.45*d)continue;
       const up=p.floor===hatch.floor;
+      // The interior rungs are on the north rim. A deliberate Space
+      // press works from any side, including for the return journey.
+      if(walking){
+        if(!up||abs(x)>.61||z<-.67||z>.49||dz>-.72)continue;
+      }else if(d>1.75||d>.72&&x*dx+z*dz<.45*d)continue;
       return {climb:'ladder',house:house.index,x:p.x,z:p.z,y:p.y,midX:hatch.x,midZ:hatch.z,
         tx:hatch.x,tz:hatch.z+(up?-1.24:1.24),top:up?roofHeight:hatch.floor,t:0,len:1.25};
     }
@@ -174,6 +178,7 @@ export function ladderPlan(p,dx,dz,solid){
   for(const l of solid.ladders){
     const a=p.x-l.x,b=p.z-l.z,out=a*l.dx+b*l.dz;
     if(out<0||out>1.45||abs(a*l.dz-b*l.dx)>.63||dx*l.dx+dz*l.dz>-.58)continue;
+    if(walking&&(out>.66||dx*l.dx+dz*l.dz>-.72))continue;
     return {climb:'ladder',house:l.house,x:p.x,z:p.z,y:p.y,midX:l.low.x,midZ:l.low.z,
       tx:l.high.x,tz:l.high.z,top:roofHeight,t:0,len:2.05};
   }

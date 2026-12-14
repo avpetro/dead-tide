@@ -19,11 +19,12 @@ export const lensFov=(angle,k)=>Math.atan((1+2*k)*Math.tan(angle*Math.PI/360))*3
 // player gets the same heading back on rescue, including on a remote client.
 export function pinView(body,p,attacker,blend,motion,age,shake){
   const yaw=attacker.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
+  const impact=motion*Math.sin(Math.PI*blend);
   const jolt=motion*(.011*Math.sin(8*age)+shake*.46*Math.cos(43*age));
   const angle=yaw-body.yaw;
   body.yaw+=blend*Math.atan2(Math.sin(angle),Math.cos(angle));
   body.pitch+=blend*(1.035+jolt-body.pitch);
-  body.roll+=blend*(.14*motion-jolt-body.roll);
+  body.roll+=blend*(.14*motion-jolt-body.roll)+.105*impact;
   // Stay inside the survivor's collision radius even with a wall behind us.
   body.x+=blend*(p.x+dx*.245-body.x);
   body.z+=blend*(p.z+dz*.245-body.z);

@@ -636,8 +636,8 @@ export function playSurface(material,point,listener){
 export function setFeedbackVolume(value) {
   feedbackVolume=Number.isFinite(value)?clamp(value,0,1.5):1;
 }
-const spacing={plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
-const urgent=new Set(['down','hurt','windup','shock','boss']);
+const spacing={klaxon:2.4,plank:.065,collapse:.1,kill:.065,melee:.11,slashHit:.11};
+const urgent=new Set(['klaxon','down','hurt','windup','shock','boss']);
 const handling={load:.49,release:.68,seat:.81,lock:.65};
 export function sound(type,level=1,stereo=0,character=1,device=0) {
   if(!ctx||volume<=0||level<=0||ctx.state==='closed') return;
@@ -656,7 +656,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
   }
   // Several impacts can arrive together in a single co-op snapshot.
   if(Object.hasOwn(spacing,type)){
-    if(now-(lastCue.get(type)??-1)<spacing[type])return;
+    if(now-(lastCue.get(type)??-Infinity)<spacing[type])return;
     lastCue.set(type,now);
   }
   if(type==='hit'||type==='head'||type==='kill'||type==='slashHit'){
@@ -703,6 +703,30 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     return;
   }
   switch(type) {
+    case 'tapeSignal':
+      air(0,.21,.18,2700,930,1.38);
+      tone(.04,.19,.11,740,718,'triangle');
+      tone(.24,.27,.12,552,529,'triangle');
+      break;
+    case 'tape': {
+      // Worn capstan, a little wow, then the missing answer to roll call.
+      // Keep the whole cue on the existing in-game mix and reverb bus.
+      latch(0,.77,.69);
+      air(.072,1.32,.15,2800,1100,1.18,.04,'bandpass',.65);
+      tone(.036,.87,.052,82,107,'triangle',.12,.42);
+      const motif=[[392,294,246],[294,246,392],[246,392,294]][character]||[];
+      motif.forEach((f,j)=>{
+        const t=.2+j*.245;
+        tone(t,.36,.126,f*1.024,f*.982,'triangle',.024,.068);
+        tone(t+.019,.43,.069,f*.5,f*.486,'sine',.046,.056);
+      });
+      if(device){
+        bell(.99,.56,493,1.1);bell(1.17,.73,587,1.25);
+        tone(1.22,1.21,.14,141,74,'sine',.12,.38);
+      }
+      latch(1.27,.46,.8);
+      break;
+    }
     case 'telephone':
       // Two slightly detuned bells, the spring striker rubbing before it catches.
       for(const t of [0,1.77]){
@@ -900,6 +924,21 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       tone(0,1.58,.17,54,432,'triangle',.76,.2);
       air(.25,1.31,.24,204,3290,1.3,.86);
       break;
+    case 'klaxon':{
+      // Twin detuned horns with a winding motor and a longer falling tail.
+      // One pair per breach warning, never a permanent loop.
+      for(const at of [0,.89]){
+        for(const [hz,weight] of [[178,.225],[181,.105],[356,.109],[534,.055],[712,.024]]){
+          const voice=tone(at,.87,weight,hz*.76,hz,'sine',.084,.37);
+          voice.frequency.cancelScheduledValues(now+at+.001);
+          voice.frequency.exponentialRampToValueAtTime(hz,now+at+.15);
+          voice.frequency.linearRampToValueAtTime(hz*1.015,now+at+.48);
+          voice.frequency.exponentialRampToValueAtTime(hz*.7,now+at+.86);
+        }
+        air(at,.56,.066,620,1190,1.4,.07);
+      }
+      break;
+    }
     case 'blast':{
       // E1 has its own low-end rumble. Preserve the original pitch and decay.
       const explosion=sample('explosion',bus,.69,1,distance);
@@ -1067,7 +1106,13 @@ function infectedVoice(kind,act,level,stereo,distance){
   }else if(kind==='blister'){
     if(act!=='burst'&&sample(idle?'blister':'swell',bus,1,pitch,distance))return bus;
     if(act==='burst'){
-      boom(0,.88,.8);
+      boom(0,.78,.94);
+      air(.08,.71,.55*tail,910,89,.66,.015,'lowpass',.055);
+      for(let n=0;n<4;n++){
+        const at=.16+.113*n;
+        air(at,.23,.23*tail,1140+210*n,380,.68);
+        tone(at,.086,.07*tail,554-66*n,137,'sine');
+      }
       air(.014,.69,.92*tail,3420,275,.64,.018,'bandpass',.121);
       sample('hit',bus,.66,.53*pitch,distance);
       if(!sample('blister',bus,.42,.78,distance))gurgle(.06,.097,7,.94);

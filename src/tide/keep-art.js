@@ -1,9 +1,11 @@
-// Blackpine Keep. Static trim is grouped by finish. Walls, doors, stairs
+// Blackpine Station. Static trim is grouped by finish. Walls, doors, stairs
 // and ladders follow the same dimensions as the authoritative floor plan.
 import * as T from 'three';
 import {finishes,lettering,workshop,seed,PI,TAU,H,paper} from 'tide/scenery.js';
 import {worldLight} from 'tide/illumination.js';
 import {forest} from 'tide/keep-forest.js';
+import {stationSigns,towers} from 'tide/keep-lookout.js';
+import {stationRooms} from 'tide/keep-rooms.js';
 import {roofHeight} from 'tide/roofs.js';
 
 const ash=0xc2bcb2,edge=0xe2d9bf,iron=0x5d5349,ochre=0xd99338,fire=0xffa446;
@@ -90,51 +92,6 @@ function livery(mats){
   flag.alphaTest=.42;flag.side=T.DoubleSide;flag.userData.gain=1.76;
 }
 
-// Recessed embrasures, stone corbels, a hanging pine standard and an
-// elevated watch fire give the four towers their silhouette.
-function bastion(k,light,x,z){
-  const {at,box,cyl,plane,rod,shade}=k;
-  at(x,0,z,0,()=>{
-    shade(0,.012,0,5.93,5.93,true);
-    box(0,5.96,0,4.2,11.92,4.2,ash,'ashlar');
-    box(0,.44,0,4.32,.88,4.32,0x949488,'ashlar');
-    for(const [y,w,h,c] of [[.9,4.43,.18,edge],[4.03,4.29,.14,ash],[7.72,4.45,.21,edge],[10.83,4.38,.18,ash],[11.45,4.66,.45,ash],[11.8,4.85,.25,edge]]){
-      box(0,y,0,w,h,w,c,'cement');
-    }
-    for(const a of [0,H,PI,-H])at(0,0,0,a,()=>{
-      for(const i of [-2,-1,0,1,2]){
-        box(i*.96,11.016,2.19,.38,.57,.37,0xc9c5b8,'cement',0,.23);
-      }
-      for(const i of [-2,-1,0,1]){
-        box(i*1.05,12.23,2.1,.58,.65,.58,ash,'ashlar');
-        box(i*1.05,12.57,2.1,.66,.14,.65,edge,'cement');
-      }
-      for(const s of sides){
-        const u=1.29*s;
-        for(const y of [5.85,9.57]){
-          box(u,y,2.11,.36,1.36,.065,0x151b1c);
-          box(u,y,2.148,.13,1.16,.025,0xff9b41,'glow');
-          for(const t of sides)box(u,y+t*.705,2.17,.54,.105,.21,edge,'cement');
-          plane(u,y,2.21,1.38,2.41,fire,'shine');
-        }
-        for(let i=0;i<13;i++){
-          box(s*1.91,.43+i*.79,2.104,i%2?.45:.72,.75,.113,ash,'cement');
-        }
-      }
-      rod([-.91,9.92,2.25],[.91,9.92,2.25],.055,ochre,'brass');
-      plane(0,7.31,2.235,1.51,5.24,0xffffff,'pennant');
-      k.mark(7,0,3.7,2.106,3.4,6.6);
-      light.lamp(0,9.45,3.37,3.37,0xffae52,1.89);
-    });
-    cyl(0,12.1,0,1,.52,iron,'iron',10,.69);
-    cyl(0,12.69,0,.73,.69,0x745038,'iron',10,1.48);
-    cyl(0,13.01,0,1.07,.105,fire,'glow',10);
-    for(const a of [0,H])plane(0,14.01,0,2.56,2.15,0xffffff,'watchfire',a);
-    for(const a of [0,H])plane(0,13.19,0,4.4,4.3,0xc64c18,'mist',a);
-    light.lamp(0,12,0,6.2,0xff7d1b,8);
-  });
-}
-
 function lantern(k,light,x,y,z){
   const {at,box,cyl,plane}=k;
   at(x,y,z,0,()=>{
@@ -150,9 +107,9 @@ function lantern(k,light,x,y,z){
 }
 
 function ramparts(k,h,light,a){
-  const {at,box,sign,plane}=k;
+  const {at,box,sign}=k;
   for(const b of h.pieces){
-    if(!['wall','sill','lintel','partition','transom'].includes(b.kind))continue;
+    if(!['wall','sill','lintel'].includes(b.kind))continue;
     box(b.x,b.bottom+b.h/2,b.z,b.w,b.h,b.d,ash,'ashlar');
   }
   for(const b of [...h.doors,...h.windows]){
@@ -174,49 +131,64 @@ function ramparts(k,h,light,a){
   }
   for(let i=0;i<4;i++)at(0,0,0,H*i,()=>{
     const name=['SOUTH','EAST','NORTH','WEST'][i];
-    box(0,3.79,15,24,.27,.51,ash,'cement');
-    box(0,7.68,15,24,.47,.66,ash,'ashlar');
-    box(0,7.97,15,24,.138,.8,edge,'cement');
-    const ladder=i%2?-4:4;
-    for(let j=-8;j<=8;j++){
-      const x=j*1.36;
-      box(x,7.53,15.22,.41,.531,.37,0xbebdb4,'cement',0,.31);
-      if(Math.abs(x-ladder)<1.15||Math.abs(Math.abs(x)-7.5)<1.55)continue;
-      box(x,8.28,15.1,.72,.493,.533,ash,'ashlar');
-      box(x,8.55,15.1,.83,.084,.6,edge,'cement');
+    const outward=h.x1,ladder=i%2?-4:4,green=0x316855;
+    // Break the capstones and corbels at the ladder instead of embedding
+    // the top rungs in a continuous ledge. Keep the pad sight lines open.
+    for(const s of sides){
+      const lo=Math.min(ladder+s*.81,s*10.1),hi=Math.max(ladder+s*.81,s*10.1);
+      const x=(lo+hi)*.5;
+      box(x,3.79,outward,hi-lo,.27,.49,ash,'cement');
+      box(x,7.68,outward,hi-lo,.47,.66,ash,'ashlar');
+      box(x,7.97,outward,hi-lo,.138,.8,edge,'cement');
+      box(x,7.795,outward+.34,hi-lo,.102,.062,green,'trim');
+    }
+    for(let j=-7;j<=7;j++){
+      const x=j*1.31;
+      if(Math.abs(x-ladder)<1.1)continue;
+      box(x,7.53,outward+.22,.41,.531,.37,0xbebdb4,'cement',0,.31);
+      if(Math.abs(Math.abs(x)-6.6)<1.51)continue;
+      box(x,8.28,outward+.1,.72,.493,.533,ash,'ashlar');
+      box(x,8.55,outward+.1,.83,.084,.6,edge,'cement');
     }
     for(const s of sides){
-      box(s*7.3,.19,15,9.42,.38,.6,0xaaa899,'cement');
-      // Repeat the garrison's colours in each ground-level gallery.
-      at(s*8,1.98,14.53,PI,()=>{
-        box(0,1.31,0,1.21,.062,.081,ochre,'brass');
-        plane(0,0,0,.94,2.63,0xffffff,'pennant');
-      });
-      lantern(k,light,2.56*s,2.52,15.21);
-      for(const y of levels)lantern(k,light,s*10.41,y+2.42,15.13);
-      box(s*10.94,3.78,15.084,.61,7.67,.51,0xaca999,'ashlar');
-      k.mark(7,s*6.1,4,15.015,5.1,7.63);
+      const x=6.6*s;
+      box(x,.19,outward-.03,6.53,.38,.36,0xaaa899,'cement');
+      lantern(k,light,2.55*s,2.5,outward+.21);
+      for(const y of levels)lantern(k,light,s*8.74,y+2.42,outward+.13);
+      box(s*9.43,3.78,outward+.084,.61,7.67,.51,0xaca999,'ashlar');
+      k.mark(7,x,4,outward+.015,4.2,7.63);
+      // The station facade has screened intake banks below the gallery.
+      box(x,1.98,outward+.054,2.26,1.49,.125,0x34312a,'iron');
+      for(let j=0;j<8;j++)box(x,1.36+.175*j,outward+.16,2.12,.14,.075,green,'trim',0,-.49);
+      for(const side of sides)box(x+side*1.127,1.98,outward+.17,.105,1.51,.158,green,'trim');
+      box(x,2.776,outward+.172,2.58,.128,.42,0x216451,'trim',0,.15);
+      box(x,2.87,outward+.195,2.62,.039,.46,ochre,'brass',0,.15);
+      box(s*2.6,1.14,outward+.071,.2,2.26,.14,green,'iron');
     }
-    sign('BLACKPINE  •  '+name,0,3.55,15.38,3.51,.426,'#30251b','#f2c774','Cond');
-    sign(name+'   /   GATE  0'+(i+1),0,3.51,14.44,3.33,.41,'#30251b','#f0d89d','Cond',PI);
-    sign(name+'   /   GALLERY',0,7.28,14.44,3.28,.38,'#30251b','#f0d89d','Cond',PI);
-    for(const y of levels)for(const s of sides)at(s*5.32,y+2.49,14.54,PI,()=>lantern(k,light,0,0,0));
+    box(0,3.64,outward+.32,5.7,.795,.18,green,'trim');
+    sign('BLACKPINE   STATION',0,3.64,outward+.423,5.54,.682,'#12332f','#f8dd9f','Anton');
+    sign(name+'   /   GATE  0'+(i+1),0,3.378,outward-.61,3.33,.398,'#172e2a','#ffe7b0','Cond',PI);
+    sign(name+'   /   GALLERY',0,7.28,outward-.61,3.28,.38,'#172e2a','#ffe7b0','Cond',PI);
+    for(const y of levels)for(const s of sides)at(s*2.42,y+2.49,outward-.443,PI,()=>lantern(k,light,0,0,0));
   });
-  for(const b of h.towers)bastion(k,light,b.x,b.z);
+  towers(k,h,light);
   for(const l of a.ladders){
     if(l.low.floor)continue;
     k.at(l.x,.01,l.z,Math.atan2(l.dx,l.dz),()=>ladderRails(k,roofHeight));
   }
 }
 
-function ladderRails(k,h){
+function ladderRails(k,h,indoor=false){
   const {box,cyl}=k;
   for(const s of sides){
-    cyl(.46*s,h/2+.37,0,.051,h+.74,ochre,'trim',8);
-    for(let y=.4;y<h;y+=1.42)box(s*.46,y,-.12,.116,.092,.26,iron,'iron');
+    cyl(.46*s,h/2+.37,0,.051,h+.74,indoor?0x976627:ochre,'trim',8);
+    if(indoor){
+      box(s*.46,.064,0,.187,.123,.27,iron,'iron');
+      box(s*.46,h-.154,-.14,.138,.16,.35,iron,'iron');
+    }else for(let y=.4;y<h;y+=1.42)box(s*.46,y,-.12,.116,.092,.26,iron,'iron');
     box(.46*s,h+.724,0,.116,.057,.126,0xffca79,'glow');
   }
-  for(let i=.31;i<h;i+=.322)box(0,i,0,.95,.048,.062,0xddb779,'trim');
+  for(let i=.31;i<h;i+=.322)box(0,i,0,.95,.048,.062,indoor?0x755032:0xddb779,'trim');
 }
 
 function stairs(k,s,light){
@@ -249,10 +221,10 @@ function stairs(k,s,light){
   });
 }
 
-function deck(k,y,t,hole,mat){
+function deck(k,y,t,hole,mat,h){
   const {plane,box}=k;
-  for(const [x0,x1,z0,z1] of [[-15,hole.x0,-15,15],[hole.x1,15,-15,15],
-      [hole.x0,hole.x1,-15,hole.z0],[hole.x0,hole.x1,hole.z1,15]]){
+  for(const [x0,x1,z0,z1] of [[h.x0,hole.x0,h.z0,h.z1],[hole.x1,h.x1,h.z0,h.z1],
+      [hole.x0,hole.x1,h.z0,hole.z0],[hole.x0,hole.x1,hole.z1,h.z1]]){
     const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
     box(x,y-t/2-.01,z,w,t,d,0xb6b1a3,'cement');
     plane(x,y,z,w,d,y<5?0x948c81:0xb5bcbc,mat,0,-H);
@@ -261,23 +233,22 @@ function deck(k,y,t,hole,mat){
 
 function interior(k,h,light){
   const {plane,box,sign,at}=k;
-  plane(0,0,0,30,30,0xd7cfbc,'pavers',0,-H);
-  deck(k,3.8,.184,h.stair,'wood');
-  deck(k,roofHeight,.43,h.hatch,'cement');
+  plane(0,0,0,h.w,h.d,0xbabdb1,'pavers',0,-H);
+  deck(k,3.8,.184,h.stair,'wood',h);
+  deck(k,roofHeight,.43,h.hatch,'cement',h);
   stairs(k,h.stair,light);
-  // A steel grid closes flush with the walkable roof. The handles project
-  // above the grating so the return route is easy to find from the parapet.
+  // Keep the opening clear for the two-way climb and highlight its lip.
   at(h.hatch.x,3.8,h.hatch.z,0,()=>{
     const y=roofHeight-3.8;
-    at(0,0,-.77,0,()=>ladderRails(k,y));
-    for(let i=-9;i<=9;i++)box(i*.1,y-.035,0,.036,.064,2,iron,'iron');
+    at(0,0,-.77,0,()=>ladderRails(k,y,true));
     for(const s of sides){
       box(0,y-.013,s,2.25,.048,.148,ochre,'trim');
       box(s,y-.013,0,.148,.048,2,ochre,'trim');
-      box(0,y-.08,.33*s,2,.08,.085,iron,'iron');
+      for(let i=-4;i<=4;i++)box(.2*i,y+.013,s,.103,.011,.14,0x484339,'trim');
     }
-    sign('ROOF   ↑',0,2.72,-.705,1.17,.263,'#143631','#a1eed6','Cond');
-    light.lamp(0,2,0,5.5,0x85edd7,7);
+    box(0,3.47,-.757,1.21,.297,.057,iron,'trim');
+    sign('ROOF   ↑',0,3.47,-.712,1.17,.263,'#143631','#a1eed6','Cond');
+    light.lamp(0,2,0,5.5,0x85edd7,3.8);
   });
   for(const y of levels){
     const top=y?7.61:3.61;
@@ -285,26 +256,24 @@ function interior(k,h,light){
     // or hatch headroom, even where the ceiling is hidden at eye level.
     for(const z of [-12,-8,-4,0,4,8,12]){
       const s=y?h.hatch:h.stair;
-      const spans=z<s.z0-.25||z>s.z1+.25?[[-15,15]]:[[-15,s.x0],[s.x1,15]];
+      const spans=z<s.z0-.25||z>s.z1+.25?[[h.x0,h.x1]]:[[h.x0,s.x0],[s.x1,h.x1]];
       for(const [l,r] of spans){
         box((l+r)/2,top-.121,z,r-l,.26,.24,0x7d5938,'wood');
         for(let x=l+1;x<r;x+=4.2)box(x,top-.125,z,.16,.298,.294,iron,'iron');
       }
     }
-    for(const x of [-11,0,11])for(const z of [-8,0,8]){
+    for(const x of [-8.2,0,8.2])for(const z of [-8,0,8]){
+      if(x&&z)continue;
       box(x,top-.28,z,2.35,.096,.37,iron,'iron');
       for(const s of sides)box(x,top-.337,z+.1*s,2,.06,.075,0xffda99,'glow');
       plane(x,top-.382,z,4.62,1.66,0xffb360,'shine',0,H);
       light.lamp(x,top-.61,z,8.6,0xffc88e,3.6);
     }
-    for(const x of [-7.5,7.5])for(const z of [-10,10]){
-      light.lamp(x,y+1.5,z,6,0xc2dcff,2.9);
-    }
   }
   for(const s of sides){
-    for(let j=-4;j<=4;j++){
-      box(10*s,8.045,2*j,.08,.012,1.12,0xedd5a9,'trim');
-      box(2*j,8.045,10*s,1.12,.012,.08,0xedd5a9,'trim');
+    for(let j=-3;j<=3;j++){
+      box(8.6*s,8.045,2*j,.08,.012,1.12,0xedd5a9,'trim');
+      box(2*j,8.045,8.6*s,1.12,.012,.08,0xedd5a9,'trim');
     }
   }
 }
@@ -317,6 +286,9 @@ function generator(k,light){
   box(0,1.08,0,1.86,1.86,1.86,0x383b3a,'iron');
   for(let j=0;j<4;j++)at(0,0,0,H*j,()=>{
     box(-.991,1.13,.991,.194,1.86,.194,ochre,'iron');
+    // Painted floor guide and raised brass threshold.
+    box(0,.021,1.386,2.77,.028,.071,0xe3aa52,'trim');
+    for(let i=-4;i<=4;i++)box(.29*i,.02,1.263,.088,.028,.146,0xcc934c,'trim',.51);
     box(0,1.11,.947,1.69,1.42,.088,0x6d756b,'iron');
     box(-.37,1.13,1,.775,.93,.047,0x141d1c);
     for(let i=0;i<9;i++){
@@ -341,15 +313,16 @@ function generator(k,light){
 
 export function buildKeep(scene,a){
   const mats=finishes(false);
-  livery(mats);
+  livery(mats);stationSigns(mats);
   mats.all.watchfire.forceSinglePass=true;
   const k=workshop(scene,mats,lettering(mats,false)),light=worldLight(scene,a,k,mats);
   const h=a.houses[0],water=forest(scene,a,mats,k,light);
   ramparts(k,h,light,a);k.flush('Blackpine battlements');
-  interior(k,h,light);generator(k,light);k.flush('Garrison');
+  interior(k,h,light);generator(k,light);stationRooms(k,h,light,mats);k.flush('Blackpine Station');
   light.finish();
   return {dress:light.dress,update(t,dt,mode,cam,p,state,ctrl,renderer){
     k.detail(cam,mode);water.value=ctrl.steady?0:t;
+    mats.all.beacon.color.setScalar(.06+.91*Math.pow(.5+.5*Math.cos(water.value*3),6));
     mats.all.watchfire.color.setScalar(1+.12*Math.sin(water.value*7)+.12*Math.sin(water.value*13));
     light.update(t,dt,mode,cam,p,state,ctrl,renderer);
   }};

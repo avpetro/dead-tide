@@ -1,6 +1,6 @@
 // Window anchors come from the remaining sills in this particular match.
 // Compute them once per immutable layout, including the two original shops.
-import {DT,storey,clear,dist,inside,clamp,slide,toBox,windowKey,intersect} from 'tide/shared.js';
+import {DT,storey,clear,dist,inside,clamp,slide,toBox,windowKey,intersect,nearbyGate,gateOccupied,solids} from 'tide/shared.js';
 import {nimble,haulTime} from 'tide/traversal.js';
 import {ladderStep} from 'tide/roofs.js';
 import {twistAt} from 'tide/campaign.js';
@@ -68,20 +68,33 @@ function mendWindow(game,p,w,cost=0,kit=false){
   game.emit('wire',{x:w.x,z:w.z,floor:storey,id:p.id,install:true,repaired,cost,kit});
 }
 export function boardWindow(game,p){
-  const w=nearbyWindow(p,game.arena,game.wires);
-  if(!w)return 'Stand beside an upstairs window';
+  const w=nearbyGate(p,game.arena,game.bars)||nearbyWindow(p,game.arena,game.wires);
+  if(!w)return game.arena.id==='fortress'?'Stand beside a gate or upstairs window':'Stand beside an upstairs window';
   if(w.hp===100)return 'All four planks are intact';
-  const {box}=windows(game.arena).result.get(w.key);
-  // Never spend credits to put a board through someone already crossing.
-  for(const q of game.players.values()){
-    const v=q.vault;
-    if((v?.window||v?.climb==='window')&&intersect(v.x,v.z,v.tx-v.x,v.tz-v.z,box,.3)<=1)return 'Window in use';
+  const gate=w.id==='gate'&&game.arena.bars[w.bar];
+  // Check occupancy before consuming a kit or charging the player.
+  if(gate){
+    if(!w.hp&&gateOccupied(gate,[...game.players.values()],game.foes))return 'Clear the gate first';
+  }else{
+    const {box}=windows(game.arena).result.get(w.key);
+    for(const q of game.players.values()){
+      const v=q.vault;
+      if((v?.window||v?.climb==='window')&&intersect(v.x,v.z,v.tx-v.x,v.tz-v.z,box,.3)<=1)return 'Window in use';
+    }
+    if(game.foes.some(e=>e.hp>0&&e.crossing?.key===w.key&&e.crossing.t>.7))return 'Clear the window first';
   }
-  if(game.foes.some(e=>e.hp>0&&e.crossing?.key===w.key&&e.crossing.t>.7))return 'Clear the window first';
   const {cost,kit}=windowQuote(p,w);
   if(p.points<cost)return 'Need $'+(cost-p.points)+' more';
   if(kit)p.bag.wire--;
   else{p.points-=cost;p.buys++;}
+  if(gate){
+    const repaired=w.hp>0;
+    game.bars[w.bar]=100;
+    if(repaired)p.repairs++;
+    else game.solid=solids(game.arena,game.bars,game.wires);
+    game.emit('wire',{x:gate.x,z:gate.z,floor:0,id:p.id,gate:true,install:true,repaired,cost,kit});
+    return;
+  }
   const old=game.wires.find(q=>q.key===w.key);
   if(!old)game.wires.push(w);
   mendWindow(game,p,old||w,cost,kit);

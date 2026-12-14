@@ -219,5 +219,5 @@ export function finishStudio({initial,set,ready,audio,volume}){
     audio();card.showModal();card.scrollTop=0;choose(fitted,false);
   };
   badge();
-  return {get current(){return fitted.id},get open(){return card.open}};
+  return {equip(id){fitted=finishBy(id);set(fitted.id);badge()},get current(){return fitted.id},get open(){return card.open}};
 }

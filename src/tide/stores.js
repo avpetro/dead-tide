@@ -6,7 +6,7 @@ function counter(x,z,dx,dz,name){
     body:{kind:'vendor',outer:true,h:3.14,bottom:0,x:cx,z:cz,w,d,x0:cx-w/2,x1:cx+w/2,z0:cz-d/2,z1:cz+d/2}};
 }
 const stores={
-  fortress:counter(9,8,-1,0,'Kit'),
+  fortress:counter(7,6.5,-1,0,'Kit'),
   ashfield:counter(-12,22,1,0,'June'),
   vesper:counter(-20,21,1,0,'Porter'),
   town:counter(-28,34,1,0,'Mara'),

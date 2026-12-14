@@ -8,7 +8,10 @@ const inReach=p=>Math.abs(p.floor||0)<.5&&Math.max(Math.abs(p.x),Math.abs(p.z))<
   Math.hypot(p.x,p.z)<=3.1;
 
 export function generatorTarget(g,e,t,d){
-  if(!g.core||t.attractor||d<2.45||![0,3].includes(e.order%5)||
+  // Keep one determined attacker per ten. The other two break away
+  // sooner, so defenders can draw them out of the generator hall.
+  const lane=e.order%10;
+  if(!g.core||t.attractor||![0,3,8].includes(lane)||d<=(lane===0?1.6:lane===3?4:6)||
     !['walker','runner','brute','sprinter'].includes(e.kind))return;
   return faceOf(e);
 }

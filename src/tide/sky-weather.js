@@ -30,7 +30,14 @@ function panorama(scene,profile,sun){
         float high=max(p.y,0.);
         vec2 uv=vec2(atan(p.z,p.x)*.159155+.5, .5+asin(clamp(high*.85+.08,0.,1.))*.31831);
         uv.x+=front;
-        vec3 clouds=texture2D(day,uv).rgb;
+        // Wrapped longitude jumps by one at the seam. Use the shorter
+        // delta so mip selection does not draw a bright line across it.
+        vec2 du=dFdx(uv),dv=dFdy(uv);
+        du.x-=floor(du.x+.5);dv.x-=floor(dv.x+.5);
+        vec3 clouds=textureGrad(day,uv,du,dv).rgb;
+        // The cropped panorama never reaches the pole. Ease into clear
+        // overhead sky before the azimuth pinches into a star on climbs.
+        clouds=mix(clouds,vec3(.13,.22,.35),smoothstep(.79,.983,high));
         float luma=dot(clouds,vec3(.35,.58,.07));
         float sunward=max(0.,dot(p,sun));
         vec3 c=mix(haze,zenith,smoothstep(.01,.69,high));

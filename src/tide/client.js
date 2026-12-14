@@ -1,13 +1,14 @@
+import {squadRoom,closeSquadRoom} from 'tide/squad-room.js';
 import {posts} from 'tide/holdouts.js';
 import {prepareBosses} from 'tide/warden.js';
-import {keepKey,closeKeep} from 'tide/keep-ui.js';
+import {bindKeep,keepOpen,keepClick,keepKey,closeKeep} from 'tide/keep-ui.js';
 import {inputClock} from 'tide/input-clock.js';
 import {front} from 'tide/front.js';
 import {finishStudio} from 'tide/studio.js';
 import {setupEmotes} from 'tide/emotes.js';
 import {showGames} from 'tide/lobbies.js';
 import {weekly} from 'tide/schedule.js';
-import {records,summary,startLog,logStep,logAck,interrupted} from 'tide/ledger.js';
+import {records,summary,resultTitle,startLog,logStep,logAck,interrupted} from 'tide/ledger.js';
 import {resetView,overlay} from 'tide/compass.js';
 import {Spectator,spectatorLook,cycleKey,resetLifeControls} from 'tide/spectator.js';
 import {serverLink} from 'tide/connection.js';
@@ -82,7 +83,7 @@ function pickName(field){
   nickname.value=field.value=name;save('name',name);return true;
 }
 nickname.addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&!opening&&!fileOnly){e.preventDefault();sharedButton.click()}
+  if(e.key==='Enter'&&!opening){e.preventDefault();front.navigate('maps','host')}
 });
 const svg=i=>'<svg><use href="#'+i+'"></use></svg>';
 const btn=(act,txt,prime=false)=>'<button type="button" data-do="'+act+'" class="action '+(prime?'primary':'')+'">'+txt+'</button>';
@@ -93,7 +94,7 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v20.0 • '+arena.name;
+  document.title='Dead Tide v21.0 • '+arena.name;
   $('zone').textContent=arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -128,7 +129,7 @@ function status(text,on=false){$('status').textContent=text;$('status').classLis
 function error(txt){$('error').textContent=txt||''}
 function toggleAudio(){setAudio(volume,live&&screen==='play');$('sound').innerHTML=svg(volume?'speaker':'mute')}
 $('sound').innerHTML=svg(volume?'speaker':'mute');
-front.setup({weekly,records,audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
+front.setup({weekly,records,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
   arena=arenaFor(map);hunt=!!isHunt;save('map5',arena.id);save('mode',hunt?'hunt':'survival');showSelection();
 }});
 showSelection();
@@ -151,13 +152,13 @@ function showDialog(type){
       ['Combat',[
         ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Quick melee','X or mouse 4'],['Equip Comet','3 · trader supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
-        ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape Reel or last survivor pin','Tap Space repeatedly'],['Medkit / board or repair window','H / K'],['Emotes','Hold U · move or 1–8'],
+        ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape a pin','Click fast or tap Space'],['Escape a Reel','Tap Space'],['Medkit / board gate or window','H / K'],['Emotes','Hold U · move or 1–8'],
         ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
       ['Supplies',[
         ['Locate '+storeFor(arena).name,'B'],['Trade, build or order supplies','E'],['Sights & magazines','Attachments tab'],
         ['Upgrade current slot','U'],['Armor, speed, ammo in shop','I / G / T'],['Close shop','B or Esc']]]
     ];
-    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'Keep the 1F generator alive. Use E at circles to build, at the generator to repair, and at the radio to call a free roof drop each wave. Take the stairs, then use Space at the hatch.':
+    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'The run ends when the 1F generator breaks or every survivor dies. Use E at circles to build, at the generator to repair, and at the radio to call a free roof drop each wave. Press K to board gates or windows. Walk into ladders to climb. Use Space to descend at the hatch.':
       !front.selection().weekly?'Hold the marked building on any floor or roof for at least two thirds of the wave and the final kill. E at the supply case gives a free refill each wave.':{
       ashfield:'Stay on a marked porch to save the house. The other streets lose board strength.',
       vesper:'At the lit panel choose 4 for lift access, 5 for light and a damage boost or 6 for stronger shutters. J rides the lift between panels.',
@@ -260,7 +261,18 @@ function send(m){
   if(socket.sendPacket)socket.sendPacket(m);else socket.send(JSON.stringify(m));
 }
 const shop=startShop(item=>send({type:'buy',item}),closeShop);
-const emotes=setupEmotes({send,friendly:()=>polite,enabled:()=>live&&screen==='play'&&!shop.active&&!dialog.open&&p?.hp>0});
+function resumeBuild(){
+  if(!live||screen!=='play'||shop.active||keepOpen()||document.hidden)return;
+  // A number key can arrive before the browser finishes releasing the pointer.
+  if(document.pointerLockElement===world)document.addEventListener('pointerlockchange',resumeBuild,{once:true});
+  else lock();
+}
+bindKeep({
+  open(){release();sound('click',.55);hudTime=.033},
+  resume:resumeBuild,
+  choose:choice=>keepClick(choice,state,p,collisions,send)
+});
+const emotes=setupEmotes({send,friendly:()=>polite,enabled:()=>live&&screen==='play'&&!shop.active&&!keepOpen()&&!dialog.open&&p?.hp>0});
 function closeShop(){
   if(solo)send({type:'shop',open:false});
   shop.close();
@@ -269,7 +281,7 @@ function closeShop(){
 function lock(){
   if(document.pointerLockElement===world){locked=true;return}
   const fallback=()=>{
-    if(locked||shop.active)return;
+    if(locked||shop.active||keepOpen())return;
     manual=true;
     if(live)notice('Move the mouse to look. Middle click to retry capture.',3000)
   };
@@ -278,11 +290,14 @@ function lock(){
   const standard=()=>{try{world.requestPointerLock()?.catch(fallback)}catch{fallback()}};
   try{
     world.requestPointerLock({unadjustedMovement:true})?.catch(e=>{
-      if(!locked&&!shop.active&&(opening||screen==='play'||screen==='lobby'))standard()
+      if(!locked&&!shop.active&&!keepOpen()&&(opening||screen==='play'||screen==='lobby'))standard()
     });
   }catch{standard()}
 }
 function show(next,html=''){
+  if(screen==='lobby'&&next!=='lobby')closeSquadRoom();
+  if(next==='home')front.navigate('title');
+  shell.dataset.screen=next;
   if(next!=='games'&&stopSearch){stopSearch();stopSearch=null}
   if(screen!==next)panel.scrollTop=0;
   $('dt-guide-open').hidden=next!=='home';
@@ -307,44 +322,44 @@ function leave(txt=''){
 function search(){
   if(!pickName(nickname))return;
   stopSearch?.();
-  stopSearch=showGames({show,arena,name,blocked:()=>opening||!!socket,enter:(mode,c)=>connect(mode,c,4,true)});
+  stopSearch=showGames({show,arena,name,blocked:()=>opening||!!socket,enter:(mode,c)=>{
+    if(mode==='host'){show('home');front.navigate('maps','public')}
+    else connect(mode,c,4,true);
+  }});
 }
-function form(mode){
-  const join=mode==='join';
-  const intro=join?(joinCode?'Your invite is ready. Join now or change your name first.':'Paste an invite link or enter the six-character code from your friend.'):
-    'Share one invite link with your squad. The player count includes you.';
-  show(mode,heading(join?'Co-op':arena.name+'  /  '+modeName(),join?'Join room':'Private room')+
-    (!join&&hostedPage?'<button type="button" class="back" data-do="join">Have a private invite? Join room →</button>':'')+
+function joinRoom(){
+  const intro=joinCode?'Your invite is ready. Join now or change your name first.':'Paste an invite link or enter the six-character code from your friend.';
+  show('join',heading('Co-op','Join room')+
     '<p>'+intro+'</p><form id="entry">'+
     '<label for="name">Your name</label><input id="name" autocomplete="nickname" maxlength="16" placeholder="Optional display name">'+
-    (!join?'<label for="capacity">Squad size</label><select id="capacity"><option value="4">4 players</option>'+(arena.id==='fortress'?'':'<option value="5">5 players</option>')+'</select>':'')+
-    (join?'<label for="roomcode">Invite link or room code</label><input id="roomcode" placeholder="Paste a link or enter 6 characters" autocomplete="off" autocapitalize="characters" spellcheck="false" required>':'')+
-    '<button type="submit" class="action primary">'+(join?'Join room':'Create private room')+'</button></form>'+back);
+    '<label for="roomcode">Invite link or room code</label><input id="roomcode" placeholder="Paste a link or enter 6 characters" autocomplete="off" autocapitalize="characters" spellcheck="false" required>'+
+    '<button type="submit" class="action primary">Join room</button></form>'+back);
   $('name').value=nickname.value;
-  if(join){
-    const field=$('roomcode');field.value=joinCode;
-    field.oninput=()=>{const c=readCode(field.value);if(c)field.value=c};
-  }
+  const field=$('roomcode');field.value=joinCode;
+  field.oninput=()=>{const c=readCode(field.value);if(c)field.value=c};
   $('entry').onsubmit=e=>{
     e.preventDefault();if(opening)return;
-    const code=join?readCode($('roomcode').value):'';
-    if(join&&!code){error('Paste a Dead Tide invite link or enter all six characters.');$('roomcode').focus();return}
-    if(pickName($('name')))connect(mode,code,join?undefined:Number($('capacity').value));
+    const code=readCode(field.value);
+    if(!code){error('Paste a Dead Tide invite link or enter all six characters.');field.focus();return}
+    if(pickName($('name')))connect('join',code);
   };
-  front.form(join);
-  if(!$('name').value)$('name').focus();else if(join&&!joinCode)$('roomcode').focus();
+  front.form();
+  if(!$('name').value)$('name').focus();else if(!joinCode)field.focus();
 }
 const share=()=>listed?'<button type="button" class="copy dt-link-copy" data-do="copy">Copy invite</button><input class="copybuffer" id="share" readonly aria-label="Invite link">':'<div class="code">'+code+'<button class="copy" data-do="copy">'+copyLabel+'</button></div><input id="share" readonly aria-label="Invite link">'+(fileOnly?'<p class="peer-note">Friends open their copy of Dead Tide, choose Join room and enter this code.</p>':'')+'';
 function lobby(){
-  const key=state.host+'-'+state.players.map(q=>q.id).join()+'-'+(state.ready||[]).join();if(key===prevLobby)return;prevLobby=key;
-  show('lobby',heading(arena.name+'  /  '+modeName(),listed?'Open lobby':'Private lobby')+
-    '<p class="peer-note">'+(listed?'Friends can use <strong>Search for game</strong> to find your name. Anyone can join an open squad.':'Invite friends with this '+(fileOnly?'code.':'link or code.'))+
-    (hostedPage?' Cloudflare hosts this match.':'')+'</p>'+share()+
-    '<div id="list">'+rows(state,id)+'</div><div class="small">'+state.players.length+' / '+(state.capacity||5)+' survivors</div>'+
-    (state.host===id?btn('start','Start match',true):state.dedicated?btn('standby',state.ready?.includes(id)?'Ready ✓  ·  Undo':'Ready up',true)+'<small>Waiting for the host to start.</small>':'<p>Waiting for the host to start.</p>')+
+  const key=JSON.stringify([state.host,state.players.map(q=>[q.id,q.character,q.finish,q.kit]),state.ready]);if(key===prevLobby)return;prevLobby=key;
+  show('lobby',share()+
+    (state.host===id?btn('start','Start match',true):btn('standby',state.ready?.includes(id)?'Ready ✓  ·  Undo':'Ready up',true))+
     '<button class="back" data-do="leave">← &nbsp; Leave room</button>');
   $('share').value=invite;if(fileOnly&&$('share'))$('share').classList.add('copybuffer');
-  front.lobby(state,id);
+  squadRoom(state,id,{listed,code,fileOnly,summary:front.settingsLine(arena,state.options,state.hunt),select:patch=>{
+    if(screen!=='lobby')return;
+    if(patch.kit)front.setKit(patch.kit);
+    if(patch.finish)studio.equip(patch.finish);
+    if(patch.character!=null)save('character',patch.character);
+    send({type:'customize',...patch});
+  }});
 }
 function pause(){
   if(!live||screen!=='play')return;
@@ -362,7 +377,7 @@ function over(){
   const key=state.host+state.players.length+'-'+(state.record?.runs||'');
   if(screen==='over'&&overKey===key)return;
   const fresh=screen!=='over';overKey=key;
-  const won=state.phase==='won',op=state.operation;
+  const won=state.phase==='won';
   if(won&&fresh){
     if(hunt){
       const name='hunt-'+arena.id,record=Number(saved(name,0));
@@ -370,7 +385,7 @@ function over(){
     }
     sound('clear');
   }
-  const title=won?(hunt?'Boss defeated':op?.early?'Early pickup':'Extracted'):state.core?.hp===0?'Generator lost':op?.stranded?'Left behind':'Overrun';
+  const title=resultTitle(state);
   const duration=Math.floor(state.age/60)+'m '+Math.floor(state.age%60)+'s';
   shop.close();live=false;networkClock.stop();
   show('over',heading(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+String(state.wave).padStart(2,'0'))+'  /  '+duration,title)+
@@ -435,7 +450,7 @@ async function connect(mode,c,capacity,discover=false){
     status(portable?'Ready':'Server online',true);error(message);
   };
   connectionTimer=setTimeout(()=>failed('The game server did not respond. Try again.'),22000);
-  ws.onopen=()=>send({type:'enter',mode,map:arena.id,hunt,name:name||'Survivor',code:c,capacity,finish:studio.current,listed:discover&&mode==='host',publicOnly:discover&&mode==='join',...front.selection()});
+  ws.onopen=()=>send({type:'enter',mode,map:arena.id,hunt,name:name||'Survivor',code:c,capacity,character:Number(saved('character',-1)),finish:studio.current,listed:discover&&mode==='host',publicOnly:discover&&mode==='join',...front.selection()});
   const receive=m=>{
     if(socket!==ws)return;
     if(m.type==='error'){failed(m.text);return}
@@ -522,6 +537,7 @@ function update(s){
     move(p,i,collisions);
   }
   if(remote)cameraCorrection.reconcile(before,p);
+  if(keepOpen()&&(!mine.hp||mine.held||s.events.some(e=>e.type==='hurt'&&e.id===id)))closeKeep(true);
   if(shop.active){
     if(!mine.hp||s.events.some(e=>e.type==='hurt'&&e.id===id))closeShop();
     else if(s.solo&&s.phase==='break'&&s.events.some(e=>e.type==='clear'))send({type:'shop',open:true});
@@ -554,12 +570,16 @@ $('shell').addEventListener('click',async e=>{
   const act=e.target.closest('[data-do]')?.dataset.do;if(!act)return;
   toggleAudio();sound('click');
   if(opening&&!['home','leave'].includes(act))return;
-  if(act==='home'||act==='leave')leave();
+  if(act==='home'&&!opening&&!socket&&['join','games','host'].includes(screen)){
+    show('home');front.navigate('coop');
+    if(joinCode&&!fileOnly){joinCode='';history.replaceState(null,'',location.pathname)}
+  }else if(act==='home'||act==='leave')leave();
   else if(act==='shared')search();
   else if(act==='public'&&pickName(nickname))connect('host',undefined,4,true);
   else if(act==='standby')send({type:'standby',ready:!state.ready?.includes(id)});
   else if(act==='solo'&&pickName(nickname))connect('solo');
-  else if(act==='join'||act==='host')form(act);
+  else if(act==='host'&&pickName(nickname))connect('host',undefined,arena.id==='fortress'?4:Number($('dt-capacity').value));
+  else if(act==='join')joinRoom();
   else if(act==='copy')copy();
   else if(act==='start'){lock();send({type:'start'})}
   else if(act==='resume')resume();
@@ -568,8 +588,9 @@ $('shell').addEventListener('click',async e=>{
 });
 document.addEventListener('pointerlockchange',()=>{
   const had=locked;locked=document.pointerLockElement===world;
+  if(locked&&keepOpen()){locked=false;document.exitPointerLock();return}
   if(locked){manual=false;firstLook=true}
-  if(had&&!locked&&live&&screen==='play'&&!shop.active)pause();
+  if(had&&!locked&&live&&screen==='play'&&!shop.active&&!keepOpen())pause();
 });
 world.addEventListener('contextmenu',e=>e.preventDefault());
 function cycleCamera(direction){
@@ -579,7 +600,7 @@ function cycleCamera(direction){
   if(spectator.id!==prior){hudTime=.033;sound('click',.4)}
 }
 world.addEventListener('mousedown',e=>{
-  if(!live||screen!=='play'||shop.active||emotes.active)return;
+  if(!live||screen!=='play'||shop.active||keepOpen()||emotes.active)return;
   if(!p?.hp){
     e.preventDefault();
     if(e.button===1)send({type:'mark'});
@@ -595,7 +616,7 @@ world.addEventListener('mousedown',e=>{
 });
 addEventListener('mouseup',e=>{if(e.button===0)ctrl.fire=false;if(e.button===2)ctrl.aim=false});
 addEventListener('mousemove',e=>{
-  if(!live||screen!=='play'||shop.active||emotes.active||!p?.hp||(!locked&&!manual))return;
+  if(!live||screen!=='play'||shop.active||keepOpen()||emotes.active||!p?.hp||(!locked&&!manual))return;
   // A fresh pointer lock can emit a synthetic jump from the menu click.
   if(firstLook){firstLook=false;if(Math.hypot(e.movementX,e.movementY)>110)return}
   const s=.0022*sensitivity*(ctrl.lookScale||1);
@@ -603,11 +624,14 @@ addEventListener('mousemove',e=>{
   ctrl.swayX+=e.movementX;ctrl.swayY+=e.movementY;
 });
 addEventListener('keydown',e=>{
-  if(dialog.open||studio.open)return;
+  if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
   if(opening&&e.code==='Escape'){e.preventDefault();leave();return}
   if(shop.active){
     if(['Escape','KeyB'].includes(e.code)&&!e.repeat){e.preventDefault();closeShop()}
     return
+  }
+  if(live&&screen==='play'&&(e.repeat?keepOpen():keepKey(e.code,state,p,collisions,send))){
+    e.preventDefault();return
   }
   if(e.code==='KeyL'&&!e.repeat&&live&&screen==='play'){
     ctrl.torch=!ctrl.torch;
@@ -616,7 +640,6 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyN'&&solo&&live&&screen==='play'&&state.phase==='break'&&!e.repeat){
     send({type:'ready'});return
   }
-  if(live&&screen==='play'&&!shop.active&&!e.repeat&&keepKey(e.code,state,p,collisions,send)){e.preventDefault();return}
   const wantsTrade=e.code==='KeyB'||e.code==='KeyE';
   if(wantsTrade&&!p?.held&&live&&screen==='play'&&!e.repeat&&p?.hp&&(e.code==='KeyB'||(shop.available()&&!nearRescue(p,state.players,collisions)&&
      !state.players.some(q=>!q.hp&&sameLevel(p,q)&&dist(p,q)<2.65&&clear(p,q,0,collisions))))){
@@ -632,7 +655,8 @@ addEventListener('keydown',e=>{
   }
   if(e.code==='Escape'&&!e.repeat){
     if(opening){leave();return}
-    if(screen==='play')pause();else if(screen==='pause')resume();else if(['host','join','games'].includes(screen))leave();
+    if(screen==='play')pause();else if(screen==='pause')resume();else if(screen==='home')front.back();
+    else if(['host','join','games'].includes(screen))panel.querySelector('[data-do=home]')?.click();
     return
   }
   if(!live||screen!=='play')return;
@@ -690,6 +714,7 @@ addEventListener('keyup',e=>{
   if(e.code==='KeyW')runLatch=false;
 });
 addEventListener('blur',()=>{
+  closeKeep();
   emotes.cancel();lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();ctrl.item='';ctrl.slot=0;ctrl.fire=ctrl.aim=ctrl.tap=ctrl.deploy=ctrl.jump=ctrl.buy=ctrl.load=ctrl.loadAfterTap=ctrl.switch=false;
   if(live&&screen==='play'&&solo)pause()
 });
@@ -700,7 +725,7 @@ const wheel={last:-Infinity};
 // With pointer lock, wheel events can land on the document or HUD.
 // Listen once above them all and leave menu scrolling and pinch zoom alone.
 addEventListener('wheel',e=>{
-  if(!live||!p?.hp||screen!=='play'||shop.active||emotes.active||dialog.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
+  if(!live||!p?.hp||screen!=='play'||shop.active||keepOpen()||emotes.active||dialog.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
   e.preventDefault();
   if(wheelSlot(wheel,performance.now(),Math.sign(e.deltaY),e.deltaMode===1||Math.abs(e.deltaY)>=90))swap(Math.sign(e.deltaY));
 },{capture:true,passive:false});
@@ -783,4 +808,4 @@ function frame(now){
   }
 }
 requestAnimationFrame(frame);
-if(joinCode)form('join');
+if(joinCode)joinRoom();

@@ -142,7 +142,8 @@ export function forest(scene,arena,mats,k,light){
   mats.all.shoot.emissive.set(0x283315);
   // Two complete rings of lawn separated by a shallow ford.
   for(let i=0;i<4;i++)k.at(0,0,0,i*H,()=>{
-    plane(2.5,0,17.5,35,5,0xc3dcac,'turf',0,-H);
+    const radius=arena.houses[0].x1;
+    plane((20-radius)*.5,0,(20+radius)*.5,20+radius,20-radius,0xc3dcac,'turf',0,-H);
     plane(33,0,57,114,66,0xb2d7a8,'turf',0,-H);
   });
   k.flush('Clearing',false);
@@ -152,7 +153,7 @@ export function forest(scene,arena,mats,k,light){
   for(let i=0;i<2600;i++){
     const a=random()*TAU,r=16+random()*32,x=r*Math.cos(a),z=r*Math.sin(a);
     const d=Math.max(Math.abs(x),Math.abs(z));
-    if(d<15.35||d>19.95&&d<24.06)continue;
+    if(d<arena.houses[0].x1+.35||d>19.95&&d<24.06)continue;
     if(r>39&&random()>.67)hedge(x,0,z,.77+random()*1.23);
     else shoot(x,-.03,z,.25+random()*(r>34?1.11:.45));
   }
