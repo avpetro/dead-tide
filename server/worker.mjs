@@ -5,7 +5,7 @@ import {Match,apply,DT,encodeHorde,directFrame} from './simulation.mjs';
 const shared='SQUAD2',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const key=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b&31]).join('');
 const validCode=/^[A-Z0-9]{6}$/;
-const maps=['ashfield','vesper','town','pier','blackwater'];
+const maps=['ashfield','vesper','town','pier','blackwater','fortress'];
 const cleanName=name=>String(name||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
 const active=g=>g&&['break','wave'].includes(g.phase);
 const reply=(socket,msg)=>socket.send(JSON.stringify(msg));
@@ -16,7 +16,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'19.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'20.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
