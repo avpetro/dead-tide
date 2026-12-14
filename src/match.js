@@ -1,3 +1,7 @@
+import {slash} from 'tide/melee.js';
+import {initKeep,keepState,tickKeep,keepAction,keepWave,keepTarget} from 'tide/keep.js';
+import {defenseTarget,finishDefense,useDefense} from 'tide/defense.js';
+import {generatorTarget,maintain,attackCore,coreState} from 'tide/stronghold.js';
 import {reelTarget} from 'tide/reel.js';
 import {workPost,tickPosts,bankState,resetPosts} from 'tide/holdouts.js';
 import {operationAction,operationState,beginEvac,signal,initOperation,tickOperation,lateSpawn,protectedBar} from 'tide/operations.js';
@@ -135,21 +139,21 @@ function init(p,hunt,arena){
   Object.assign(p,{x,y:0,z,floor:0,vx:0,vy:0,vz:0,ledge:0,queuedJump:0,gaps:0,yaw:0,pitch:0,hp:100,speed:0,
     primarySlot:hunt?2:1,gun:hunt?'ripper':'spark',loadout:[gunState('spark',p.finish),gunState('ripper',p.finish)],readyAt:{},reload:0,reloadSeq:0,
     bag:freshBag(),itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
-    points:startingCredits(hunt),held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
+    meleeUntil:0,points:arena.id==='fortress'?1100:startingCredits(hunt),held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
     inventory:{},queue:[],input:{...idle},aimHeld:false,ack:0,revive:0,swap:0,missed:0});
   for(const clip of p.loadout)p.inventory[clip.id]=clip;
   initKit(p);
 }
 export class Match{
   constructor(code,solo=false,map='pier',hunt=false,capacity=5){
-    this.capacity=solo?1:capacity===4?4:5;
-    this.arena=arenaFor(map);this.hunt=hunt===true;
+    this.capacity=solo?1:map==='fortress'||capacity===4?4:5;
+    this.arena=arenaFor(map);this.hunt=map!=='fortress'&&hunt===true;
     this.cases=entries(this.arena);this.found=0;this.lead=-1;
     this.route=buildGraph(this.arena);this.restoreBars();
     this.emitAction=(type,fields)=>this.emit(type,fields);
     this.code=code;this.solo=solo;this.players=new Map;this.host=null;this.phase='lobby';this.wave=0;this.paused=false;
     this.ruins=[];this.wires=[];this.flying=[];this.lures=[];this.supports=[];
-    this.options={difficulty:'survival',weekly:'',seed:0,endless:false};
+    this.options={difficulty:'survival',weekly:'',seed:0,endless:map==='fortress'};
     this.run=campaign(this);
     this.timer=0;this.left=0;this.age=0;this.uid=0;this.foes=[];this.items=[];this.events=[];this.buffs={surge:0,freeze:0};
   }
@@ -187,7 +191,15 @@ export class Match{
     p.emote=kind;p.emoteAt=this.age;p.nextEmote=this.age+2.8;
   }
   mark(p){signal(this,p)}
-  interact(p,m){if(!p.held)operationAction(this,p,m)}
+  awardPrimary(p,id){equip(p,id)}
+  interact(p,m){
+    if(p.held||!p.hp||this.paused||this.shopping||!['wave','break'].includes(this.phase))return;
+    if(typeof m.choice==='string'&&m.choice.startsWith('keep:')){
+      if(this.keep)keepAction(this,p,m.choice);
+      return;
+    }
+    operationAction(this,p,m);
+  }
   finishOperation(all){beginEvac(this,all)}
   add(id,name,kit,finish){
     if(this.players.size>=this.capacity)return false;
@@ -226,10 +238,11 @@ export class Match{
     if(this.hunt)this.huntIndex=this.huntIndex==null?this.options.seed%3:(this.huntIndex+1)%3;
     this.run=campaign(this);this.spawned=0;this.rush=0;
     this.relay=null;this.waveTitle='';this.total=0;
-    this.found=0;this.lead=this.hunt?-1:nextLead(0);this.echoAt=undefined;
+    this.found=0;this.lead=this.hunt||this.arena.id==='fortress'?-1:nextLead(0);this.echoAt=undefined;
     this.nextDrop=0;
-    this.restoreBars();this.bossDefeated=false;this.phase='break';this.timer=this.hunt?7:15;this.shopping=false;this.alarm=0;this.alarmUsed=false;this.foes=[];this.wave=0;this.left=0;this.items=[];this.age=0;this.buffs={surge:0,freeze:0};this.paused=false;
-    this.record=null;initOperation(this);resetPosts(this);
+    this.restoreBars();this.bossDefeated=false;this.phase='break';this.timer=this.hunt?7:this.arena.id==='fortress'?30:15;this.shopping=false;this.alarm=0;this.alarmUsed=false;this.foes=[];this.wave=0;this.left=0;this.items=[];this.age=0;this.buffs={surge:0,freeze:0};this.paused=false;
+    this.record=null;initOperation(this);resetPosts(this);initKeep(this);
+    this.core=this.keep?{hp:1000,hit:-20,warning:-20}:null;
     this.emit('start');
   }
   skip(){
@@ -238,6 +251,7 @@ export class Match{
   use(p){
     const st=nearby(p,[...this.players.values()],this.arena,this.bars,this.solid);
     if(st?.id==='revive')return;
+    if(maintain(this,p)||useDefense(this,p,refill))return;
     const clue=!this.hunt&&inspectable(p,this.cases,this.found,this.solid);
     if(clue){
       this.found|=1<<clue.index;this.lead=nextLead(this.found);
@@ -249,7 +263,7 @@ export class Match{
     if(!st||st.id==='repair')return;
     if(st.id==='alarm'){
       if(this.phase!=='wave'||this.alarmUsed||p.points<st.cost){
-        const text=this.phase!=='wave'?'Available during a wave':this.alarmUsed?'Recharges next wave':'Need '+(st.cost-p.points)+' more credits';
+        const text=this.phase!=='wave'?'Available during a wave':this.alarmUsed?'Recharges next wave':'Need $'+(st.cost-p.points)+' more';
         this.emit('notice',{id:p.id,text});return
       }
       this.alarm=11;this.alarmUsed=true;p.points-=st.cost;
@@ -280,7 +294,7 @@ export class Match{
     const mod=quote(p,item);
     if(mod){
       if(fit(p,mod))this.emit('notice',{id:p.id,text:guns[mod.clip.id].name+'  ·  '+mod.part.name+' equipped'});
-      else if(!mod.equipped)this.emit('notice',{id:p.id,text:'Need '+(mod.cost-p.points)+' more credits'});
+      else if(!mod.equipped)this.emit('notice',{id:p.id,text:'Need $'+(mod.cost-p.points)+' more'});
       return;
     }
     if(item==='select:rocket'){
@@ -290,7 +304,7 @@ export class Match{
     const kit=stockOrder(p,item);
     if(kit){
       if(kit.blocked||p.points<kit.cost){
-        this.emit('notice',{id:p.id,text:kit.blocked||'Need '+(kit.cost-p.points)+' more credits'});return
+        this.emit('notice',{id:p.id,text:kit.blocked||'Need $'+(kit.cost-p.points)+' more'});return
       }
       p.points-=kit.cost;p.bag[item]=kit.count;
       if(item==='rocket')syncComet(p);
@@ -299,7 +313,7 @@ export class Match{
     const order=plan(p,item);
     if(order){
       if(order.blocked||p.points<order.cost){
-        this.emit('notice',{id:p.id,text:order.blocked||'Need '+(order.cost-p.points)+' more credits'});return
+        this.emit('notice',{id:p.id,text:order.blocked||'Need $'+(order.cost-p.points)+' more'});return
       }
       p.points-=order.cost;p.perks=order.list;
       p.licenses=[...new Set([...p.licenses,...p.perks])];p.cargo=order.cargo;
@@ -317,7 +331,7 @@ export class Match{
     const cost=item==='forge'?forgeCosts[current.level]:item==='armor'?armorCosts[p.armor]:item==='speed'?speedCosts[p.mobility]:
       Object.hasOwn(prices,item)?(p.inventory[item]?0:prices[item]):undefined;
     if(cost===undefined)return;
-    if(p.points<cost){this.emit('notice',{id:p.id,text:'Need '+(cost-p.points)+' more credits'});return}
+    if(p.points<cost){this.emit('notice',{id:p.id,text:'Need $'+(cost-p.points)+' more'});return}
     let text;
     if(item==='forge'){
       const level=current.level+1;
@@ -342,7 +356,8 @@ export class Match{
   act(p,i){
     p.yaw=i.yaw;p.pitch=i.pitch;
     if(p.held)return;
-    if(workPost(this,p,i))return;
+    if(p.meleeUntil>this.age+.0001||i.item==='melee'&&p.post!=null||workPost(this,p,i))return;
+    if(i.item==='melee'){slash(this,p,i);return}
     if(i.deploy)deploy(this,p);
     if(i.item==='kit')activateKit(this,p);
     else if(i.item)useItem(this,p,i.item);
@@ -379,7 +394,7 @@ export class Match{
       if(boss){this.emit('blast',{x:e.x,z:e.z,floor:e.floor});this.emit('vanquish',{strain:e.strain});this.bossDefeated=true;
         for(const q of this.players.values())if(q!==p)q.points+=250;
       }
-      this.emit('kill',{id:p.id,e:e.id,x:e.x,z:e.z,head,bonus,assisted,cause});
+      this.emit('kill',{id:p.id,e:e.id,x:e.x,z:e.z,kind:e.kind,strain:e.strain,head,bonus,assisted,cause});
       // A squad shares one drop budget. Extra players no longer trigger
       // a flurry of guaranteed pickups on their individual third kills.
       if(boss||(!this.items.length&&this.age>=this.nextDrop&&draw(this,6,e.order??e.id)<.05)){
@@ -457,7 +472,7 @@ export class Match{
     if(surface)chipStructure(this,p,surface,point,g.power,pellets);
   }
   startWave(size){
-    this.phase='wave';this.wave++;
+    this.phase='wave';this.wave++;keepWave(this);
     this.total=this.left=this.hunt?6+size*3:waveSize(this.wave,size);
     this.run.bossAt=opening(this,this.wave);this.run.bossSpawned=false;
     this.run.size=size;this.run.warned=false;this.run.progress=0;
@@ -501,7 +516,10 @@ export class Match{
     const kind=roleAt(this,this.wave,this.spawned),boss=kind==='warden';
     const quick=kind==='runner'||kind==='sprinter',brute=kind==='brute';
     const rank=difficultyFor(this).rank;
-    const vitality=70+Math.min(this.wave-1,16)*12;
+    // Once file size and the active limit plateau, keep raising the
+    // challenge without adding more actors or lengthening the queue.
+    const endurance=this.keep?Math.max(0,this.wave-17):0;
+    const vitality=70+Math.min(this.wave-1,16)*12+Math.round(35*Math.log1p(endurance*.2));
     const mutation=mutations[kind],strain=boss?bossType(this,this.wave):undefined;
     const hp=boss?Math.round((this.hunt?3950:Math.min(9700,3080+this.wave*345))*
       (1+.68*(this.players.size-1))*(1+.08*rank)):
@@ -555,7 +573,10 @@ export class Match{
       e.yaw=Math.atan2(alive[0].x-e.x,alive[0].z-e.z);return;
     }
     const wretch=e.kind==='wretch';
-    const pace=this.buffs.freeze>0?.22:e.chillUntil>this.age?(e.kind==='warden'?.8:.48):1;
+    if(e.blockedUntil>this.age&&!e.act&&!e.crossing&&e.kind!=='warden'){
+      e.speed=0;e.attack=Math.max(0,e.attack-DT);e.hurt=Math.max(0,e.hurt-DT);return;
+    }
+    const pace=(e.slowUntil>this.age?.4:1)*(this.buffs.freeze>0?.22:e.chillUntil>this.age?(e.kind==='warden'?.8:.48):1);
     if(wretch&&e.awake&&e.wind<1){stalk(this,e,DT*pace);return}
     if(e.strain)headroom(this,e);
     if(e.gate&&Math.max(Math.abs(e.x),Math.abs(e.z))<=LIMIT)e.gate=null;
@@ -587,6 +608,8 @@ export class Match{
       else if(this.alarm>0&&e.kind!=='warden'&&d>2.2){
         t=this.arena.alarm.target;d=dist(t,e)+(sameLevel(t,e)?0:20);
       }
+      const target=this.keep?(keepTarget(this,e,t,d)||generatorTarget(this,e,t,d)):defenseTarget(this,e,t,d);
+      if(target){t=target;d=dist(e,t)+(sameLevel(e,t)?0:20)}
     }
     if(e.distracted!==!!t.attractor){e.distracted=!!t.attractor;e.repath=0}
     e.attack=Math.max(0,e.attack-DT);e.hurt=Math.max(0,e.hurt-DT);e.cool-=DT;e.repath-=DT;
@@ -599,6 +622,7 @@ export class Match{
         this.damageBar(j,impact*(twistAt(this)==='Brittle timber'?2:1));
       }
     }
+    if(t.core&&attackCore(this,e,t))return;
     if(mutationStep(this,e,t,d,DT*pace))return;
     if(e.kind==='reel'&&!e.crossing){
       const perch=reelTarget(this,e,t,d);
@@ -661,7 +685,7 @@ export class Match{
       e.cooldownOver=this.age+1.35;
       startClimb(e,e.over,true);climbStep(e,climbTime);return;
     }
-    const reach=e.kind==='warden'?2.7:(mutations[e.kind]?.reach??1.48);
+    const reach=t.core?.82:e.kind==='warden'?2.7:(mutations[e.kind]?.reach??1.48);
     const wall=home||Math.abs(e.floor)>1.25?-1:this.arena.bars.findIndex((b,j)=>this.bars[j]&&toBox(e,b)<.86&&intersect(e.x,e.z,e.goal.x-e.x,e.goal.z-e.z,b,.315)<=1);
     if(wall>=0&&!(d<reach&&clear(e,t,0,this.solid))){
       e.speed=0;e.yaw=Math.atan2(e.goal.x-e.x,e.goal.z-e.z);
@@ -713,6 +737,7 @@ export class Match{
     this.age+=DT;for(const key in this.buffs)this.buffs[key]=Math.max(0,this.buffs[key]-DT);
     tickRuins(this);
     if(this.banks)tickPosts(this);
+    if(this.keep)tickKeep(this);
     if(this.wires.length)tickWires(this);
     const all=[...this.players.values()];
     const waiting=recover(this,all);
@@ -854,21 +879,23 @@ export class Match{
       }
       for(const e of this.foes){this.chase(e,alive);advanceEnemy(e,DT)}
       if(this.foes.some(e=>e.hp<=0))this.foes=this.foes.filter(e=>e.hp>0);
+      if(this.core&&this.core.hp<=0){this.phase='over';this.emit('blackout');return}
       if(!this.left&&!this.foes.length){
+        finishDefense(this);
         if(this.wave===8&&!this.options.endless){
           this.director=null;this.rush=0;
           if(this.finishOperation)this.finishOperation(all);
           else this.phase='won';
           return;
         }
-        resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=difficultyFor(this).rest;this.alarm=0;this.alarmUsed=false;this.emit('clear',{wave:this.wave});
+        resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=difficultyFor(this).rest+(this.keep?6:0);this.alarm=0;this.alarmUsed=false;this.emit('clear',{wave:this.wave});
         for(const p of all){p.hp=100;p.points+=150;p.revive=0;p.grace=3;
           for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
       }
     }
   }
   state(){
-    return {type:'state',options:this.options,operation:operationState(this),signals:this.signals||[],
+    return {type:'state',keep:keepState(this),core:coreState(this),options:this.options,operation:operationState(this),signals:this.signals||[],
       ...(['over','won'].includes(this.phase)?{record:this.record||null,log:this.op?.events||[]}:{}),found:this.found,lead:this.lead,capacity:this.capacity,solo:this.solo,alarm:round(this.alarm||0),alarmUsed:!!this.alarmUsed,map:this.arena.id,hunt:this.hunt,bars:this.bars.slice(),repair:this.repair.map(round),host:this.host,phase:this.phase,wave:this.wave,timer:round(Math.max(0,this.timer)),paused:this.paused,
       echoAt:this.age-this.echoAt<4.8?round(this.echoAt):undefined,
       banks:bankState(this),storms:this.storms?.map(q=>({...q}))||[],

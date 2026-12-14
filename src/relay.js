@@ -82,7 +82,7 @@ export function decodeHorde(rows){
   });
 }
 function validate(s){
-  if(!s||s.type!=='state'||!['town','pier','blackwater','ashfield','vesper'].includes(s.map)||
+  if(!s||s.type!=='state'||!['town','pier','blackwater','ashfield','vesper','fortress'].includes(s.map)||
     !['lobby','wave','break','over','won'].includes(s.phase)||
     ![s.wave,s.age,s.timer,s.left].every(Number.isFinite)||
     !Array.isArray(s.players)||s.players.length>5||!Array.isArray(s.enemies)||s.enemies.length>46||
@@ -151,12 +151,12 @@ export function createRelay({allowDirect=true}={}){
   function control(id,m,fast){
     const p=match.players.get(id),peer=peers.get(id);
     if(!peer||!p||!m||p===self||(m.round!==undefined&&m.round!==round))return;
-    if(m.type==='buy'){
+    if(m.type==='buy'||m.type==='interact'){
       if(m.order!==undefined){
         if(!Number.isSafeInteger(m.order)||m.order<=peer.purchase)return;
         peer.purchase=m.order;
       }
-      if(typeof m.item==='string')apply(match,p,m);
+      if(m.type==='interact'||typeof m.item==='string')apply(match,p,m);
     }else if(m.type==='input'){
       // Leave space to recover short stalls without dropping the steps
       // between a click and a reload. Revert to a small queue once caught up.
@@ -410,9 +410,9 @@ export function createRelay({allowDirect=true}={}){
         const previous=match.phase;
         apply(match,self,m);
         if(m.type==='start'&&previous!==match.phase){round++;publish()}
-      }else if(paths&&(m.type==='input'||m.type==='buy')){
+      }else if(paths&&(m.type==='input'||m.type==='buy'||m.type==='interact')){
         m.round=round;
-        if(m.type==='buy'){
+        if(m.type==='buy'||m.type==='interact'){
           m.order=++purchase;
           paths.send(hostId,JSON.stringify({inputs:[m]}));
           if(purchases.length<40)purchases.push(m);
