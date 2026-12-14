@@ -22,7 +22,7 @@ Enemies approach from 24 directions. Some head for the generator, others climb a
 | Trader | New primary weapons, ammo, consumables and wave bundles arrive on the west roof after 10 seconds of game time. Combine orders before your delivery lands. Press **E** at the pod to collect. Upgrades, support trade-ins and walk-up refills apply immediately. |
 | Upstairs gallery | Patrol the open floor and restock in the southeast corner. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
 | Twelve windows | Press **K** to cover an opening with four boards for $100 or one kit. Replace damaged planks for $15 each or brace an intact window for $250. Braces double durability until the last board falls. |
-| Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. The squad can own two. They circle the tree line in opposite directions and engage enemies each wave for the rest of the run. |
+| Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. Choose **1** for the high-damage Arc drone or **2** for the Frost drone. Frost deals half damage and slows up to six infected per hit. Mix or match two patrols for the whole squad. They circle the tree line in opposite directions every wave for the rest of the run. |
 | Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. Charges refresh between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
 
