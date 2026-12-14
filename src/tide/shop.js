@@ -223,12 +223,12 @@ const radioStyles=`
 
 // Original inventory illustrations, drawn in the armory's sand and charcoal palette.
 const badge={
- pulse:'<path d="M14 13h13l7-5h32l8 5h11v10H71l-5 5H53l3 10H45l-4-10h-9l-4 9H18l5-14h-9z"/><path fill="#234943" d="M17 15h8v5h-8zm14-2h37v11H31zm12 14h7l3 9h-7z"/><path stroke="#6ffedb" fill="none" stroke-width="2.6" d="M32 19h8l4-5 5 8 4-4h13M76 14v8m4-8v8"/>',
- echo:'<path d="M3 13h24l6-6h24l3 5h30l8 4v8H69l-7 6H42l-5-5H26l-5 11H11l4-12L3 28z"/><path fill="#553f27" d="M7 15h25v6H7zm28-4h20l9 9-6 7H43l-8-7zm31 4h26v6H66z"/><circle cx="49" cy="19" r="6" fill="none" stroke="#ffc777" stroke-width="3"/><path d="M72 14v9m7-9v9m7-9v9" stroke="#ffb147" stroke-width="3"/>',
- nova:'<path d="M3 13h15l6 4 8-7h32l7 5h21l5 6-20 5H55l3 9-11 3-4-12H32l-5 10H15l5-12L3 29z"/><path fill="#463258" d="M29 16h37v8H29zM5 16h13v5H5zm40 10h8l2 8-7 2z"/><path fill="#da9aff" d="M33 13h7l3 9h-7zm11 0h7l3 9h-7zm11 0h7l3 9h-7zm14 4h21v5H69z"/>',
- halo:'<path d="M1 13h17l4 3h7l4-6h34l6 5h18v-2h8v10h-8v-2H73l-9 5H52v8H40v-9H28l-5 11H12l5-12H9L1 29z"/><path fill="#5c8192" d="M6 16h11v6H6zm24-1h40v7H30zm12 10h8v6h-8z"/><path fill="#bdefff" d="M34 6h17v3H34zm15-3h8v8h-8zM34 16h11v4H34zm16 0h17v4H50zM91 14h6v8h-6z"/>',
- ember:'<path d="M3 12h17v4h7l6-6h39l6 4h14v3h6v5H75l-5 4H58l4 10-10 3-6-13H35l-4 10H21l4-12H13L3 28z"/><path fill="#46576a" d="M4 14h14v6H4zm23 1h44v8H27zM48 26h8l4 9-7 2z"/><path fill="#ff935b" d="M31 13h17v8H31zm23 0h4v7h-4zm7 0h4v7h-4zm7 0h4v7h-4z"/>',
- frost:'<path d="M2 15h19l5-5h43l6 5h8v2h15v5H74l-8 3H51v10H39V25h-7l-6 11H16l5-12H9l-7 4z"/><path fill="#344452" d="M5 17h14v5H5zm20-3h44v9H25zm15 11h10v8H40z"/><path fill="#83ecef" d="M32 15h19v6H32zm27-4h4v12h-4zm6 0h3v12h-3zM81 16h12v5H81z"/>',
+ pulse:'<path d="M14 13h13l7-5h32l8 5h11v10H71l-5 5H53l3 10H45l-4-10h-9l-4 9H18l5-14h-9z"/><path fill="#234943" d="M17 15h8v5h-8zm14-2h37v11H31zm12 14h7l3 9h-7z"/><path stroke="#9a9c91" fill="none" stroke-width="2.6" d="M33 17h15m4 0h11M76 14v8m4-8v8"/>',
+ echo:'<path d="M3 13h24l6-6h24l3 5h30l8 4v8H69l-7 6H42l-5-5H26l-5 11H11l4-12L3 28z"/><path fill="#553f27" d="M7 15h25v6H7zm28-4h20l9 9-6 7H43l-8-7zm31 4h26v6H66z"/><circle cx="49" cy="19" r="6" fill="none" stroke="#ae8f66" stroke-width="3"/><path d="M72 14v9m7-9v9m7-9v9" stroke="#b69365" stroke-width="3"/>',
+ nova:'<path d="M3 13h15l6 4 8-7h32l7 5h21l5 6-20 5H55l3 9-11 3-4-12H32l-5 10H15l5-12L3 29z"/><path fill="#4c4438" d="M29 16h37v8H29zM5 16h13v5H5zm40 10h8l2 8-7 2z"/><path fill="#ac9874" d="M33 13h7l3 9h-7zm11 0h7l3 9h-7zm11 0h7l3 9h-7zm14 4h21v5H69z"/>',
+ halo:'<path d="M1 13h17l4 3h7l4-6h34l6 5h18v-2h8v10h-8v-2H73l-9 5H52v8H40v-9H28l-5 11H12l5-12H9L1 29z"/><path fill="#626a68" d="M6 16h11v6H6zm24-1h40v7H30zm12 10h8v6h-8z"/><path fill="#a1a397" d="M34 6h17v3H34zm15-3h8v8h-8zM34 16h11v4H34zm16 0h17v4H50zM91 14h6v8h-6z"/>',
+ ember:'<path d="M3 12h17v4h7l6-6h39l6 4h14v3h6v5H75l-5 4H58l4 10-10 3-6-13H35l-4 10H21l4-12H13L3 28z"/><path fill="#46576a" d="M4 14h14v6H4zm23 1h44v8H27zM48 26h8l4 9-7 2z"/><path fill="#b48859" d="M31 13h17v8H31zm23 0h4v7h-4zm7 0h4v7h-4zm7 0h4v7h-4z"/>',
+ frost:'<path d="M2 15h19l5-5h43l6 5h8v2h15v5H74l-8 3H51v10H39V25h-7l-6 11H16l5-12H9l-7 4z"/><path fill="#344452" d="M5 17h14v5H5zm20-3h44v9H25zm15 11h10v8H40z"/><path fill="#969d81" d="M32 15h19v6H32zm27-4h4v12h-4zm6 0h3v12h-3zM81 16h12v5H81z"/>',
  spark:'<path d="M31 11h43l3 4v8H57l-4 6H43l-4 10H28l5-17h-5v-6z"/><path fill="#a4916f" d="M30 12h44v7H30z"/><path fill="#26302b" d="M35 23h8l-5 13h-7zM44 23h10l-3 4h-7zM33 13h2v5h-2zm4 0h2v5h-2zm4 0h2v5h-2z"/>',
  ripper:'<path d="M11 15h15l6-5h39l4 3h9v3h9v7H77l-5 4H54l4 12H48l-5-12h-8l-5 11H21l4-14H16l-5 4z"/><path fill="#697467" d="M33 12h33v10H33zM15 17h11v4H15z"/><path fill="#313b35" d="M37 13h15v5H37zM63 14h10v3H63zm0 5h10v3H63z"/><path fill="#d79660" d="M29 13h3v12h-3zm28-3h4v14h-4z"/>',
  breaker:'<path d="M2 15h18l4-4h73v5H84v7H49l-3 4H35l-4 10H20l4-14h-8L2 30z"/><path fill="#b77c51" d="M2 16h19v5H16L2 29zM49 16h30v8H49z"/><path fill="#3e3832" d="M25 13h13v6H25zM35 22h10l-2 3h-8zM54 17h2v5h-2zm5 0h2v5h-2zm5 0h2v5h-2zm5 0h2v5h-2z"/>',
@@ -278,7 +278,7 @@ export function startShop(sendBuy,onClose){
     <div class="dt-dispatch" hidden>
       <svg viewBox="0 0 80 40" aria-hidden="true" fill="currentColor">
         <path d="M20 4h58v2H20zm27 2h3v4h-3zM36 10h16l6 4H34zM7 20l30-3 3-2h23q5 0 10 6l4 4q2 5-6 5H37L27 23 8 22H5L1 9h4z"/>
-        <path d="M59 17h5q3 1 10 8H63l-4-3zm-11 0h8v6h-8zm-11 0h8v6h-8z" fill="#14332e"/>
+        <path d="M59 17h5q3 1 10 8H63l-4-3zm-11 0h8v6h-8zm-11 0h8v6h-8z" fill="#2e3133"/>
         <path d="M32 35h40l3-2m-12-3 3 5m-21-5-3 5M8 13v12m-6-6h12" fill="none" stroke="currentColor" stroke-width="2"/>
       </svg>
       <div class="dt-route">

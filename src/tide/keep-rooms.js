@@ -1,46 +1,10 @@
-// Blackpine's service bays frame the east aisle. The other approaches to
-// the generator stay open. Local +z faces each work surface.
+// Each work surface faces local +z. Keep service fittings on the walls.
 import {H,PI,TAU} from 'tide/scenery.js';
 import {interior} from 'tide/interiors.js';
 
 const ivory=0xe6ddc7,wood=0x79533b,oak=0xb17946,brass=0xd9a156,iron=0x36403b,ink=0x181f1f,
   sage=0x527665,rust=0x99502f;
 const sides=[-1,1];
-
-function bays(k,h,light){
-  const {at,box,shade,rod}=k;
-  // Bury the caps inside the slab. Extending them to the full collision
-  // height makes their top faces compete with the wood floor upstairs.
-  const top=h.hatch.floor-.16,post=.1,clearance=3.2;
-  for(const b of h.pieces){
-    if(b.kind!=='partition')continue;
-    at(b.x,b.bottom,b.z,0,()=>{
-      // Only the end post should be visible from the central aisle.
-      const w=b.w-2*post,height=top-b.bottom,colour=b.z<0?0x356161:0x775037;
-      box(0,height/2,0,w,height,b.d,0xb9bcb0,'plaster');
-      box(0,.58,0,w,1.16,b.d+.014,colour,'clapboard');
-      for(const y of [.094,1.18,3.19])box(0,y,0,w,.097,b.d+.043,iron,'iron');
-      for(const s of sides)box((b.w-post)*s/2,height/2,0,post,height,b.d+.06,iron,'iron');
-      shade(0,.011,0,b.w+.7,1.14,true);
-    });
-  }
-  for(const b of h.passages){
-    at(b.x,b.floor,b.z,0,()=>{
-      const w=b.width,head=top-b.floor-clearance;
-      box(0,clearance+head/2,0,w,head,.224,0xbfbcab,'plaster');
-      box(0,3.24,0,w,.096,.32,iron,'iron');
-      for(const s of sides){
-        const x=(w/2+.102)*s;
-        box(x,clearance/2,0,.202,clearance,.335,iron,'iron');
-        box(x,.17,0,.23,.34,.36,0xb5aca2,'cement');
-        rod([x,2.59,0],[x-.74*s,3.26,0],.075,iron,'iron',1,6);
-      }
-      const colour=b.z<0?0x89dac8:0xffb568;
-      box(0,3.14,0,1.61,.069,.17,colour,'glow');
-      light.lamp(0,2.79,0,5.6,colour,3.18);
-    });
-  }
-}
 
 function stationFurniture(k,h,light){
   const {at,box,cyl,shade}=k;
@@ -88,7 +52,7 @@ function stationFurniture(k,h,light){
       switch(b.detail){
         case 'rack':
           cabinet(w,d,height);break;
-        case 'radio':case 'storage':
+        case 'storage':
           storage(w,d,height);break;
         case 'desk':
           casework(0,0,0,w,d,.967,0x64442c);
@@ -114,7 +78,7 @@ function details(k,light){
     box(x-.14*r,y+.25*r,z+.083,.061*r,r*.78,.016,ink,'trim',0,0,.61);
   }
   // Workshop tool board and cable spools.
-  at(-7.5,0,12.64,PI,()=>{
+  at(7.5,0,12.64,PI,()=>{
     box(0,2.091,0,3.39,1.65,.127,0x5b442c,'clapboard');
     box(0,2.94,0,3.49,.123,.35,iron,'iron');
     box(0,2.86,.106,2.92,.042,.057,0xffce8a,'glow');
@@ -130,8 +94,7 @@ function details(k,light){
     // Keep the floor scuff underneath the desk's contact shadow.
     mark(6,.083,.012,1.92,1.34,1.18,.225,true);
   });
-  // Inactive service gauges above the storage bench keep the center
-  // console and its bright green displays easy to identify.
+  // Inactive service gauges above the storage bench.
   at(6.6,0,-12.62,0,()=>{
     box(0,2.315,0,3.025,1.352,.159,0x364c4d,'iron');
     box(0,2.32,.086,2.82,1.129,.099,0x192724,'trim');
@@ -152,16 +115,60 @@ function details(k,light){
   });
 }
 
-export function stationRooms(k,h,light,radio){
-  // The supply radio itself is dynamic. Frame its position with a worn
-  // mounting plinth so it reads separately from the wall instruments.
-  k.at(radio.x,0,radio.z,0,()=>{
-    k.shade(0,.017,0,2.48,1.93);
-    k.box(0,.042,0,1.53,.084,1.06,iron,'iron');
-    for(const s of sides)k.box(.704*s,.09,0,.052,.018,.935,0x7ad6c8,'glow');
-    light.lamp(0,1.34,.62,3.36,0x79e4d1,2.6);
+// The radio, microphone and leads come from the supply site. Set their
+// transport cases into a bank of drawers against the closed stair end.
+function dispatch(k,light,radio){
+  const {at,box,plane,cyl,shade,mark}=k;
+  at(radio.x,0,radio.z,0,()=>{
+    shade(0,.013,0,4.1,2.84,true);
+    mark(6,0,.014,.94,2.65,1.55,.12,true);
+    box(0,.042,0,radio.w,.084,radio.d,iron,'iron');
+    for(const s of sides){
+      const x=s*1.02;
+      box(x,.451,-.014,.657,.747,.951,ink,'iron');
+      box(x,.849,0,.683,.088,1.03,oak,'wood');
+      for(let i=0;i<3;i++){
+        const y=.213+.229*i;
+        box(x,y,.467,.598,.213,.045,sage,'iron');
+        box(x,y+.039,.494,.187,.067,.017,brass,'brass');
+        box(x,y+.039,.505,.156,.042,.008,ivory,'paint');
+        box(x,y-.035,.513,.221,.041,.056,iron,'trim');
+      }
+      // End protectors carry the green status light around both corners
+      // so it is visible on the approach from the squad's starting point.
+      box(s*1.36,.842,0,.034,.105,1.048,iron,'iron');
+      box(s*1.379,.843,0,.012,.029,.777,0x6cdba8,'glow');
+      box(x,.849,.519,.533,.024,.015,0x6cdba8,'glow');
+    }
+    // Hand-marked dispatch chart on the stair wall. Its four brass pins
+    // and two steel hangers fit between the actual stair stringers.
+    box(0,2.127,-.606,2.638,1.441,.114,wood,'clapboard');
+    plane(0,2.127,-.538,2.42,1.21,0xfff2d8,'chart');
+    for(const s of sides){
+      box(s*1.284,2.131,-.549,.059,1.405,.06,iron,'iron');
+      for(const v of sides)cyl(1.161*s,2.127+.561*v,-.519,.021,.035,brass,'brass',8,1,0,H);
+      box(s*.833,2.942,-.337,.05,.094,.633,iron,'iron');
+    }
+    // Shield the light and cast it down onto the working surface.
+    box(0,2.934,-.094,2.134,.113,.282,iron,'iron');
+    box(0,2.889,.054,2.146,.124,.041,sage,'trim');
+    for(const z of [-.15,-.045])cyl(0,2.862,z,.032,1.962,0xffe4aa,'glow',8,1,0,0,H);
+    plane(0,2.811,-.08,2.825,.61,0xffd194,'shine',0,H);
+    light.lamp(0,2.53,.017,3.33,0xffddae,4.3);
+    light.lamp(0,1.19,.66,2.76,0x87e3c3,1.57);
+    // A logbook, dog-eared forms and a pencil, tucked beside the mic.
+    at(-1.031,.898,.041,.13,()=>{
+      box(0,.018,0,.396,.044,.53,0x60332b,'leather');
+      box(0,.059,0,.364,.038,.505,0xd4c5a0,'paint');
+      box(-.189,.049,0,.028,.091,.537,wood,'leather');
+      for(let j=0;j<6;j++)box(-.03,.081,-.188+j*.039,.148+.079*Math.abs(Math.sin(j*51)),.004,.008,iron);
+      cyl(.113,.09,.055,.012,.313,brass,'paint',6,1,.19,H);
+    });
   });
-  bays(k,h,light);
+}
+
+export function stationRooms(k,h,light,radio){
+  dispatch(k,light,radio);
   stationFurniture(k,h,light);
   details(k,light);
 }

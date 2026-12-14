@@ -11,7 +11,63 @@ import {roofHeight} from 'tide/roofs.js';
 const ash=0xc2bcb2,edge=0xe2d9bf,iron=0x5d5349,ochre=0xd99338,fire=0xffa446;
 const levels=[0,3.8],sides=[-1,1];
 
-function livery(mats){
+// One folded field map, painted once. The red circles mark the three
+// archive locations so observant players can follow the clues outside.
+function fieldChart(a){
+  const rnd=seed(1142);
+  return paper(768,384,(c,w,h)=>{
+    c.fillStyle='#d9cfac';c.fillRect(0,0,w,h);
+    for(let i=0;i<8100;i++){
+      c.fillStyle=i%2?'#40270815':'#fff1cd27';
+      c.fillRect(rnd()*w,rnd()*h,1+rnd()*2,1+rnd()*2);
+    }
+    c.save();c.translate(w/2,h/2);
+    // Contours, forest wash and survey grid.
+    for(let i=0;i<12;i++){
+      const x=(i%4-1.5)*204+rnd()*68-34,y=(Math.floor(i/4)-1)*155+rnd()*90-45;
+      for(let j=0;j<7;j++){
+        c.beginPath();
+        for(let m=0;m<=72;m++){
+          const t=PI*m/36,r=(83-j*11)*(1+.19*Math.sin(4*t+i)+.17*Math.sin(3*t-i));
+          c.lineTo(x+1.48*r*Math.cos(t),y+r*Math.sin(t));
+        }
+        c.strokeStyle='#86653586';c.lineWidth=j%3===0?1.8:.8;c.stroke();
+        if(j===2){c.fillStyle='#6185515d';c.fill()}
+      }
+    }
+    c.strokeStyle='#51636b65';c.lineWidth=1;
+    for(let i=-10;i<=10;i++){
+      c.beginPath();c.moveTo(i*40,-192);c.lineTo(i*40,192);c.stroke();
+      c.beginPath();c.moveTo(-384,i*40);c.lineTo(384,i*40);c.stroke();
+    }
+    c.strokeStyle='#5b8b8e';c.lineWidth=25;c.strokeRect(-82,-82,164,164);
+    for(let j=0;j<4;j++){
+      c.fillStyle='#725b3b';c.fillRect(-8,-114,16,64);
+      c.fillStyle='#ede2c6';c.fillRect(-5,-114,10,64);
+      c.rotate(H);
+    }
+    c.strokeStyle='#514939';c.lineWidth=6;c.strokeRect(-52,-52,104,104);
+    for(const x of [-52,52])for(const y of [-52,52])c.fillRect(x-9,y-9,18,18);
+    c.fillStyle='#413b2e';c.fillRect(-6,-6,12,12);
+    c.lineWidth=4;c.strokeStyle='#ac3722';
+    for(const q of a.blocks)if(q.detail==='archive'){
+      const x=q.x*4,y=q.z*4;
+      c.beginPath();c.ellipse(x,y,18,13,-.34,0,PI*2);c.stroke();
+      c.beginPath();c.moveTo(x-6,y-5);c.lineTo(x+6,y+6);c.moveTo(x+5,y-6);c.lineTo(x-5,y+6);c.stroke();
+    }
+    c.restore();
+    for(const x of [192,384,576]){
+      c.fillStyle='#75513130';c.fillRect(x,0,3,h);
+      c.fillStyle='#fffaea70';c.fillRect(x+3,0,2,h);
+    }
+    c.fillStyle='#463d30';c.font='bold 14px monospace';
+    c.fillText('BLACKPINE   /   04',42,48);
+    c.lineWidth=2;c.strokeStyle='#726444';c.strokeRect(14,14,w-28,h-28);
+  });
+}
+
+function livery(mats,a){
+  mats.plain('chart').map=fieldChart(a);
   const rnd=seed(20164);
   // Layered, wind-swept flames with narrow ribbons of rising sparks.
   const flame=paper(256,256,c=>{
@@ -293,7 +349,7 @@ function generator(k,light){
 
 export function buildKeep(scene,a){
   const mats=finishes(false);
-  livery(mats);
+  livery(mats,a);
   mats.all.watchfire.forceSinglePass=true;
   const k=workshop(scene,mats),light=worldLight(scene,a,k,mats);
   const h=a.houses[0],water=forest(scene,a,mats,k,light);

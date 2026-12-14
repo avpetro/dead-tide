@@ -11,7 +11,7 @@ const lastCue=new Map();
 const random=(a,b)=>a+(b-a)*Math.random();
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const counts={spark:2,ripper:2,breaker:1,volt:1,ranger:2,tempest:2,ember:2,frost:1,sentry:1,explosion:1,
-  klaxon:1,airRaid:1,flyover:1,
+  klaxon:1,airRaid:1,flyover:1,radioOpen:1,radioClose:1,
   gateHit:3,gateStress:2,gateBreach:1,rubble:1,hit:1,land:3,vault:3,head:3,load:2,blast:2,boss:2,plank:4,collapse:3,mend:2,release:3,seat:3,lock:3,kill:2,step:4,gasp:6,growl:14};
 // The recordings already include a short natural decay. Avoid routing them
 // back through the game's repeating harbor echo, especially on rapid bursts.
@@ -19,10 +19,9 @@ const reports={
   spark:1.26,ripper:1.16,ranger:1.38,tempest:1.17,breaker:1.15,volt:1.32,ember:1.28,frost:1.18,
   pulse:1.04,echo:1.11,nova:1.08,halo:1.13
 };
-// The four specialist cues reuse decoded takes. No extra fetches or lobby
-// decode work. Each has its own timbre, transient and short synthesized tail.
+// Use alternate takes of the recorded sounds without electronic overlays.
 const voices={
-  pulse:['ripper',1.28],echo:['breaker',.78],nova:['ember',1.21],halo:['volt',.89]
+  pulse:['ripper',1.08],echo:['breaker',.91],nova:['ranger',1.07],halo:['volt',.94]
 };
 const samples=Object.create(null), active=new Set();
 let preparation;
@@ -73,6 +72,29 @@ async function decodeBank() {
 }
 export function prepareAudio() {
   return preparation??=decodeBank().catch(()=>{});
+}
+
+// Keep the dispatch line separate from the combat voice limit. A quick sign-off
+// fades the previous cue without losing the new recording's initial click.
+let radio;
+function stopRadio(){
+  if(!radio)return;
+  const now=ctx.currentTime;
+  radio.bus.gain.setTargetAtTime(0,now,.005);
+  radio.source.stop(now+.03);
+  radio=null;
+}
+function dispatch(type,bus){
+  stopRadio();
+  const take=samples[type]?.takes[0];
+  if(!take)return false;
+  const source=ctx.createBufferSource();
+  source.buffer=take.buffer;
+  source.connect(bus);
+  radio={source,bus};
+  source.onended=()=>{if(radio?.source===source)radio=null};
+  source.start();
+  return true;
 }
 
 // A short equal-power crossfade at the decoded sample rate keeps M1 seamless.
@@ -521,7 +543,7 @@ function wind(on) {
   const t=ctx.currentTime;
   atmosphere.gain.cancelScheduledValues(t);
   atmosphere.gain.setTargetAtTime(on?.51:0,t,on?.45:.09);
-  if(on&&finishPreview){finishPreview.gain.setTargetAtTime(0,t,.008);finishPreview=null}
+  if(on)previewSound();
   if(on)previewInfected();
   if(!on) {
     clearTimeout(harborTimer);
@@ -555,6 +577,7 @@ export function setAudio(value=1,on=false) {
   if(ctx.state==='suspended'||ctx.state==='interrupted') ctx.resume().catch(()=>{});
   master.gain.setTargetAtTime(volume*.87,ctx.currentTime,.023);
   if(!on||!volume){stopSentries();stopFlyover()}
+  if(!volume)stopRadio();
   wind(Boolean(on)&&volume>0);
 }
 
@@ -576,73 +599,6 @@ export function previewSound(type){
   preview=voice;
   const cleanup=voice.source.onended;
   voice.source.onended=()=>{cleanup?.();if(preview===voice)preview=null};
-  return true;
-}
-
-// A short signature for each cosmetic finish. Keep the melody on the audio
-// clock so swapping panels, frame spikes and network jitter cannot drag it out.
-// Game accents stop early and use the player's feedback volume, unlike demos.
-let lastAccent=-2,finishPreview;
-const finishLevels={preview:1,reload:.22,kill:.20,upgrade:.39};
-export function playFinish(id,occasion='preview'){
-  if(!Object.hasOwn(finishLevels,occasion)||!volume)return false;
-  const demo=occasion==='preview';
-  if(demo&&!ctx)setAudio(volume,false);
-  if(!ctx||ctx.state==='closed')return false;
-  if(demo&&ctx.state==='suspended')ctx.resume().catch(()=>{});
-  const now=ctx.currentTime;
-  if(!demo){
-    if(!feedbackVolume||now-lastAccent<1.25)return false;
-    lastAccent=now;
-  }else{
-    // A new preview fades the full previous motif, including scheduled notes.
-    finishPreview?.gain.setTargetAtTime(0,now,.006);
-  }
-  const level=finishLevels[occasion]*(demo?1:feedbackVolume);
-  const {tone,air,bell,bus}=play(mix,demo?.1:0,level,0);
-  const t=demo?0:occasion==='kill'?.205:.085;
-  if(demo)finishPreview=bus;
-  else bus.gain.setTargetAtTime(0,now+t+(occasion==='upgrade'?.33:.17),.032);
-  switch(id){
-    case 'tide':
-      // Two rounded pings and a fading reflection.
-      tone(t,.31,.192,805,781,'sine',.012);
-      tone(t+.088,.39,.121,1196,1171,'sine',.018);
-      if(demo)tone(.297,.34,.047,806,782,'sine',.022);
-      break;
-    case 'ember':
-      tone(t,.32,.205,265,78,'triangle',.006);
-      air(t,.36,.36,1690,244,.74,.016);
-      for(const at of [.02,.085,.14,.248])air(t+at,.028,.28,4402,1576,1.2,.001);
-      break;
-    case 'frost':
-      bell(t,.91,1479.98,.32);
-      bell(t+.076,.68,2217.46,.47);
-      if(demo)bell(.21,.5,2959.96,.42);
-      break;
-    case 'royal':
-      bell(t,.98,329.63,.49);
-      bell(t+.082,.85,493.88,.41);
-      if(demo)bell(t+.178,.72,659.26,.43);
-      break;
-    case 'ion':
-      tone(t,.112,.17,190,982,'triangle',.005);
-      tone(t+.08,.205,.143,1524,415,'triangle',.008);
-      if(demo)tone(.215,.275,.081,1174,622);
-      break;
-    case 'signal':
-      tone(t,.073,.162,663,659,'triangle',.003,.038);
-      tone(t+.101,.095,.158,886,880,'triangle',.004,.054);
-      air(t+.015,.05,.144,3660,1411,1.5);
-      break;
-    default:
-      // Field uses a fabric brush and two muted case latches.
-      air(t,.209,.4,1170,375,.78,.02);
-      for(const at of [0,.105]){
-        air(t+at,.059,.52,3260,820,1.17);
-        tone(t+at,.115,.255,at?512:390,at?189:134,'triangle');
-      }
-  }
   return true;
 }
 
@@ -740,20 +696,6 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
   if(reports[type]){
     const voice=voices[type];
     const report=sample(voice?voice[0]:type,bus,reports[type],voice?voice[1]:1,distance);
-    if(voice){
-      const mix=(1-distance*.7);
-      if(type==='pulse')tone(0,.059,.18*mix,1260,206,'triangle');
-      if(type==='echo'){
-        tone(.004,.36,.31*mix,133,41,'triangle');
-        tone(.097,.14,.12*mix,248,84);
-      }
-      if(type==='nova')for(let i=0;i<3;i++)tone(i*.022,.11,.14*mix,1040-i*200,150,'triangle');
-      if(type==='halo'){
-        tone(.007,.22,.16*mix,370,96);
-        bell(.034,.4*mix,913,.31);
-      }
-      if(report&&device==='preview')return {source:report.source,amp:bus};
-    }
     if(report)return report;
     // Fallback for a missing clip or unavailable codec.
     const heavy=type==='breaker'||type==='volt'||type==='tempest';
@@ -763,6 +705,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
   }
   switch(type) {
     case 'radioOpen':
+      if(dispatch(type,bus))break;
       // A relay click into a short burst of narrow-band receiver hiss.
       latch(0,.83,.72);
       air(.011,.183,.58,2600,1370,1.14,.006,'bandpass',.059);
@@ -770,6 +713,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       tone(.015,.105,.049,840,591,'triangle',.005,.019);
       break;
     case 'radioClose':
+      if(dispatch(type,bus))break;
       // Brief courtesy chirp, then the squelch snaps shut.
       tone(0,.094,.121,1235,1226,'sine',.006,.047);
       tone(.063,.105,.11,936,926,'sine',.004,.051);

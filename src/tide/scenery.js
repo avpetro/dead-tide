@@ -244,6 +244,15 @@ export function workshop(scene,finishes,letter){
     mat.compose(P.set(x,y,z),orientation||Q.setFromEuler(E.set(rx,ry,rz,'YXZ')),V.set(w,h,d)).premultiply(origin);
     basis.getNormalMatrix(mat);
     const {unit,flip,gain=1}=material.userData;
+    // Smooth normals turn through several dominant axes within one triangle.
+    // Retain the primitive's unwrap on round parts; otherwise a lantern or
+    // handrail far from the origin spans dozens of texture repeats per facet.
+    const curved=unit&&!uv&&t&&g.parameters;
+    const tube=curved&&g.type==='CylinderGeometry';
+    const globe=curved&&g.type==='SphereGeometry';
+    const hoop=curved&&g.type==='TorusGeometry';
+    const around=hoop||tube||globe?PI*(Math.abs(w)+Math.abs(d))/unit:0;
+    const along=hoop?around*g.parameters.tube:globe?PI*h/unit:tube?h/unit:0;
     tint.set(c).multiplyScalar(gain);
     const amount=index?index.length:p.count;
     buf.grow(p.count,amount);
@@ -253,8 +262,16 @@ export function workshop(scene,finishes,letter){
       data[j]=P.x;data[j+1]=P.y;data[j+2]=P.z;
       data[j+3]=N.x;data[j+4]=N.y;data[j+5]=N.z;
       if(unit&&!uv){
-        const side=Math.abs(N.x)>Math.abs(N.z)&&Math.abs(N.x)>.69;
-        const u=(side?P.z:P.x)/unit,v=(Math.abs(N.y)>.69?(side?P.x:P.z):P.y)/unit;
+        let u,v;
+        if(around&&(!tube||Math.abs(n.getY(i))<1)){
+          u=t.getX(i)*around;
+          v=t.getY(i)*along;
+        }else{
+          // A sloped plate must pick one projection for the entire face.
+          const ax=Math.abs(N.x),az=Math.abs(N.z),flat=Math.abs(N.y)>=Math.max(ax,az);
+          u=(!flat&&ax>az?P.z:P.x)/unit;
+          v=(flat?P.z:P.y)/unit;
+        }
         data[j+6]=flip?v:u;data[j+7]=flip?u:v;
       }else if(!t){
         data[j+6]=0;data[j+7]=0;

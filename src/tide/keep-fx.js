@@ -20,7 +20,7 @@ function prop(name,make,material=shell){
     const pieces=[[],[]],group=new T.Group();
     function add(g,c,x=0,y=0,z=0,luminous=false,grain=false){
       // The last texel of the shared pine texture is reserved for hardware.
-      if(material.map&&!luminous&&!grain)g.attributes.uv.array.fill(1);
+      if(material.map&&material!==postSurface&&!luminous&&!grain)g.attributes.uv.array.fill(1);
       g.translate(x,y,z);
       const rgb=new T.Color(c),data=new Float32Array(g.attributes.position.count*3);
       for(let j=0;j<data.length;j+=3)rgb.toArray(data,j);
@@ -28,10 +28,11 @@ function prop(name,make,material=shell){
       pieces[+luminous].push(g);
     }
     function box(c,x,y,z,w,h,d,luminous=false,rz=0){
-      add(new T.BoxGeometry(w,h,d).rotateZ(rz),c,x,y,z,luminous);
+      const g=material===postSurface?postPanel(w,h,d):new T.BoxGeometry(w,h,d);
+      add(g.rotateZ(rz),c,x,y,z,luminous);
     }
     function disc(c,y,r,h,luminous=false){
-      add(new T.CylinderGeometry(r,r,h,32),c,0,y,0,luminous);
+      add(new T.CylinderGeometry(r,r,h,material===postSurface?20:32),c,0,y,0,luminous);
     }
     make(add,box,disc);
     pieces.forEach((part,j)=>{
@@ -48,7 +49,7 @@ function prop(name,make,material=shell){
 function plate(type){
   const roof=type==='roof',drop=type==='drop',r=drop?1.54:roof?1.08:.88;
   return prop('plate-'+type,(add,box,disc)=>{
-    const c=drop?ivory:roof?mint:amber;
+    const c=drop?ivory:roof?0xc9bf93:amber;
     if(roof){disc(iron,.025,r,.044);disc(steel,.048,r*.8,.02);disc(rubber,.059,r*.69,.008)}
     function arc(inner,outer,y,start=0,len=TAU){
       add(new T.RingGeometry(inner*r,outer*r,Math.ceil(64*len/TAU),1,start,len)
@@ -407,37 +408,164 @@ function drawDrop(m,keep,age,clock,steady,cam){
     arrow.rotation.y=Math.atan2(cam.position.x-q.x,cam.position.z-q.z);
   }
 }
-function sentry(){
-  const rig=prop('robot',(add,box,disc)=>{
-    disc(iron,.109,.432,.19);disc(teal,.25,.311,.146);disc(steel,.495,.173,.36);
-    disc(mint,.322,.298,.022,true);disc(paint,.61,.208,.084);disc(iron,.73,.225,.131);
-    for(const s of [-1,1])box(steel,s*.236,.363,0,.08,.52,.195,false,s*.47);
-  });
-  const head=prop('head',(add,box)=>{
-    box(rubber,0,0,0,.744,.416,.584);box(teal,0,.173,0,.808,.21,.62);
-    box(steel,0,-.212,0,.693,.102,.566);box(amber,0,.088,-.317,.43,.044,.015,true);
-    for(const s of [-1,1]){
-      box(steel,.401*s,.015,0,.151,.339,.47);
-      for(const z of [-.119,0,.119])box(amber,.48*s,.015,z,.013,.085,.032,true);
-      box(paint,.401*s,.15,0,.161,.064,.471);
-      box(iron,.404*s,0,.24,.129,.197,.277);
-      box(amber,.404*s,0,.389,.07,.143,.024,true);
+// All stations share one small mipmapped finish. Bake pitting, worn edges and
+// scratches once instead of running a noise shader for every pixel on screen.
+function scuffedPaint(){
+  const n=128,pixels=new Uint8Array(n*n*4);
+  let seed=407;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  for(let y=0;y<n;y++){
+    const streak=rand()*16;
+    for(let x=0;x<n;x++){
+      const edge=Math.min(x,y,n-x-1,n-y-1);
+      const shade=edge<2?248:rand()<.038?101:179+rand()*55+streak;
+      pixels.set([shade,shade*.99,shade*.965,255],4*(y*n+x));
     }
-    box(amber,0,.003,.306,.547,.074,.028,true);
-    box(ivory,0,0,.321,.14,.103,.032,true);
+  }
+  for(let i=0;i<88;i++){
+    const x=rand()*n|0,y=rand()*n|0,d=rand()-.5,len=rand()*21;
+    for(let j=0;j<len;j++){
+      const k=((x+j)%n+n*((y+n+Math.round(d*j))%n))*4;
+      pixels.set(j%3?[249,236,206,255]:[141,137,120,255],k);
+    }
+  }
+  const map=new T.DataTexture(pixels,n,n);
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=map.needsUpdate=true;
+  return map;
+}
+export const postSurface=new T.MeshStandardMaterial({map:scuffedPaint(),vertexColors:true,
+  metalness:.29,roughness:.58,emissive:0x111416});
+// A cool bounce on the edges keeps the silhouette readable beyond a torch.
+postSurface.onBeforeCompile=program=>{
+  program.fragmentShader=program.fragmentShader.replace('#include <lights_fragment_end>',`
+    #include <lights_fragment_end>
+    float faceLight=max(0.,dot(normal,normalize(vViewPosition)));
+    reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.93,.97,1.)*(.15+.22*faceLight);
+    reflectedLight.indirectSpecular+=vec3(.041,.054,.07)*pow(1.-faceLight,3.);
+  `);
+};
+// A narrow bevel catches highlights on painted cases. Leave thin trim flat.
+export function postPanel(w,h,d){
+  if(Math.min(w,h,d)<.055||Math.max(w,h,d)<.2)return new T.BoxGeometry(w,h,d);
+  const geo=new T.BoxGeometry(2,2,2,3,3,3),{position:p,normal:n,uv}=geo.attributes;
+  const r=Math.min(.019,.19*w,.19*h,.19*d);
+  const core=new T.Vector3(w/2-r,h/2-r,d/2-r),v=new T.Vector3(),dir=new T.Vector3();
+  const remap=t=>t===0||t===1?t:t<.5?.045:.955;
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);
+    dir.set(Math.trunc(v.x),Math.trunc(v.y),Math.trunc(v.z)).normalize();
+    v.set(Math.sign(v.x),Math.sign(v.y),Math.sign(v.z)).multiply(core).addScaledVector(dir,r);
+    p.setXYZ(i,v.x,v.y,v.z);n.setXYZ(i,dir.x,dir.y,dir.z);
+    uv.setXY(i,remap(uv.getX(i)),remap(uv.getY(i)));
+  }
+  return geo;
+}
+const olive=0x68684b,coal=0x2a2d2b,rim=0x919385,oxide=0xab5f2d;
+const axisHeight=1.21;
+function sentry(){
+  const rig=prop('sentry-stand',(add,box,disc)=>{
+    disc(coal,.124,.425,.122);disc(olive,.204,.351,.072);
+    disc(steel,.51,.147,.55);disc(rubber,.749,.2,.063);disc(olive,.814,.249,.075);
+    for(let i=0;i<4;i++){
+      const a=PI*(.25+i*.5),x=Math.sin(a),z=Math.cos(a);
+      add(new T.BoxGeometry(.099,.73,.106).rotateX(-.676).rotateY(a),coal,x*.355,.411,z*.355);
+      add(new T.BoxGeometry(.205,.078,.229).rotateY(a),olive,x*.577,.107,z*.577);
+      add(new T.CylinderGeometry(.041,.041,.049,6),rim,x*.647,.163,z*.647);
+      add(new T.CylinderGeometry(.079,.079,.036,8),rim,x*.137,.69,z*.137);
+    }
+    for(const s of [-1,1]){
+      box(iron,s*.137,.946,0,.098,.266,.27);
+      box(olive,s*.211,.858,0,.105,.23,.238,false,-s*.27);
+    }
+  },postSurface);
+  const head=prop('sentry-head',(add,box)=>{
+    const tube=(color,z,r,d,x=0,y=0,lit=false)=>
+      add(new T.CylinderGeometry(r,r,d,r<.035?8:r<.071?10:14).rotateX(PI/2),color,x,y,z,lit);
+    box(coal,0,-.014,-.079,.456,.338,.709);
+    box(olive,0,.103,-.066,.477,.133,.673);
+    box(iron,0,-.172,-.064,.387,.074,.52);
+    for(const s of [-1,1]){
+      box(steel,s*.219,.003,-.116,.066,.247,.54);
+      box(olive,s*.266,-.021,-.12,.092,.335,.473);
+      box(rim,s*.263,.14,-.12,.122,.023,.486);
+      box(coal,s*.316,.007,-.12,.013,.228,.385);
+      for(let j=0;j<7;j++)box(steel,s*.329,.008,-.269+j*.05,.014,.207,.027);
+      for(const z of [-.32,.08])box(oxide,s*.277,.095,z,.111,.045,.032);
+      for(const y of [-.104,.082])tube(rim,-.443,.019,.027,s*.182,y);
+      tube(rubber,-.445,.028,.021,s*.132,-.104);
+    }
+    // Hooded camera, optics, vented service panel and a single amber pilot.
+    box(iron,0,.201,-.074,.207,.093,.267);
+    box(olive,0,.293,-.017,.286,.153,.327);
+    box(coal,0,.372,.011,.304,.032,.387);
+    tube(rubber,.157,.069,.059,-.04,.297);tube(rim,.187,.056,.014,-.04,.297);
+    tube(0x253034,.201,.049,.021,-.04,.297);
+    tube(amber,.216,.014,.01,-.056,.311,true);
+    tube(oxide,.156,.022,.026,.079,.289);
+    for(let i=0;i<4;i++)box(rubber,0,.246+i*.029,-.183,.194,.014,.012);
+    box(olive,0,-.011,-.44,.203,.177,.039);
+    for(let i=0;i<4;i++)box(coal,0,.042-i*.036,-.462,.157,.019,.013);
+    box(amber,.179,.059,-.456,.025,.037,.014,true);
+    // Dark recessed faces break up the silhouette in profile.
+    tube(rubber,.282,.15,.141);tube(steel,.443,.119,.214);
+    tube(iron,.553,.126,.054);tube(rim,.593,.115,.016);
+    tube(coal,.793,.074,.404);tube(steel,1.068,.092,.162);
+    tube(iron,1.16,.097,.033);tube(0x0b0e0e,1.179,.073,.014);
+    for(let i=0;i<3;i++)tube(steel,.646+i*.046,.086,.021);
+    for(let i=0;i<8;i++){
+      const a=i*PI/4;
+      add(new T.BoxGeometry(.019,.035,.128).rotateZ(a),rubber,.117*Math.cos(a),.117*Math.sin(a),.441);
+    }
+    // An asymmetric equipment case and flexible ribbed strap.
+    box(coal,-.408,-.15,-.118,.175,.353,.39);
+    box(olive,-.408,.024,-.118,.199,.033,.417);
+    for(const z of [-.245,.006])box(steel,-.409,-.15,z,.184,.348,.031);
+    box(oxide,-.409,-.092,-.318,.136,.042,.015);
+    for(const z of [-.21,-.183,-.156])box(0xbeaf89,-.499,-.115,z,.009,.032,.013);
+    box(iron,-.497,-.201,-.13,.018,.069,.114);
+    box(rim,-.509,-.202,-.13,.011,.018,.088);
+    for(const s of [-1,1]){
+      const lead=new T.CatmullRomCurve3([[.072,.282,-.17],[.091,.236,-.27],[.12,.185,-.33],
+        [.139,.126,-.467],[.132,-.104,-.46]].map(([x,y,z])=>new T.Vector3(x*s,y,z)));
+      add(new T.TubeGeometry(lead,10,.012,6,false),rubber);
+    }
+    for(let j=0;j<11;j++){
+      const a=j*PI/10;
+      box(j%3?rim:coal,-.313+.112*Math.cos(a),.047+.154*Math.sin(a),-.13,.035,.042,.128,false,a);
+    }
+  },postSurface);
+  const spark=prop('sentry-spark',add=>{
+    add(new T.SphereGeometry(.075,7,4).scale(1,1,2),0xfff4c0,0,0,.051,true);
+    for(let i=0;i<6;i++){
+      const a=i*PI/3,r=i%2?.047:.063;
+      add(new T.ConeGeometry(.032,3*r,5).rotateX(.63).rotateZ(a),0xffaa53,
+        -r*Math.sin(a),r*Math.cos(a),.064,true);
+    }
   });
-  head.position.y=1.08;rig.add(head);rig.head=head;
+  rig.name='Roof sentry';head.name='Sentry pivot';spark.name='Sentry flash';
+  spark.visible=false;spark.position.z=1.209;
+  head.position.y=axisHeight;head.add(spark);rig.add(head);
+  rig.head=head;rig.spark=spark;
   return rig;
 }
 
-// A glowing orbital dial distinguishes the Comet from a standard rooftop post.
+// A matte instrument housing replaces the orbiting light on the Comet.
 export function cometHalo(){
-  return prop('orbit',(add,box,disc)=>{
-    disc(rubber,.713,.29,.118);disc(amber,.782,.266,.036,true);
-    for(const tilt of [-.65,.65])add(new T.TorusGeometry(.343,.015,5,30).rotateX(tilt),amber,0,1.107,0,true);
-    add(new T.SphereGeometry(.147,9,6),ivory,0,1.103,0,true);
-  });
+  return prop('comet-case',(add,box,disc)=>{
+    disc(iron,.747,.261,.096);disc(olive,.933,.251,.322);disc(coal,1.116,.27,.084);
+    disc(olive,1.211,.225,.134);disc(steel,1.304,.231,.049);disc(rubber,1.337,.18,.025);
+    for(const s of [-1,1]){
+      box(olive,s*.287,.916,0,.122,.385,.278);
+      box(rim,s*.287,1.11,0,.126,.041,.279);
+      box(oxide,s*.287,1.036,0,.131,.082,.284);
+      box(amber,s*.091,.934,-.255,.043,.032,.019,true);
+    }
+    for(let j=0;j<5;j++)box(coal,0,.832+j*.05,.246,.168,.023,.021);
+  },postSurface);
 }
+const inUse=lamp.clone();
+inUse.color.setHex(0x817761);
 const plus=prop('plus',(add,box)=>{
   box(mint,0,0,0,.661,.01,.14,true);
   box(mint,0,0,0,.14,.01,.66,true);
@@ -456,12 +584,12 @@ export function makeKeepFX(scene){
       base.add(helipad());
       return {q,flights:[aircraft(root),aircraft(root)]};
     }
-    base.add(plate(q.type));
+    const pad=plate(q.type);base.add(pad);
     if(drop)return landing(base,q);
     const cross=plus.clone(),danger=warning.clone();
     cross.position.y=.078;danger.position.y=.079;
     base.add(cross,danger);
-    return {base,q,cross,danger,kind:null,flash:0};
+    return {base,q,pad,cross,danger,kind:null,flash:0};
   });
   scene.add(root);
   let last=0,clock=0;
@@ -507,6 +635,7 @@ export function makeKeepFX(scene){
         if(kind==='fence'||kind==='wire')m.model=barrier(q,kind==='wire',level,wear);
         if(m.model)base.add(m.model);
         cross.visible=!kind;
+        if(q.type==='roof')m.pad.lights.material=kind?inUse:lamp;
       }
       const low=u&&(u.attacked||u.hp<=.45*u.max);
       danger.visible=!!low;
@@ -515,9 +644,12 @@ export function makeKeepFX(scene){
         m.flash=Math.max(0,m.flash-dt);
         const head=m.model.head,on=!!state.banks?.[q.index]?.[0];
         head.lights.visible=on||m.flash>0;
+        m.model.spark.visible=!view.steady&&m.flash>.364;
         if(!m.flash){
-          head.rotation.y=on&&!view.steady?Math.sin(t*1.3+q.index)*.84:0;
-          head.rotation.x=on?.26:.58;
+          const idle=on&&!view.steady?Math.sin(clock*.79+q.index)*.68:0;
+          const k=view.steady?1:1-Math.exp(-dt*4);
+          head.rotation.y+=k*Math.atan2(Math.sin(idle-head.rotation.y),Math.cos(idle-head.rotation.y));
+          head.rotation.x+=k*((on?.14:.45)-head.rotation.x);
         }
       }
       if(!near||!low||d>(u.attacked?16:7))continue;
@@ -535,12 +667,13 @@ export function makeKeepFX(scene){
   draw.fire=e=>{
     const m=stations[e.post];
     const flight=m?.flights?.[e.drone];
-    if(flight){flight.flash=.14;return}
-    if(!m?.model?.head||!e.point)return;
+    if(flight){flight.flash=.14;return null}
+    if(!m?.model?.head||!e.point)return null;
     const [x,y,z]=e.point,dx=x-m.q.x,dz=z-m.q.z;
-    m.model.head.rotation.set(-Math.atan2(y-m.q.floor-1.08,Math.hypot(dx,dz)),
+    m.model.head.rotation.set(-Math.atan2(y-m.q.floor-axisHeight,Math.hypot(dx,dz)),
       Math.atan2(dx,dz)-m.base.rotation.y,0,'YXZ');
     m.flash=.44;
+    return m.model.spark.getWorldPosition(new T.Vector3());
   };
   return draw;
 }

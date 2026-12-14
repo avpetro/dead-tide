@@ -8,7 +8,7 @@ import {activeEmote} from 'tide/emote-cards.js';
 import {drawEmotes} from 'tide/emotes.js';
 import {availableObjectives} from 'tide/operations.js';
 import {buildCrossroads} from 'tide/crossroads.js';
-import {activeFinish,createFinishFX} from 'tide/finish-fx.js';
+import {activeFinish,createFinishFX,projectFlash} from 'tide/finish-fx.js';
 import {playSurface} from 'tide/audio.js';
 import {createInfectedFX,ruptureColor} from 'tide/infected-fx.js';
 import {createImpacts} from 'tide/impact-marks.js';
@@ -19,6 +19,7 @@ import {buildDemolition} from 'tide/demolition.js';
 import {buildWire} from 'tide/razor.js';
 import {buildVendor} from 'tide/vendor.js';
 import {storeFor} from 'tide/stores.js';
+import {supplyWaypoint} from 'tide/station-guide.js';
 import {buildEntrances} from 'tide/entrances.js';
 import {createField} from 'tide/field.js';
 import {createCameraPass,projectLens,lensFov,pinView} from 'tide/camera.js';
@@ -184,8 +185,8 @@ export async function graphics(){
   const flash=new T.PointLight(0xff8a30,0,7,1.8);
   let recoil=0,shake=0,ads=0,elapsed=0,activeGun,progress=0;
   let activeReload=null;
-  const tint=new T.Color(),start=new T.Vector3(),tip=new T.Vector3();
-  const from=[0,0,0],to=[0,0,0];
+  const start=new T.Vector3(),tip=new T.Vector3(),to=[0,0,0];
+  let localShot=null;
   function event(ev,p,players){
     listener=p;
     if(ev.type==='melee'&&ev.id===p.id&&!ev.alreadyPlayed){
@@ -193,6 +194,7 @@ export async function graphics(){
       if(ev.hit)shake=Math.max(shake,.017);
     }
     if(ev.type==='postPulse'||ev.type==='storm'||ev.type==='assist'&&ev.post!=null)postArt?.cue(ev,trails,!fxMotion);
+    if(ev.type==='postPulse'&&!ev.bell&&!ev.hit)impacts.confirm({point:[ev.x,ev.y,ev.z]},p);
     infected.event(ev,p);
     if(ev.type==='horror'){
       const d=dist(ev,p);
@@ -205,14 +207,7 @@ export async function graphics(){
         shake=Math.max(shake,.047);
       }
     }
-    if(ev.id===p.id&&(ev.type==='kill'||ev.type==='helped')){
-      const style=activeFinish(p);
-      if(ev.type==='kill'&&!ev.assisted)shake=Math.max(shake,.007);
-      if(ev.type==='kill'&&style.id!=='field'&&fxMotion>0){
-        const actor=actors.get(ev.e),pos=actor?.root.position;
-        if(pos)trails.eliminate(ev.x,pos.y+aimHeight(actor,ev.head?1.53:1.13),ev.z,style,ev.head);
-      }
-    }
+    if(ev.id===p.id&&ev.type==='kill'&&!ev.assisted)shake=Math.max(shake,.007);
     if(ev.type==='cast'&&p.id===ev.id){gesture=.48;castKind=ev.kind}
     if(ev.type==='detonate'){
       effects?.explode(ev);
@@ -220,10 +215,7 @@ export async function graphics(){
       if(d<19)shake=Math.max(shake,.058*(1-d/19));
       if(d<29){atImpact=true;flash.position.set(ev.x,ev.floor+.36,ev.z);flash.color.setHex(0xff8635);flash.intensity=105}
     }
-    if(ev.type==='assist'){
-      updateField?.burst?.(ev.device);
-      trails.trace([ev.x,ev.floor+1.08,ev.z],ev.point,ev.frost?0x77ddff:0xffc37d);
-    }
+    if(ev.type==='assist'&&ev.post==null)updateField?.burst(ev.device,ev.point,trails);
     if(ev.type==='shock'||ev.type==='blast'){
       shockColor(ev.strain);shockLife=.43;ring.position.set(ev.x,(ev.floor||0)+.07,ev.z);
       pulse.position.copy(ring.position);pulse.position.y+=1.25;
@@ -232,36 +224,27 @@ export async function graphics(){
     if(ev.type==='shot'){
       const self=ev.id===p.id;
       const owner=self?p:players.find(q=>q.id===ev.id);
-      const style=activeFinish(owner,ev.gun),custom=style.id!=='field';
       if(self&&!ev.alreadyPlayed){
         gear.fire();atImpact=false;
         const comet=ev.gun==='rocket';
         recoil=comet?.052:ev.gun==='breaker'?.035:.016;
         flash.intensity=(comet?42:23)*(.25+.75*fxMotion);
         flash.color.setHex(comet?0xff773d:0xffae67);
-        if(custom)flash.color.lerp(tint.setHex(style.accent),.51);
       }
       // A local preview has no impact. Keep the confirmed impact, even if
       // the first-person animation has already played.
       if(ev.preview||!Array.isArray(ev.point))return;
       const end=ev.point;
       if(owner&&!self){
-        start.set(owner.x,(owner.y||0)+(owner.floor||0)+1.37-.58*(owner.crouch||0),owner.z);
-        trails.trace(start.toArray(from),end,custom?style.accent:0xffcf83);
-      }else if(custom&&self&&ads<.32&&fxMotion>0){
-        // A short glint in front of the view model. Never trace back to the
-        // camera center or across the scope, even during a quick turn.
-        start.set(.135,-.112,-.71).applyMatrix4(cam.matrixWorld);
-        tip.fromArray(end);
-        if(tip.distanceToSquared(start)>1.44){
-          tip.lerp(start,.37);
-          trails.trace(start.toArray(from),tip.toArray(to),style.accent,.073,.005);
-        }
-      }
+        const model=actors.get(owner.id)?.root;
+        if(model?.visible)model.localToWorld(start.set(.112,1.37,.817));
+        else start.set(owner.x,(owner.y||0)+(owner.floor||0)+1.37-.58*(owner.crouch||0),owner.z);
+        trails.round(start,end);
+      }else if(self)localShot=ev;
       impacts.confirm(ev,p);
       if(ev.hit&&!ev.surface)for(let i=0;i<(fxMotion?5:2);i++){
         for(let j=0;j<3;j++)to[j]=end[j]+(Math.random()-.5)*.6+(j===1?.13:0);
-        trails.trace(end,to,custom?style.accent:0xff5725,.107,.015);
+        trails.trace(end,to,0xa84c32,.095,.011);
       }
     }else if(ev.type==='hurt'&&ev.id===p.id)shake=.045;
     else if(ev.type==='land'&&ev.id===p.id)rig.land(Math.max(.5,-rig.vy/11));
@@ -278,7 +261,7 @@ export async function graphics(){
     activeReload=null;
     pass.reset();curve=pin=0;rig.reset();
     for(const a of actors.values())removeActor(a);actors.clear();
-    trails.reset();listener=null;shockLife=0;flash.intensity=pulse.intensity=0;ring.visible=false;
+    localShot=null;postArt?.reset();trails.reset();listener=null;shockLife=0;flash.intensity=pulse.intensity=0;ring.visible=false;
     for(const g of items.values())removeItem(g);items.clear();
     for(const l of labels.values())l.remove();labels.clear();recoil=shake=ads=0;activeGun=null;progress=0;lens(0,0);
   }
@@ -473,9 +456,11 @@ export async function graphics(){
       label('alarm',alarm.x,2.1,alarm.z,alarm.name.toUpperCase()+'  •  $'+alarm.cost,'#ffb089');
     }
     const locating=ctrl.locate>performance.now();
-    const post=storeFor(arena),range=dist(p,post);
-    if(range>2.6&&(locating||!state.keep&&(range<14||state.phase==='break')))
-      label('post',post.x,3.46,post.z,post.name.toUpperCase()+'  /  SUPPLIES   •   '+Math.round(range)+' m','#80ffc3');
+    const post=locating?supplyWaypoint(arena,p):storeFor(arena),range=dist(p,post);
+    if(range>2.6&&(locating||!state.keep&&(range<14||state.phase==='break'))){
+      const title=post.name.toUpperCase()+(state.keep?'':'  /  SUPPLIES');
+      label('post',post.x,state.keep?post.floor+1.9:3.46,post.z,title+'   •   '+Math.round(range)+' m','#80ffc3');
+    }
     if(!state.keep&&!p.vault&&p.floor===0)for(const [index,l] of arena.ladders.entries()){
       if(dist(p,l)<9&&(p.x-l.x)*l.dx+(p.z-l.z)*l.dz>.15)
         label('ladder'+index,l.x,3.3,l.z,'↑  ROOF','#ffdc89');
@@ -495,7 +480,6 @@ export async function graphics(){
     }
     fxMotion=reduced?.matches?0:body.motion;
     postArt(t,state,p,ctrl,label,arena,solid,cam);
-    trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
     yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p,!!ctrl.steady||!fxMotion);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
     const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);
     gear.update(dt,{time:t,player:p,stateAge:state.age,flip,inside,map:state.map,floor:p.floor||0,
@@ -504,6 +488,19 @@ export async function graphics(){
       charge:load.mag/gun.mag,swayX:ctrl.swayX,swayY:ctrl.swayY,visible:p.hp>0});
     gesture=Math.max(0,gesture-dt);
     updateGates(t,state);updateField(t,state,p,label,dt,arena);
+    // Resolve the foreground anchor only after the current pose and cameras
+    // have settled. Discard delayed confirmations for a hidden or swapped model.
+    if(localShot){
+      if(!hideGear&&localShot.gun===p.gun&&p.hp>0&&ads<.32&&!p.reload&&fxMotion){
+        tip.fromArray(localShot.point).project(cam);
+        if(tip.z<1&&tip.z>0&&Math.abs(tip.x)<.5&&Math.abs(tip.y)<.5){
+          projectFlash(start,gear.flare,gear.camera,cam,.82);
+          trails.round(start,localShot.point,true);
+        }
+      }
+      localShot=null;
+    }
+    trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
     hall?.(t,renderer,cam,mode,p);
     yard.reflect?.(renderer,cam,mode===1&&scale<.89?0:mode);
     if(hdr)pass.begin(mode>=2,scale>=.9,mode===3);

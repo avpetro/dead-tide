@@ -66,7 +66,8 @@ export function keepState(g){
     ...(rebuild?{rebuild}:{}),
     ...(k.flight?{flight:{at:k.flight.at}}:{}),
     deliveries,drones:k.drones.map(({slot,launched,frost})=>frost?{slot,launched,frost}:{slot,launched}),
-    units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,...(u.hit>g.age-2?{attacked:true}:{})}),
+    units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,
+      builder:g.players.get(u.owner)?.slot,...(u.hit>g.age-2?{attacked:true}:{})}),
     ordered:!!k.cargo||k.orderedWave===round(g),
     eta:k.cargo&&!k.cargo.landed?Math.max(.1,Math.ceil((k.cargo.at-g.age)*10)/10):0,
     drop:!!k.cargo?.landed,weapon:guns[k.cargo?.weapon||equipment(g)].name
@@ -162,8 +163,20 @@ function claim(g,p,shared){
   // Reconcile against pickups, free radio drops and emergency refills made
   // in flight. Refund any line that no longer fits instead of losing stock.
   for(const line of pod.lines){
-    const {id,goods}=line;
+    const {id}=line;
+    let goods=line.goods;
     if(goods){
+      // A field repair or Carapace can restore plate while the order flies.
+      // Standalone plate is priced per point. Bundles promise a full plate
+      // on pickup, even if the buyer took more damage on the way upstairs.
+      if(goods.plate&&p.bag.plate<supplies.plate.max){
+        const missing=supplies.plate.max-p.bag.plate;
+        if(id.startsWith('deal:'))goods={...goods,plate:missing};
+        else if(!shared&&goods.plate>missing){
+          refund+=line.cost-stockOrder(p,'plate').cost;
+          goods={plate:missing};
+        }
+      }
       if(Object.entries(goods).some(([k,n])=>p.bag[k]+n>supplies[k].max)){
         unfilled(line);continue;
       }
@@ -179,7 +192,12 @@ function claim(g,p,shared){
     }
   }
   // A teammate can collect leftover stock, never cash out someone else's purchase.
-  if(remaining.length)g.keep.shared.push({...pod,lines:remaining});
+  if(remaining.length){
+    // Rotate among crates already on the roof without putting one behind
+    // the next helicopter. Someone else may have room for it right now.
+    const queue=g.keep.shared,inbound=queue.findIndex(q=>!q.landed);
+    queue.splice(inbound<0?queue.length:inbound,0,{...pod,lines:remaining});
+  }
   p.points+=refund;
   if(remaining.length<pod.lines.length)g.emit('cargo',{id:p.id,action:'collect',paid:true,refund});
   if(remaining.length)tell(g,p,'Shared supplies left on the roof  ·  Inventory full');
@@ -420,11 +438,16 @@ export function tickKeep(g){
   if(k.flight&&g.age+1e-6>=k.flight.at+5){
     k.flight=k.nextFlight||null;k.nextFlight=null;
   }
-  const shared=k.shared[0];
-  if(shared&&!shared.landed&&shared.at<=g.age+1e-6){
-    shared.landed=true;
-    g.emit('cargo',{id:null,action:'land',paid:true});
+  // A flight can include more than one disconnected player's order.
+  // Make all of them available on the same tick with a single landing cue.
+  let arrived=false;
+  for(let i=k.shared.length-1;i>=0&&!k.shared[i].landed;i--){
+    if(k.shared[i].at<=g.age+1e-6){
+      k.shared[i].landed=true;
+      arrived=true;
+    }
   }
+  if(arrived)g.emit('cargo',{id:null,action:'land',paid:true});
   for(const p of g.players.values()){
     const pod=p.shipment;
     if(pod&&!pod.landed&&pod.at<=g.age+1e-6){

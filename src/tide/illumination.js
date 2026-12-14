@@ -147,6 +147,27 @@ if(sceneDetail>2.5&&metalnessFactor>.08&&roughnessFactor<.64){
   reflectedLight.indirectSpecular+=source*source*lobe*(1.-interference)*mix(vec3(.68),diffuseColor.rgb,metalnessFactor);
 }
 `;
+// At Blackpine, bring broken pools of light onto the rain-soaked roof,
+// damp entrances and worn gallery boards. Sample the precomputed lamps
+// in the reflection direction; no mirror camera or additional scene pass.
+const deckLight=`
+if(sceneDetail>.5&&wN.y>.72){
+  vec2 edge=abs(posSite.xz);
+  float roof=smoothstep(7.97,8.03,posSite.y);
+  float wetDoor=(1.-smoothstep(.03,.22,abs(posSite.y)))*
+    smoothstep(7.,12.5,max(edge.x,edge.y))*(1.-smoothstep(1.4,3.,min(edge.x,edge.y)));
+  float varnish=1.-smoothstep(.02,.16,abs(posSite.y-3.8));
+  float pooling=smoothstep(.31,.66,grit.r+.61*(damp.x-.79)+.45*(wN.y-.98));
+  float film=(.08+.92*pooling)*(.86*roof+.61*wetDoor+.125*varnish)+.06*pooling;
+  vec3 mirrorDir=reflect(-toEye,wN);
+  vec3 mirrored=posSite+mirrorDir*min(7.,2.4/max(.31,mirrorDir.y));
+  vec3 reflected=texture(litRooms,vec3(mirrored.xz/128.+.5,(mirrored.y+.5)/13.)).rgb;
+  vec3 cool=vec3(.014,.032,.055)*roof;
+  vec3 glossPool=cool+.41*reflected*reflected;
+  reflectedLight.indirectDiffuse*=1.-.24*film;
+  reflectedLight.indirectSpecular+=glossPool*film*(.12+1.56*sheen);
+}
+`;
 const reflection=`
 vec3 dirSky=reflect(-toEye,wN);
 vec2 skyUV=vec2(atan(dirSky.z,dirSky.x)*.15915494+.5,asin(clamp(dirSky.y,-1.,1.))*.31830988+.5);
@@ -183,10 +204,11 @@ if(sceneDetail>2.5){
 }
 `;
 
-function illuminate(material,field,late,dim,polished,moving,weather,strength,sceneParams,name){
+function illuminate(material,field,late,dim,polished,moving,weather,strength,sceneParams,name,station){
   const profile=surfaceProfile(name);
+  const deck=station&&['slab','cement','wood'].includes(name);
   const old=material.onBeforeCompile,tag=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>tag+'-roomVolume4'+(moving?'-sun':'-moon')+(polished?'-reflect':'');
+  material.customProgramCacheKey=()=>tag+'-roomVolume4'+(moving?'-sun':'-moon')+(polished?'-reflect':'')+(deck?'-deck':'');
   material.onBeforeCompile=function(s,r){
     old.call(this,s,r);
     Object.assign(s.uniforms,sceneParams,{finishGrain:{value:profile}});
@@ -204,7 +226,7 @@ function illuminate(material,field,late,dim,polished,moving,weather,strength,sce
     s.fragmentShader=(polished?'uniform sampler2D streetSky;\n':'')+fragment+s.fragmentShader
       .replace('#include <emissivemap_fragment>',wear+relief)
       .replace('#include <fog_fragment>',airLight)
-      .replace('#include <lights_fragment_end>',shader+(polished?reflection:''));
+      .replace('#include <lights_fragment_end>',shader+(polished?reflection:deck?deckLight:''));
     moving?.install(s);
   };
 }
@@ -370,7 +392,7 @@ export function worldLight(scene,arena,k,materials){
     if(!m.isMeshStandardMaterial||m.transparent)return;
     for(const t of [m.map,m.normalMap])if(t?.name.startsWith('pack/'))packMaps.add(t);
     const strength=m===materials.all.water?0:(night?.47:1)*(m.map ? .64 : 1.12);
-    illuminate(m,field,late,dim,!night&&!station&&m===materials.all.lacquer,moving,weather,strength,sceneParams,name);
+    illuminate(m,field,late,dim,!night&&!station&&m===materials.all.lacquer,moving,weather,strength,sceneParams,name,station);
   }
   function finish(){
     field=irradiance(arena,bulbs);

@@ -1,5 +1,5 @@
-import {Color,Vector2,Vector4} from 'three';
-import {stencil,motion} from 'tide/enamel.js';
+import {Color,Vector2} from 'three';
+import {stencil} from 'tide/enamel.js';
 import {finishBy} from 'tide/finishes.js';
 
 // Material slots in the single skinned mesh. Zero is protected for the
@@ -22,14 +22,11 @@ const functions=`
 varying vec2 vPanelData;
 uniform vec2 crewKinds;
 uniform vec3 suitGround, suitInlay, suitThread, kitGround, kitInlay, kitThread;
-uniform float crewPhase;
-uniform vec4 suitFlow, kitFlow;
 uniform sampler2D crewStencil, kitStencil;
 `;
 
 const apply=`
   float vPanel=vPanelData.x;
-  vec3 crewGlow=vec3(0.);
   float polish=0.;
   bool carry=vPanel>7.5;
   float styleIndex=carry?crewKinds.y:crewKinds.x;
@@ -43,9 +40,6 @@ const apply=`
        vec2(vRest.x+vRest.z*.45,vRest.y+vRest.z*.28)*1.68;
     if(styleIndex<1.5)p+=vec2(.46,.08);
     vec3 design=carry?texture2D(kitStencil,p).rgb:texture2D(crewStencil,p).rgb;
-    vec4 flow=carry?kitFlow:suitFlow;
-    float sweep=fract(dot(p,flow.xy)-flow.z*crewPhase);
-    float shine=pow(max(0.,1.-abs(sweep-.5)*2.),18.);
     float paint=1.;
     float depth=1.;
     if(vPanel<1.5){paint=.59;depth=.82;}
@@ -67,8 +61,6 @@ const apply=`
     vec3 enamel=mix(weave,thread,filigree);
     vec3 dye=mix(enamel,vec3(.46,.47,.44),design.b*.58)*(vPanelData.y/192.);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye,carry?.82:.57);
-    crewGlow=.6*thread*(filigree*(.42+.09*sin(crewPhase*flow.w))+(polish>.8?.11:0.)
-      +polish*shine*(.06+.44*filigree));
   }
 `;
 
@@ -77,8 +69,7 @@ const apply=`
 export function crewFinish(mesh){
   const source=mesh.material,mat=source.clone();
   const uniform=value=>({value});
-  const uniforms={crewStencil:uniform(null),kitStencil:uniform(null),crewKinds:uniform(new Vector2()),crewPhase:uniform(0),
-    suitFlow:uniform(new Vector4()),kitFlow:uniform(new Vector4()),
+  const uniforms={crewStencil:uniform(null),kitStencil:uniform(null),crewKinds:uniform(new Vector2()),
     suitGround:uniform(new Color()),suitInlay:uniform(new Color()),suitThread:uniform(new Color()),
     kitGround:uniform(new Color()),kitInlay:uniform(new Color()),kitThread:uniform(new Color())};
   mat.customProgramCacheKey=()=>source.customProgramCacheKey()+'-crew-livery-1';
@@ -91,17 +82,13 @@ export function crewFinish(mesh){
       .replace('#include <color_fragment>','#include <color_fragment>\n'+apply)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.24,polish);
-        metalnessFactor=mix(metalnessFactor,.52,polish);`)
-      .replace('#include <emissivemap_fragment>',`
-        #include <emissivemap_fragment>
-        totalEmissiveRadiance+=crewGlow;`);
+        roughnessFactor=mix(roughnessFactor,.53,polish);
+        metalnessFactor=mix(metalnessFactor,.52,polish);`);
   };
   mesh.material=mat;
   let suitId,kitId;
   function applyPalette(id,prefix){
     const f=finishBy(id);
-    uniforms[prefix+'Flow'].value.fromArray(motion[f.id]||motion.royal);
     uniforms[prefix+'Ground'].value.setHex(f.base);
     uniforms[prefix+'Inlay'].value.setHex(f.trim);
     uniforms[prefix+'Thread'].value.setHex(f.accent);
@@ -110,7 +97,7 @@ export function crewFinish(mesh){
     return pattern[f.pattern]||0;
   }
   return {
-    update(person,time){
+    update(person){
       const outfit=person.finish||'field';
       let held=outfit;
       if(person.gun&&Array.isArray(person.loadout)){
@@ -120,7 +107,6 @@ export function crewFinish(mesh){
       }
       if(suitId!==outfit)uniforms.crewKinds.value.x=applyPalette(suitId=outfit,'suit');
       if(kitId!==held)uniforms.crewKinds.value.y=applyPalette(kitId=held,'kit');
-      uniforms.crewPhase.value=time%3600;
     },
     dispose(){mat.dispose()}
   };

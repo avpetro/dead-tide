@@ -119,8 +119,15 @@ function banks(k,wall,crossing){
           // narrow plank joints. Keep the wet edge shared with the river.
           const track=clamp((crossing.w*.5+.6-Math.abs(t*r))/.4);
           let y=height;
+          // Lift only the background, beyond all four play boundaries.
+          // A continuous angle at the corners closes the sightline under
+          // the distant fir trees without adding rocks to the spawn lanes.
+          if(d>52){
+            const angle=side*H+Math.atan(t);
+            y*=1+.31*Math.sin(9*angle)+.22*Math.cos(17*angle)+.063*Math.sin(51*angle);
+          }
           if(d<inner)y+=(-.022-height)*track*clamp((d-wall)/.25);
-          else if(d>outer)y-=height*track;
+          else if(d>outer&&d<=52)y-=height*track;
           xyz.push(t*r,y,r);
           uv.push(t,j/(n-1));
           rgb.push(...new T.Color(tint).toArray());
@@ -145,7 +152,8 @@ function banks(k,wall,crossing){
     strip('moat',[[inner,level,-1,0xffffff],[outer,level,1,0xffffff]]);
     strip('shingle',[[outer,level,1,0x687e81],[outer+.18,.031,1,0xc5c1ac],stonesB]);
     strip('silt',[stonesB,right]);
-    strip('turf',[right,[outer+2,0,0,0xc3c6aa],[36,0,0,0xc5debc],[46,0,0,0x90ab91],[90,0,0,0x465450]]);
+    strip('turf',[right,[outer+2,0,0,0xc3c6aa],[36,0,0,0xc5debc],[46,0,0,0x90ab91],
+      [52,0,0,0x80957f],[63,1.91,0,0x677768],[72,3.34,0,0x506151],[90,5.5,0,0x465450]]);
   });
   k.flush('Blackpine banks',false);
 }
@@ -155,19 +163,54 @@ function banks(k,wall,crossing){
 function bankMaterials(mats){
   const mud=mats.photo('silt','mud_forest',2.94,1.7,.67,.64,'mud_forestN');
   const stone=mats.photo('shingle','river_small_rocks',2.48,1.7,.44,.83,'river_small_rocksN');
+  // Reuse the dirt and leaf photographs on the field. Sample both banks
+  // in metres so the path continues through the mud right up to the deck.
+  const turf=mats.all.turf;
+  const field=`
+    vec2 land=abs(posSite.xz);
+    float rangeXZ=max(land.x,land.y);
+    float crossXZ=min(land.x,land.y);
+    float patchiness=texture2D(weatherMap,posSite.xz*.026).r-.5;
+    float flecks=blades.g-.23;
+    float approach=1.-smoothstep(1.17,2.25,crossXZ+patchiness*2.15+flecks*1.4);
+    float track=approach*(1.-smoothstep(26.,35.,rangeXZ+patchiness*6.));
+    float shade=smoothstep(36.,48.,length(land)+patchiness*18.);
+    float earth=clamp(track+.68*smoothstep(.09,.27,patchiness+flecks*.48),0.,1.);
+    vec3 ground=mix(blades,soil,earth);
+    if(sceneDetail>.5){
+      vec3 litter=texture2D(leafLitter,posSite.xz/3.17).rgb;
+      ground=mix(ground,litter*vec3(1.24,1.51,1.32),
+        shade*smoothstep(-.19,.17,patchiness+.55*flecks+.18*shade));
+    }
+  `;
+  turf.onBeforeCompile=s=>{
+    s.uniforms.wetSoil={value:mud.map};
+    s.uniforms.leafLitter={value:mats.all.mulch.map};
+    s.fragmentShader='uniform sampler2D wetSoil,leafLitter;\n'+s.fragmentShader
+      .replace('#include <map_fragment>',`
+        vec3 blades=texture2D(map,vMapUv).rgb;
+        vec3 soil=sqrt(texture2D(wetSoil,posSite.xz/2.94).rgb);
+        ${field}
+        diffuseColor.rgb*=ground;`)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor-=.37*earth;`);
+  };
   mud.onBeforeCompile=s=>{
-    s.uniforms.grass={value:mats.all.turf.map};
+    s.uniforms.grass={value:turf.map};
     s.uniforms.pebbles={value:stone.map};
+    s.uniforms.leafLitter={value:mats.all.mulch.map};
     s.vertexShader='varying float stony;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       stony=clamp(position.y/.024,0.,1.);`);
-    s.fragmentShader='varying float stony;uniform sampler2D grass,pebbles;\n'+s.fragmentShader
+    s.fragmentShader='varying float stony;uniform sampler2D grass,pebbles,leafLitter;\n'+s.fragmentShader
       .replace('#include <map_fragment>',`
         vec3 soil=sqrt(texture2D(map,vMapUv).rgb);
-        vec3 blades=texture2D(grass,vMapUv*(2.94/4.26)).rgb;
-        vec3 rocks=texture2D(pebbles,vMapUv*(2.94/2.48)).rgb;
+        vec3 blades=texture2D(grass,posSite.xz/4.26).rgb;
+        vec3 rocks=texture2D(pebbles,posSite.xz/2.48).rgb;
+        ${field}
         float t=stony+(soil.g-.14)*1.4*stony*(1.-stony);
-        vec3 bank=mix(.95*blades,soil,smoothstep(.0,.49,t));
+        vec3 bank=mix(.953*ground,soil,smoothstep(.0,.49,t));
         diffuseColor.rgb*=mix(bank,rocks,smoothstep(.49,1.,t));`);
   };
 }
@@ -221,7 +264,10 @@ export function forest(scene,arena,mats,k,light){
   bankMaterials(mats);
   const water=riverSurface(mats,crossing);
   mats.all.canopy.emissive.set(0x0a1218);
-  mats.all.shoot.emissive.set(0x090f15);
+  // Grazing lights should catch the blades as well as the soil. The
+  // downward forest light otherwise leaves dark cutouts over bright grass.
+  mats.all.shoot.emissive.set(0x30392a);
+  mats.all.shoot.emissiveMap=mats.all.shoot.map;
   banks(k,arena.houses[0].x1,crossing);
   crossings(k,light,random,crossing);
   woodline(scene,mats,k,random,arena,light);

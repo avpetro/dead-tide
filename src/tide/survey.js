@@ -7,7 +7,7 @@ import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
   fortress:{
-    '1F':['Generator hall','Hold E at a wheel to raise a drawbridge. Press K to reinforce it. Order supplies at the Signal room radio.'],
+    '1F':['Generator hall','Hold E at a wheel to raise a drawbridge. Press K to reinforce it. The supply radio is on the south side of the stairs.'],
     '2F':['Gallery','Jump the stair rail with Space. K boards windows. Take the northeast hatch to the roof.'],
     'Roof':['Observation deck','Use E to build or upgrade on the eight circles. Launch drones from H. Collect helicopter drops at D on the east roof.']
   },

@@ -1,5 +1,6 @@
 // Shared survey and prices. Clients submit a site index and a choice ID only.
 import {clear,dist} from 'tide/shared.js';
+import {atStore,radioDesk} from 'tide/stores.js';
 import {roofHeight} from 'tide/roofs.js';
 
 const sites=[];
@@ -13,7 +14,7 @@ for(const [dx,dz,label] of sides)for(const t of [-6.6,6.6])
   add('roof',dx*12-dz*t,dz*12+dx*t,label+' roof pad',dx,dz,2);
 for(const [dx,dz,label] of sides)for(const t of [-19.5,-6.5,6.5,19.5])
   add('field',dx*26-dz*t,dz*26+dx*t,label+' perimeter',dx,dz,12.8);
-add('radio',4,-6,'Supply radio');
+add('radio',radioDesk.x,radioDesk.z,'Supply radio');
 add('drop',4,0,'Roof drop');
 add('helipad',0,0,'Drone helipad');
 export const keepSites=()=>sites;
@@ -27,7 +28,7 @@ function fieldItem(kind,name,cost,upgrades,capacity){
   return {name,cost,upgrades,capacity,max,detail:fieldDetail(kind,max)};
 }
 export const keepCatalog={
-  sentry:{name:'Sentry',cost:1450,upgrades:[1100,1800],max:220,limit:120,detail:'Automatic · 120 pulses per wave'},
+  sentry:{name:'Sentry',cost:1450,upgrades:[1100,1800],max:220,limit:120,detail:'Automatic · 120 rounds per wave'},
   minigun:{name:'Minigun',cost:425,upgrades:[325,550],max:280,limit:160,detail:'Mount with P · 160 shots per wave'},
   comet:{name:'Comet',cost:675,upgrades:[500,850],max:250,limit:8,detail:'Mount with P · 8 bursts per wave'},
   wire:fieldItem('wire','Barbed wire',125,[250,500,1000,1900],[45,100,180,300,500]),
@@ -54,8 +55,8 @@ export function keepChoices(site,keep,p){
   if(site.type==='helipad'){
     const n=keep.drones?.length||0;
     return n>=2?[]:[
-      {id:'patrol'+(n+1),name:'Arc drone',cost:4500,detail:'High damage · one target at a time'},
-      {id:'frost'+(n+1),name:'Frost drone',cost:4500,detail:'Half damage · slows up to 6 infected'}
+      {id:'patrol'+(n+1),name:'Strike drone',cost:4500,detail:'High damage · one target at a time'},
+      {id:'frost'+(n+1),name:'Patrol drone',cost:4500,detail:'Half damage · slows up to 6 infected'}
     ];
   }
   const unit=keep.units[site.index];
@@ -74,7 +75,7 @@ export function keepChoices(site,keep,p){
   const level=unit.level||0,cost=keepCatalog[unit.kind].upgrades[level];
   if(cost){
     const {max,limit}=defenseStats(unit.kind,level+1);
-    const detail=limit?'Full '+max+' HP · '+limit+' charges · +25% base damage':
+    const detail=limit?'Full '+max+' HP · '+limit+(unit.kind==='comet'?' charges':' rounds')+' · +25% base damage':
       fieldDetail(unit.kind,max)+' · Full repair';
     out.push({id:'upgrade'+(level+1)+'-'+unit.kind,name:'Upgrade to tier '+(level+2),cost,detail});
   }
@@ -89,9 +90,9 @@ export function nearKeep(p,keep,solid){
     if(q.type==='drop'&&!keep.drop&&!keep.eta&&!deliveryFor(keep,p))continue;
     const d=dist(p,q);
     if(d>=best)continue;
-    // The radio has its own collider, so test up to the edge of the desk.
-    const end=q.type==='radio'&&d>.85?{x:q.x+(p.x-q.x)*.85/d,z:q.z+(p.z-q.z)*.85/d}:q;
-    if((q.type==='radio'&&d<=.85)||clear(p,end,.02,solid)){best=d;result=q}
+    // The shop and the authoritative order handler use the same front
+    // and side approach test, even at the outer corners of the desk.
+    if(q.type==='radio'?atStore(p,'fortress'):clear(p,q,.02,solid)){best=d;result=q}
   }
   return result;
 }

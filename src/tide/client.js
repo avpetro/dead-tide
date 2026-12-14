@@ -95,8 +95,8 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v25.1 • '+arena.name;
-  $('zone').textContent=arena.id==='fortress'?'Signal room  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
+  document.title='Dead Tide v25.2 • '+arena.name;
+  $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
   $('modehint').textContent='$'+(arena.id==='fortress'?1100:startingCredits(hunt)).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
@@ -135,7 +135,7 @@ front.setup({weekly,records,click:()=>{error();toggleAudio();sound('click')},aud
 }});
 showSelection();
 $('sound').onclick=()=>{volume=volume?0:+saved('lastVolume',.6)||.6;if(volume)save('lastVolume',volume);save('volume',volume);toggleAudio();sound('click')};
-const studio=finishStudio({initial:saved('finish','tide'),set:id=>save('finish',id),ready:()=>!opening&&!live&&!socket,audio:toggleAudio,volume:()=>volume});
+const studio=finishStudio({initial:saved('finish','field'),set:id=>save('finish',id),ready:()=>!opening&&!live&&!socket,audio:toggleAudio,volume:()=>volume});
 $('fs').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{error('Fullscreen is unavailable in this window.')}};
 function updateJournal(){$('journalCount').textContent=journalCount()+'/20'}
 updateJournal();$('journal').onclick=()=>showDialog('journal');
@@ -649,11 +649,12 @@ addEventListener('keydown',e=>{
      !state.players.some(q=>!q.hp&&sameLevel(p,q)&&dist(p,q)<2.65&&clear(p,q,0,collisions))))){
     e.preventDefault();
     if(shop.open()){
+      ctrl.locate=0;
       if(solo&&state.phase==='break')send({type:'shop',open:true});
       release();sound(state.keep?'radioOpen':'click')
     }else{
-      ctrl.locate=performance.now()+11000;
-      notice(state.keep?'Supply radio  ·  Signal room on 1F  ·  E to order':'Follow the green marker to '+storeFor(arena).name+'  ·  E to trade',2300);
+      ctrl.locate=performance.now()+(state.keep?18000:11000);
+      notice(state.keep?'Supply radio  ·  South side of stairs, 1F  ·  E to order':'Follow the green marker to '+storeFor(arena).name+'  ·  E to trade',2300);
     }
     return
   }

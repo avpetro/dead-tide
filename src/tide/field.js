@@ -199,14 +199,14 @@ function animateSentry(v,dt,fired){
   v.spin+=((active?1:0)-v.spin)*(1-Math.exp(-(active?22:5)*dt));
   if(v.spin<.001)v.spin=0;
   v.rotary.rotation.z+=13*v.spin*dt;
-  v.flash.visible=age<.23;
+  v.flash.visible=age<.074;
   if(v.flash.visible){
-    const strength=Math.sqrt(1-age/.23)*(.77+.23*Math.cos(age*76));
-    v.flash.scale.setScalar(1.12*strength);
+    const strength=Math.sqrt(1-age/.074)*(.77+.23*Math.cos(age*76));
+    v.flash.scale.setScalar(.76*strength);
   }
 }
 export function createField(scene,base){
-  const live=new Map(),bursts=new Set();
+  const live=new Map(),bursts=new Map(),tip=new T.Vector3();
   const marks=[];
   for(let i=0;i<4;i++){
     const a=i*Math.PI*.5;
@@ -247,6 +247,15 @@ export function createField(scene,base){
       }else{
         body.position.y=(turret?.86:0)+s.arrive*s.arrive*4;
       }
+      if(turret){
+        const shot=bursts.get(s.id);
+        if(shot){
+          const [x,y,z]=shot.point,dx=s.x-x,dz=s.z-z;
+          body.rotation.set(Math.atan2(y-group.position.y-body.position.y-.216,Math.hypot(dx,dz)),
+            Math.atan2(dx,dz),0,'YXZ');
+          shot.trails.round(v.flash.getWorldPosition(tip),shot.point);
+        }else if(v.burstAge>.35)body.rotation.x*=Math.exp(-dt*6);
+      }
       lamp.children[0].visible=Math.sin(6*t)>.05;
       const d=dist(s,p);
       if(sameLevel(p,s)&&d>2.7&&d<10&&clear(s,p,0,arena.fixed))
@@ -257,6 +266,6 @@ export function createField(scene,base){
     bursts.clear();
   };
   // Assist events can arrive before this frame's new supports have been drawn.
-  update.burst=id=>bursts.add(id);
+  update.burst=(id,point,trails)=>bursts.set(id,{point,trails});
   return update;
 }

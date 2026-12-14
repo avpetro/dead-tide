@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {createActor} from 'tide/actors.js';
-import {makePickup,updateFinish} from 'tide/gear.js';
-import {playFinish} from 'tide/audio.js';
+import {makePickup} from 'tide/gear.js';
+import {sound,previewSound,prepareAudio} from 'tide/audio.js';
 import {colors,guns} from 'tide/shared.js';
 import {finishBy,finishes} from 'tide/finishes.js';
 
@@ -86,7 +86,7 @@ function portrait(canvas,zoom){
       actor.root.position.y=-.91-.41*focus;
       lens.position.z=focal*Math.max(2.1-.92*focus,1.51/lens.aspect);
       actor.update(dt,t,0,0,0,0,0,0,undefined,0,person,t);
-    }else updateFinish(model,t,kick);
+    }
     rim.intensity=4.3+kick*1.95;
     gl.render(scene,lens);
   }
@@ -126,12 +126,12 @@ function portrait(canvas,zoom){
 export function finishStudio({initial,set,ready,audio,volume}){
   let fitted=finishBy(initial),pick=fitted,viewer,broken=false,mode='survivor',slot=0;
   const button=document.createElement('button');
-  button.id='dt-skins';button.type='button';button.setAttribute('aria-label','Skins');
-  button.innerHTML='<i></i>Skins';
+  button.id='dt-skins';button.type='button';button.setAttribute('aria-label','Locker');
+  button.innerHTML='<i></i>Locker';
   document.getElementById('sound').before(button);
   const card=document.createElement('dialog');
   card.id='dt-studio';card.setAttribute('aria-labelledby','dt-f-name');
-  card.innerHTML='<header><div><span class="dt-bar"></span><span class="dt-locker-name">Squad locker &nbsp; / &nbsp;</span>Skins</div>'+
+  card.innerHTML='<header><div><span class="dt-bar"></span><span class="dt-locker-name">Field &nbsp; / &nbsp;</span>Locker</div>'+
     '<div class="dt-views" role="group" aria-label="Preview subject">'+
       '<button data-view="survivor" aria-controls="dt-inspect">Survivor</button>'+
       '<button data-view="gear" aria-controls="dt-inspect">Gear</button></div>'+
@@ -148,7 +148,7 @@ export function finishStudio({initial,set,ready,audio,volume}){
       '<canvas id="dt-inspect" tabindex="0" aria-label="Drag to rotate. Left and right arrows also rotate. Home resets."></canvas>'+
       '<div class="dt-drag"><span aria-hidden="true">↔ &nbsp; </span>Drag to rotate</div><button id="dt-f-sound"><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M2 6v6m5-9v12M12 0v18m5-14v10m5-8v6" stroke="currentColor" stroke-width="2"/></svg><span></span></button>'+
     '</section><div id="dt-swatches" role="group" aria-label="Finish options"></div>'+
-    '<div class="dt-fit"><p>Applies to your outfit, gear, effects and sound in any squad slot. <span>Cosmetic only.</span></p><button id="dt-wear"></button></div>';
+    '<div class="dt-fit"><p>Choose a material for your outfit and gear. <span>Stats stay the same.</span></p><button id="dt-wear"></button></div>';
   document.body.append(card);
   const find=q=>card.querySelector(q),model=find('#dt-f-model'),sample=find('#dt-f-sound'),wear=find('#dt-wear');
   const views=card.querySelectorAll('[data-view]'),canvas=find('canvas'),zoom=find('#dt-f-closeup');
@@ -160,18 +160,31 @@ export function finishStudio({initial,set,ready,audio,volume}){
   for(const b of views)b.onclick=()=>{if(mode!==b.dataset.view){mode=b.dataset.view;inspect()}};
   for(const [id,g] of Object.entries(guns))model.append(new Option(g.name,id));
   model.value='ranger';
-  function badge(){tint(button,fitted);button.title='Skins · '+fitted.name}
+  function badge(){tint(button,fitted);button.title='Locker · '+fitted.name}
+  let request=0;
+  function stopSample(){request++;previewSound()}
   function beep(){
-    audio();if(volume())playFinish(pick.id);
-    viewer?.pulse();
+    audio();if(volume())sound('click',.45);
   }
+  sample.onclick=async()=>{
+    stopSample();
+    if(!volume())return;
+    const token=request;
+    audio();
+    await prepareAudio();
+    if(token!==request||!card.open||mode!=='gear'||!volume())return;
+    previewSound(model.value==='rocket'?'launch':model.value);
+    viewer?.pulse();
+  };
   function inspect(){
+    stopSample();
     if(broken)return;
     const survivor=mode==='survivor';
     for(const b of views)b.setAttribute('aria-pressed',String(b.dataset.view===mode));
     card.dataset.viewMode=mode;
     find('.dt-model').hidden=survivor;
     zoom.hidden=profiles.hidden=!survivor;
+    sample.hidden=survivor;
     const count=num(slot+1)+' / '+num(colors.length);
     if(number.textContent!==count){
       number.textContent=count;
@@ -192,9 +205,9 @@ export function finishStudio({initial,set,ready,audio,volume}){
   function choose(f,hear=true){
     pick=f;tint(card,pick);
     find('#dt-f-name').textContent=pick.name;
-    find('#dt-f-index').textContent='Collection   /   '+num(finishes.indexOf(pick)+1)+' of '+num(finishes.length);
+    find('#dt-f-index').textContent='Material   /   '+num(finishes.indexOf(pick)+1)+' of '+num(finishes.length);
     find('#dt-f-motif').textContent=pick.motif;
-    const cue=volume()?'Play '+f.cue:'Sound muted';
+    const cue=volume()?'Preview sound':'Sound muted';
     sample.querySelector('span').textContent=cue;
     sample.setAttribute('aria-label',cue);
     sample.disabled=!volume();
@@ -210,9 +223,9 @@ export function finishStudio({initial,set,ready,audio,volume}){
     b.innerHTML='<i></i><span>'+f.name+'</span>';tint(b,f);b.onclick=()=>choose(f);
     find('#dt-swatches').append(b);
   }
-  model.onchange=inspect;sample.onclick=beep;
+  model.onchange=inspect;
   wear.onclick=()=>{fitted=pick;set(pick.id);badge();beep();card.close()};
-  card.onclose=()=>viewer?.close();
+  card.onclose=()=>{stopSample();viewer?.close()};
   card.onclick=e=>{if(e.target===card||e.target.closest('.dt-x'))card.close()};
   button.onclick=()=>{
     if(!ready())return;

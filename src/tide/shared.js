@@ -10,12 +10,12 @@ export const guns={
   ranger:{name:'Ranger',desc:'Automatic rifle · 2×',zoom:2,mag:30,stock:210,delay:.13,reload:1.45,power:61,spread:.009},
   volt:{name:'Ridge',desc:'Marksman rifle · 4×',zoom:4,mag:10,stock:80,delay:.48,reload:1.72,power:225,spread:0},
   tempest:{name:'Badger',desc:'Heavy automatic',mag:78,stock:312,delay:.10,reload:2.45,power:50,spread:.019},
-  ember:{name:'Ember',desc:'Ignites infected',mag:28,stock:168,delay:.15,reload:1.7,power:55,spread:.012,burn:true},
-  frost:{name:'Frost',desc:'Slows nearby infected',mag:16,stock:112,delay:.32,reload:1.95,power:138,spread:.006,chill:true},
-  pulse:{name:'Pulse',desc:'Momentum repeater',mag:24,stock:192,delay:.075,reload:1.6,power:23,spread:.016},
-  echo:{name:'Echo',desc:'Resonance cannon',mag:6,stock:60,delay:.55,reload:1.65,power:193,spread:.006},
-  nova:{name:'Nova',desc:'Triplet energy burst',mag:18,stock:144,delay:.225,reload:1.85,power:37,pellets:3,spread:.027},
-  halo:{name:'Halo',desc:'Squad beacon · 2×',zoom:2,mag:12,stock:108,delay:.35,reload:2,power:178,spread:.002},
+  ember:{name:'Forge',desc:'Incendiary rifle · burn',mag:28,stock:168,delay:.15,reload:1.7,power:55,spread:.012,burn:true},
+  frost:{name:'Briar',desc:'Heavy rifle · slows groups',mag:16,stock:112,delay:.32,reload:1.95,power:138,spread:.006,chill:true},
+  pulse:{name:'Scout',desc:'Compact automatic',mag:24,stock:192,delay:.075,reload:1.6,power:23,spread:.016},
+  echo:{name:'Bison',desc:'Heavy carbine',mag:6,stock:60,delay:.55,reload:1.65,power:193,spread:.006},
+  nova:{name:'Kestrel',desc:'Burst rifle',mag:18,stock:144,delay:.225,reload:1.85,power:37,pellets:3,spread:.027},
+  halo:{name:'Watchman',desc:'Scout rifle · 2×',zoom:2,mag:12,stock:108,delay:.35,reload:2,power:178,spread:.002},
   rocket:{name:'Comet',desc:'Rocket launcher',special:true,mag:1,stock:1,delay:.94,reload:1.85,power:430,spread:0}
 };
 // Passive bonuses are resolved for direct contacts only. Blast, sentry
@@ -23,20 +23,20 @@ export const guns={
 export const traits={
   spark:'Last stand · +35% below 40 HP',
   ripper:'Pursuit · +20% against runners and sprinters',
-  breaker:'Rime · brief slow on impact',
+  breaker:'Stagger · brief slow on impact',
   ranger:'Focus · +15% against recently hit infected',
   volt:'Titan · +20% against brutes and bosses',
   tempest:'Momentum · +20% in the last third of each magazine',
-  ember:'Wildfire · 4 pulses of lingering heat',
-  frost:'Cold field · slows infected within 3.4 m',
-  pulse:'Kinetic · +25% while moving',
-  echo:'Resonance · +35% on this target again within 1.5s',
-  nova:'Catalyst · +40% against burning or chilled targets',
-  halo:'Beacon · +20% squad hit damage on this target for 3s',
+  ember:'Burn · 4 ticks of lingering damage',
+  frost:'Suppression · slows infected within 3.4 m',
+  pulse:'Mobile · +25% while moving',
+  echo:'Follow-up · +35% on repeat hits within 1.5s',
+  nova:'Pursuit · +40% against burning or slowed targets',
+  halo:'Spotter · +20% squad hit damage on this target for 3s',
   rocket:'Heavy blast · dedicated third slot'
 };
 export function traitPower(p,e,g,age){
-  // Halo boosts subsequent direct hits only. Timers belong to the infected
+  // Watchman boosts subsequent direct hits only. Timers belong to the infected
   // and cost no additional network fields or per-frame processing.
   const power=g.power*((e.haloUntil||0)>age?1.2:1);
   switch(p.gun){

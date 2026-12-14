@@ -4,13 +4,13 @@ import {nearKeep,keepChoices,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
 
 // The normal HUD prompt gives a rescue priority over the build station.
 const symbols={
-  sentry:'M2 12Q12 -1 22 12Q12 25 2 12ZM15 12a3 3 0 1 0-6 0a3 3 0 1 0 6 0',
-  minigun:'M2 14l7-8m-5 13L18 4m-7 15 10-11m-5 13 5-5',
-  comet:'M5 12Q0 18 6 21Q11 23 14 18L22 2ZM10 16a2 2 0 1 0-4 0a2 2 0 1 0 4 0M3 8l6-4m9 16 4-6',
+  sentry:'M3 6h11v7H3zM14 8h8m-8 3h6M8 13v3m-5 5 5-5 5 5M8 16v5',
+  minigun:'M2 8h7v8H2zM9 9h12v6H9zm0 3h12M17 8v8M5 16l-1 4m3-4 3 4',
+  comet:'M4 8h15v8H4zm0 0L2 6v12l2-2m15-8 3 4-3 4M8 8v8M9 16v4h3v-4',
   wire:'M2 15q2-10 5-9c5 1-1 16-3 11S15 0 14 9 8 20 11 13 21 2 20 10s-8 11-5 4l7-6',
   fence:'M4 21V5l2-2 2 2v16m8 0V5l2-2 2 2v16M2 9h20M2 16h20',
-  patrol:'M14 2 4 14h7l-1 8 10-12h-7z',
-  frost:'M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m10 12-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1',
+  patrol:'M3 8l9-5 9 5M3 14l9-5 9 5M3 20l9-5 9 5',
+  frost:'M3 12a9 9 0 1 1 9 9H3M7 12a5 5 0 1 1 5 5H3M12 12l6-6',
   upgrade:'M4 18l8-6 8 6M4 11l8-6 8 6',
   repair:'M12 4v16M4 12h16',
   remove:'M4 7h16m-14 0 1 14h10l1-14M9 7V3h6v4m-5 5v5m4-5v5'
@@ -26,14 +26,18 @@ const status=u=>(u.attacked?'Under attack  ·  ':'')+keepCatalog[u.kind].name+' 
 const shortcut=(c,i)=>c.id==='remove'?3:i+1;
 function icon(id){
   const type=id.replace(/\d.*$/,'');
-  const tint=type==='patrol'?'#ffb763':type==='frost'?'#80dcff':null;
+  const tint=type==='patrol'?'#ffb763':type==='frost'?'#b3c5b6':null;
   return '<svg aria-hidden="true" viewBox="0 0 24 24"'+(tint?' style="stroke:'+tint+'"':'')+
     '><path d="'+symbols[type]+'"/></svg>';
 }
 const title=q=>q.type==='helipad'?'Choose drone loadout':q.name+'  /  '+String(q.index+(q.type==='roof'?1:-7)).padStart(2,'0');
 function actions(s,q,p){
   const choices=keepChoices(q,s.keep,p);
-  return occupied(s,q)?choices.filter(c=>c.id==='repair'):choices;
+  if(occupied(s,q))return choices.filter(c=>c.id==='repair');
+  // Only advertise actions the server will accept. Abandoned sites can
+  // still be taken down by anyone once the builder leaves the room.
+  const builder=unitAt(s,q)?.builder;
+  return builder!=null&&p.slot!==builder?choices.filter(c=>c.id!=='remove'):choices;
 }
 let menu=null,ui;
 export function keepOpen(){return !!menu}
@@ -149,7 +153,11 @@ export function bindKeep({open,resume,choose}){
       rows=layer.querySelectorAll('.keep-row');
       balance=layer.querySelector('.keep-balance');footer=layer.querySelector('.keep-foot span');
       update(p,u,choices);
-      hud.classList.add('keep-building');layer.hidden=false;layer.focus({preventScroll:true});
+      hud.classList.add('keep-building');layer.hidden=false;
+      // Enter activates the first affordable, non-destructive option.
+      // At a max-tier station it is always safe to dismiss the menu.
+      (layer.querySelector('.keep-row:not(:disabled):not([data-choice=remove])')||
+        layer.querySelector('[data-close]')).focus({preventScroll:true});
     },
     update,
     close(restore){
@@ -166,8 +174,8 @@ export function keepHint(s,p,solid,blocked){
   if(menu){ui?.update(p,u,choices);return ''}
   if(q.type==='helipad'){
     if(!choices.length)return 'Both drones on patrol';
-    const action=k.drones?.length?'Launch second drone':'Launch patrol drone';
-    return key('E')+action+'  ·  '+price(choices[0].cost)+'<small>Choose Arc or Frost · Forest patrol every wave</small>';
+    const action=k.drones?.length?'Launch second drone':'Choose drone';
+    return key('E')+action+'  ·  '+price(choices[0].cost)+'<small>Strike or Patrol · Flies every wave</small>';
   }
   if(q.type==='radio')return null;
   if(q.type==='drop'){
@@ -186,10 +194,10 @@ export function keepHint(s,p,solid,blocked){
   if(!u)return key('E')+'Build  /  '+title(q)+'<small>'+(q.type==='field'?'Wire  ·  Fence':'Sentry  ·  Minigun  ·  Comet')+'</small>';
   if(busy)return (choices.length?key('E')+'Repair  ·  ':'')+status(u)+'  /  In use';
   const upgrade=keepCatalog[u.kind].upgrades[u.level||0];
-  const manage=key('E')+(u.hp<u.max?'Repair / manage':upgrade?'Upgrade':'Manage');
+  const manage=choices.length?key('E')+(u.hp<u.max?'Repair / manage':upgrade?'Upgrade':'Manage'):'Max tier';
   const left=s.banks?.[q.index]?.[0]||0;
   if(u.kind==='sentry')return manage+'  /  '+status(u)+'<small>'+
-    (left?left+' pulses remaining':'Recharges next wave')+'</small>';
+    (left?left+(left===1?' round left':' rounds left'):'Recharges next wave')+'</small>';
   if(q.type==='field')return manage+'  /  '+status(u);
   const mount=left?nearPost(p,arenaFor(s.map),solid,s.keep)?.index===q.index?
     key('P')+'Mount':'Move closer to mount':'Recharges next wave';

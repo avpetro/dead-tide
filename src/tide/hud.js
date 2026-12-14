@@ -9,6 +9,7 @@ import {posts,nearPost,boarded,postPresent} from 'tide/holdouts.js';
 import {recovery} from 'tide/spectator.js';
 import {availableObjectives} from 'tide/operations.js';
 import {storeFor,atStore} from 'tide/stores.js';
+import {supplyWaypoint} from 'tide/station-guide.js';
 import {district} from 'tide/ruins.js';
 import {roofHeight} from 'tide/roofs.js';
 import {nearbyWindow,windowQuote,plankCount} from 'tide/climbers.js';
@@ -19,7 +20,7 @@ import {entries,inspectable,countFound} from 'tide/trail.js';
 import {squadMap} from 'tide/squad-map.js';
 import {parts} from 'tide/attachments.js';
 import {arenaFor,colors,drops,dist,nearby,nearRescue,guns,clamp,stats,tiers,benefits,slamRadius,blisterRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
-import {sound,setEnvironment,playFinish,warnWave} from 'tide/audio.js';
+import {sound,setEnvironment,warnWave} from 'tide/audio.js';
 const $=id=>document.getElementById(id),cache=new Map;
 function set(i,v){
   if(cache.get(i)===v)return;
@@ -73,7 +74,7 @@ function radar(p,s,yaw,locate){
     if(s.alarm>0)dot(alarm.target,2+Math.sin(5*s.age)*.9,'#ff814fc9',true);
   }
   if(!below){
-    const shop=storeFor(s.map);
+    const shop=locate?supplyWaypoint(arena,p):storeFor(s.map);
     dot(shop,locate?2.28+.47*Math.sin(7*s.age):1.95,'#45fc9f',true);
     dot(shop,1.1,'#074631',true);
     for(const q of ladders||[]){
@@ -258,7 +259,6 @@ export function rows(state,id,score=false){
   }).join('');
   return state.players.map(p=>'<div class="person"><strong class="crew-id" style="--ally:'+colors[p.slot]+'">'+(p.slot+1)+'</strong><span>'+displayName(p.name)+(p.id===id?'  (you)':'')+'</span><small>'+(score?p.kills+' KILLS   ·   $'+p.points:p.id===state.host?'HOST':'READY')+'</small></div>').join('')
 }
-const signature=(p,e)=>p.loadout?.find(q=>q.id===(e.gun||p.gun))?.finish||p.finish;
 // Keep separate clocks for simultaneous attacks on opposite sides. The
 // first hit is immediate. Clustered hits share one of the recorded blows.
 const lastGateSound=[];
@@ -368,7 +368,7 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='patrol'){
     sound('pickup',.82);
-    notice((e.frost?'Frost':'Arc')+' drone '+(e.slot+1)+'  ·  Forest patrol online',1900);
+    notice((e.frost?'Patrol':'Strike')+' drone '+(e.slot+1)+'  ·  Forest patrol online',1900);
   }
   if(e.type==='bridge'){
     const b=district(s.map,s.ruins).bars[e.bar];
@@ -412,7 +412,6 @@ export function feedback(e,p,s,me=p){
     if(owner&&!(owner===p&&e.alreadyPlayed)&&dist(p,owner)<12){
       const rate=({spark:1.14,breaker:.87,ripper:1.08,ranger:.97,volt:.94,tempest:.81,ember:1.12,frost:.83,pulse:1.24,echo:.74,nova:1.05,halo:.91,rocket:.82})[e.gun]??1;
       sound(e.type,owner===p?1:.35*(1-dist(p,owner)/12),owner===p?0:pan(owner),rate);
-      if(e.type==='lock'&&owner===p&&p.id===me.id)playFinish(signature(p,e),'reload');
     }
   }
   if(e.id!==p.id)return;
@@ -421,8 +420,7 @@ export function feedback(e,p,s,me=p){
     if(!e.alreadyPlayed&&Object.hasOwn(guns,e.gun))sound(e.gun==='rocket'?'launch':e.gun);
   }
   if(p.id!==me.id){if(e.type==='hurt')sound('hurt',.6);return}
-  if(e.type==='kill'&&e.head&&!e.assisted)playFinish(signature(p,e),'kill');
-  if(e.type==='forged'){notice(e.text);sound('forge');playFinish(signature(p,e),'upgrade')}
+  if(e.type==='forged'){notice(e.text);sound('forge')}
   if(e.type==='mended'){notice((e.rebuilt?'Barricade rebuilt':'Barricade repaired')+(e.bonus?' · +$'+e.bonus:''));sound('mend')}
   if(e.type==='hurt'){red=.87;sound('hurt')}
   if(e.type==='notice'){notice(e.text);sound('pickup',.65)}
@@ -555,11 +553,13 @@ export function hud(dt,s,p,i,solo,code,collisions){
   red=Math.max(0,red-dt*1.68);$('damage').style.opacity=Math.max(red,p.hp<30?.27:0);
   $('life').style.width=p.hp+'%';$('life').style.backgroundColor=p.hp<30?'#ff5032':'';$('life').style.backgroundImage=p.hp<30?'none':'';
   $('health').style.setProperty('--ally',solo?'#f4f4e9':colors[p.slot]);
-  const trading=atStore(p,a),vendor=storeFor(a),distance=Math.round(dist(p,vendor));
+  const trading=atStore(p,a);
   const lead=$('trailhead');
   lead.hidden=trading||!!p.held||!p.hp||!(i.locate>now||!s.keep&&s.phase==='break');
   if(!lead.hidden){
-    set('trailhead','<b>'+wayTo(p,vendor,i.yaw)+'</b> '+vendor.name+(s.keep?' · 1F  ':' · Trader  ')+distance+' m'+(below?' · Street level':''));
+    const vendor=supplyWaypoint(a,p),distance=Math.round(dist(p,vendor));
+    const title=s.keep?(vendor.radio?'Supply radio · 1F':'Radio · '+vendor.name):vendor.name+' · Trader';
+    set('trailhead','<b>'+wayTo(p,vendor,i.yaw)+'</b> '+title+'  '+distance+' m'+(below?' · Street level':''));
   }
   const warning=$('structural');
   let structure,near=21;
@@ -605,10 +605,13 @@ export function hud(dt,s,p,i,solo,code,collisions){
     const bell=mounted.kind==='bell';
     set('slots','<span class="equipped"><kbd>P</kbd>'+mounted.name+'</span>');
     set('ammo',left+' <small>/ '+mounted.limit+'</small>');
-    $('ammo').style.color=bell?'#ffc36c':'#80fff3';$('reloading').hidden=true;
+    const base=s.keep?.units[p.post];
+    $('ammo').style.color=left<=mounted.limit*.15?'#ff854f':bell?'#ffc36c':'#f4e9d2';
+    $('reloading').hidden=true;
     set('gun',s.phase!=='wave'?'Charging until wave starts':delay>0&&bell?'Charging  /  '+(delay/100).toFixed(1)+' s':
       bell?(s.keep?'Click  /  Launch Comet':'Click  /  Call storm'):'Hold click or F to fire');
-    set('upgrade','<span>Move or press P to leave</span>');
+    const condition=base?(base.attacked?'Under attack · ':'')+Math.ceil(100*base.hp/base.max)+'% intact  ·  ':'';
+    set('upgrade','<span'+(base&&(base.attacked||base.hp/base.max<=.25)?' class="post-alert"':'')+'>'+condition+'P to leave</span>');
   }else{
   set('ammo',clip.mag+' <small>/ '+clip.stock+'</small>');$('ammo').style.color=clip.mag<Math.min(4,spec.mag)?'#ff854f':'';
   $('reloading').hidden=!(p.hp&&p.reload>0);

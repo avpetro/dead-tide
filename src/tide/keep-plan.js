@@ -2,6 +2,7 @@
 // underground entrances. The forest is the sole source of attack waves.
 import {innerBank,outerBank,deckWidth} from 'tide/moat.js';
 import {groundPlan} from 'tide/places.js';
+import {radioDesk} from 'tide/stores.js';
 import {roofHeight} from 'tide/roofs.js';
 
 const upper=3.8;
@@ -10,27 +11,23 @@ function rect(x,z,w,d){
   return {x,z,w,d,x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};
 }
 
-// A clear cross through the generator hall, with two service bays along
-// the east wall. Keep the gallery free for a continuous window patrol.
-function interiors({b,run,prop}){
+// Workstations follow existing walls, leaving the entire east aisle clear.
+function interiors({b,prop}){
   const local=v=>v+13,edge=12.66;
   b.rooms=[];
   function zone(name,floor,x0,x1,z0,z1){
     b.rooms.push({...rect((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0),name,floor});
   }
   zone('Stores',0,-edge,-3,-edge,-6.8);
-  zone('Workshop',0,-edge,-3,6.8,edge);
-  zone('Signal room',0,2.55,edge,-edge,-3.3);
+  zone('Radio desk',0,radioDesk.x-2.35,radioDesk.x+2.35,4.3,8.0);
+  zone('Switchboard',0,3,edge,-edge,-8);
+  zone('Workshop',0,3,edge,8,edge);
   zone('Roof access',upper,3,7,-7,-3);
   zone('Gallery',upper,3,edge,3,edge);
 
-  // Keep the east entrance clear around the radio room.
-  run(false,local(-3.3),local(2.55),local(edge),[[local(5.85),5.9]]);
-  // The wide opening to the south leads into an open fallback area.
-  run(false,local(3.3),local(2.55),local(edge),[[local(7.05),8.3]]);
   const fit=(detail,x,z,w,d,h,dir)=>prop(detail,local(x),local(z),w,d,0,h,dir);
   fit('rack',-7.8,-12.08,3.1,.96,1.92,0);
-  fit('desk',-7.5,12,3.3,1.08,1.1,2);
+  fit('desk',7.5,12,3.3,1.08,1.1,2);
   fit('storage',6.6,-12,3.2,1.06,1.53,0);
 }
 
@@ -59,10 +56,11 @@ export function keepPlan(){
   }
   interiors(home);
   add('relay',0,0,2.2,2.2,2.2,'generator');
-  add('radio',4,-6,1.25,.95,1.41,'radio');
+  const {x,z,w,d,h}=radioDesk;
+  add('radio',x,z,w,d,h,'radio');
   station('ammo',-9,-9);
   station('ammo',7,7,upper);
-  a.alarm={name:'Station bell',cue:'chapel',x:8.75,z:-8.5,target:{x:0,z:-18}};
+  a.alarm={name:'Station bell',cue:'chapel',x:9.14,z:-12,target:{x:0,z:-18}};
 
   // Both the simulation and the tower silhouettes use these footprints.
   // Collision is sliced by floor, including the four roof projections.
