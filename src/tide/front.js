@@ -2,7 +2,8 @@
 // spawn coordinates and floor references appear in the full-size field atlas.
 import {arenaFor,LIMIT,starts,startingCredits} from 'tide/shared.js';
 import {fieldKits} from 'tide/field-kits.js';
-import {breakClock,resupplySeconds,difficultyInfo} from 'tide/schedule.js';
+import {breakClock,resupplySeconds,difficultyInfo,hordeSizes} from 'tide/schedule.js';
+import {waveSize} from 'tide/campaign.js';
 import {connectionReport} from 'tide/ledger.js';
 import {installGuide} from 'tide/bestiary.js';
 
@@ -35,6 +36,8 @@ const svg=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+glyphs[n
 const title=(n,word)=>'<div class="dt-caption"><i>'+n+'</i>'+word+'</div>';
 const prettyTime=value=>!value?'—':Math.floor(value/60)+'m '+String(Math.floor(value%60)).padStart(2,'0')+'s';
 let kit=stored('kit','rescue'),difficulty=stored('difficulty','survival');
+let hordeSize=Number(stored('horde-size',1));
+if(!hordeSizes.includes(hordeSize))hordeSize=1;
 if(!Object.hasOwn(fieldKits,kit))kit='rescue';
 if(!Object.hasOwn(difficultyInfo,difficulty))difficulty='survival';
 let mode=stored('endless','0')==='1'?'endless':'survival',arena,hunt=false,challenge=null,handlers={},booted=false;
@@ -63,6 +66,15 @@ function miniPlan(a){
     '<circle class="dt-start" cx="'+px(x)+'" cy="'+px(z)+'" r="3.9"/></svg>';
 }
 const buttons=(group,choices,contents)=>Object.keys(choices).map((id,i)=>'<button type="button" data-'+group+'="'+id+'">'+contents(id,i)+'</button>').join('');
+const selectedHorde=()=>hunt||challenge?1:hordeSize;
+export function hordeButtons(attribute){
+  return '<div class="dt-front-tabs dt-horde-tabs" role="group" aria-label="Horde size">'+
+    hordeSizes.map(size=>'<button type="button" data-'+attribute+'="'+size+'">'+size+'×</button>').join('')+'</div>';
+}
+function hordePreview(){
+  const count=waveSize(1,1,arena.id==='fortress',selectedHorde());
+  $('dt-horde-preview').textContent='Wave 1 · '+count+(path==='solo'?' infected':' solo');
+}
 const kitOrder=['rescue','repair','flare','battery'];
 function pickKit(id){
   kit=id;save('kit',id);
@@ -74,6 +86,10 @@ function describe(){
   for(const b of document.querySelectorAll('[data-expedition]'))b.setAttribute('aria-pressed',String(mode===b.dataset.expedition));
   for(const b of document.querySelectorAll('[data-tier]'))b.setAttribute('aria-pressed',String(difficulty===b.dataset.tier));
   const station=arena.id==='fortress';
+  $('dt-horde').hidden=weekly||hunt;
+  $('dt-kit-index').textContent=weekly||hunt?'03':'04';
+  for(const b of $('dt-horde').querySelectorAll('[data-horde]'))b.setAttribute('aria-pressed',String(Number(b.dataset.horde)===selectedHorde()));
+  hordePreview();
   $('dt-district').textContent=arena.name;
   $('dt-size').hidden=path!=='host'||station;
   $('dt-runs').hidden=station;
@@ -91,7 +107,7 @@ function describe(){
     hunt?'Fight a boss now. Rematches rotate all three.':
     station?(protectGenerator?'Survive each wave and keep the generator running.':'The run ends only when all survivors die.'):
     mode==='endless'?'Hold a new building each wave. No extraction.':'Hold a building each wave. Extract after eight.';
-  const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt,protectGenerator)||{};
+  const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt,protectGenerator,selectedHorde())||{};
   p.querySelector('span').textContent=s.badges?.length?'Records · '+s.badges.length:'Records';
 }
 function pickWeek(offset){
@@ -114,6 +130,7 @@ function navigate(view,next=path){
   shell.dataset.stage=view;
   for(const pane of $('home').querySelectorAll('[data-pane]'))pane.hidden=pane.dataset.pane!==view;
   if(view==='maps'){
+    hordePreview();
     $('dt-path').textContent=routes[path][0];
     const start=$('dt-deploy');
     start.dataset.do=path;
@@ -180,7 +197,8 @@ function setup(options){
       '<p id="dt-run-desc"></p></div>'+
       '<div>'+title('02','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier" class="dt-front-tabs" role="group" aria-label="Difficulty">'+buttons('tier',difficultyInfo,id=>difficultyInfo[id][0])+'</div>'+
       '<select id="dt-weeks" hidden aria-label="Challenge week"></select><p id="dt-tier-desc"></p></div>'+
-      '<div>'+title('03','Support kit <span class="dt-hotkey">T</span>')+'<div id="dt-kits" class="dt-front-tabs" role="group" aria-label="Starting support kit">'+buttons('dtkit',Object.fromEntries(kitOrder.map(k=>[k,1])),id=>svg(id)+fieldKits[id].name)+'</div><p id="dt-kit-desc"></p></div>'+
+      '<div id="dt-horde">'+title('03','Horde size <span id="dt-horde-preview"></span>')+hordeButtons('horde')+'</div>'+
+      '<div>'+title('<span id="dt-kit-index">04</span>','Support kit <span class="dt-hotkey">T</span>')+'<div id="dt-kits" class="dt-front-tabs" role="group" aria-label="Starting support kit">'+buttons('dtkit',Object.fromEntries(kitOrder.map(k=>[k,1])),id=>svg(id)+fieldKits[id].name)+'</div><p id="dt-kit-desc"></p></div>'+
       '<label id="dt-size">Squad size <select id="dt-capacity"><option value="4">4 players</option><option value="5">5 players</option></select></label>'+
       '<button class="action primary" type="button" id="dt-deploy"><span></span>'+svg('next')+'</button>'+
     '</div>';
@@ -188,7 +206,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.5</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.6</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
@@ -204,7 +222,7 @@ function setup(options){
   home.addEventListener('click',event=>{
     if(shell.classList.contains('busy'))return;
     const b=event.target.closest('button');if(!b)return;
-    const {expedition,tier,dtkit,view}=b.dataset;
+    const {expedition,tier,horde,dtkit,view}=b.dataset;
     if(b.id==='dt-generator'&&arena.id==='fortress'){
       protectGenerator=!protectGenerator;
       save('protect-generator',protectGenerator?'1':'0');
@@ -225,6 +243,8 @@ function setup(options){
       handlers.onSelect(district,mode==='hunt');
     }else if(tier&&!challenge){
       difficulty=tier;save('difficulty',tier);describe();
+    }else if(!challenge&&!hunt&&hordeSizes.includes(Number(horde))){
+      hordeSize=Number(horde);save('horde-size',hordeSize);handlers.click();describe();
     }else if(dtkit)pickKit(dtkit);
   });
   pickKit(kit);navigate('title');
@@ -243,15 +263,17 @@ function select(next,isHunt=false){
   describe();
 }
 function selection(){
-  return {kit,difficulty,weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress',
+  return {kit,difficulty,hordeSize:selectedHorde(),weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress',
     ...(arena?.id==='fortress'?{protectGenerator}:{})};
 }
 function generatorLabel(opts){
   return opts?.protectGenerator===false?'Generator off':'Generator on';
 }
-function settingsLine(a,opts,isHunt){
+function settingsLine(a,opts,isHunt,showHorde=true){
   const run=a.id==='fortress'?generatorLabel(opts):opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
-  return [a.name,run,(difficultyInfo[opts?.difficulty]||difficultyInfo.survival)[0]].join(' · ');
+  const labels=[a.name,run,(difficultyInfo[opts?.difficulty]||difficultyInfo.survival)[0]];
+  if(showHorde&&!isHunt&&!opts?.weekly)labels.push((opts?.hordeSize||1)+'× horde');
+  return labels.join(' · ');
 }
 function form(){
   const form=$('entry'),submit=form.querySelector('button[type=submit]');
@@ -270,6 +292,7 @@ function openStats(){
   modal.setAttribute('aria-labelledby','dt-record-title');
   modal.innerHTML='<button type="button" class="dt-close" aria-label="Close">'+svg('close')+'</button><div class="eyebrow"><b class="slashes"></b>Personal bests</div><h3 id="dt-record-title">Field records</h3>'+
     '<div class="dt-front-tabs" role="group" aria-label="Record difficulty">'+buttons('levels',difficultyInfo,id=>difficultyInfo[id][0])+'</div>'+
+    (hunt?'':'<div class="dt-caption dt-record-horde">Horde size</div>'+hordeButtons('record-horde'))+
     '<table><thead><tr><th>District</th><th>Runs</th><th>Wins</th><th>Best wave</th><th>Fastest win</th></tr></thead><tbody></tbody></table>'+
     '<div class="dt-caption">Mastery patches</div><div class="dt-patches"></div><p id="dt-record-goal"></p><p id="dt-record-mode"></p><button type="button" class="done">Done</button>';
   const q=connectionReport();
@@ -281,14 +304,16 @@ function openStats(){
     modal.querySelector('.done').before(detail);
   }
   document.body.append(modal);
-  const render=tier=>{
+  let tier=difficulty,size=selectedHorde();
+  const render=()=>{
     const tbody=modal.querySelector('tbody'),badges=modal.querySelector('.dt-patches');
     const allBadges=new Set();
     for(const b of modal.querySelectorAll('[data-levels]'))b.setAttribute('aria-pressed',String(b.dataset.levels===tier));
+    for(const b of modal.querySelectorAll('[data-record-horde]'))b.setAttribute('aria-pressed',String(Number(b.dataset.recordHorde)===size));
     tbody.replaceChildren();badges.replaceChildren();
     for(const id of ids)for(const protect of id==='fortress'?[true,false]:[true]){
       if(hunt&&id==='fortress')continue;
-      const row=document.createElement('tr'),record=handlers.records?.(id,tier,hunt,protect)||{};
+      const row=document.createElement('tr'),record=handlers.records?.(id,tier,hunt,protect,size)||{};
       if(!protect&&protectGenerator&&!record.runs)continue;
       if(id===arena.id&&(id!=='fortress'||protect===protectGenerator))row.classList.add('dt-chosen');
       const wave=hunt?'—':record.wave||'—';
@@ -312,12 +337,13 @@ function openStats(){
     const target=objectives.find(([badge])=>!allBadges.has(badge));
     badges.hidden=!allBadges.size;
     modal.querySelector('#dt-record-goal').textContent=target?'Next patch · '+target[0]+' — '+target[1]:'All core patches earned for this district.';
-    modal.querySelector('#dt-record-mode').textContent=(hunt?'Boss Hunt':'Wave survival')+' · '+difficultyInfo[tier][0]+' · Saved on this device';
+    modal.querySelector('#dt-record-mode').textContent=(hunt?'Boss Hunt':'Wave survival · '+size+'× horde')+' · '+difficultyInfo[tier][0]+' · Saved on this device';
   };
-  render(difficulty);
+  render();
   modal.onclick=event=>{
     const b=event.target.closest('button');
-    if(b?.dataset.levels)render(b.dataset.levels);
+    if(b?.dataset.levels){tier=b.dataset.levels;render()}
+    else if(b?.dataset.recordHorde){size=Number(b.dataset.recordHorde);render()}
     else if(b)modal.close();
     else if(event.target===modal){
       const r=modal.getBoundingClientRect();

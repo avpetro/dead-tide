@@ -44,12 +44,17 @@ const threat={walker:1,runner:1,sprinter:2,brute:3,canker:2,warden:6,skitter:2,r
 // when the director has space for them, never an entire future wave.
 const stationWaves=[38,58,82,112,146,182,222,266];
 const districtWaves=[34,48,64,84,104,126,150,180];
-export function waveSize(number,squad,station=false){
+export function waveSize(number,squad,station=false,hordeSize=1){
   const list=station?stationWaves:districtWaves;
   const extra=Math.max(0,number-list.length);
   const size=list[number-1]??list.at(-1)+Math.min(16,extra)*(station?36:14)+
     Math.min(28,Math.max(0,extra-16))*(station?12:4)+Math.max(0,extra-44)*(station?2:1);
-  return Math.ceil(size*(1+.55*(Math.max(1,squad)-1)));
+  const normal=Math.ceil(size*(1+.55*(Math.max(1,squad)-1)));
+  return Math.ceil(normal*hordeSize);
+}
+export function waveBudget(game,n,size=game.players.size){
+  if(game.hunt)return 6+size*3;
+  return waveSize(n,size,game.keep,game.options?.hordeSize);
 }
 
 // Counter-based draws avoid changing future spawns when someone takes an
@@ -101,11 +106,11 @@ export function bossType(game,n){
   if(game.hunt)return strains[game.huntIndex??0];
   return strains[n<5?0:n<8?1:(2+Math.floor((n-8)/3))%3];
 }
-export function opening(game,n){
+export function opening(game,n,size){
   const card=waveCard(game,n);
   // Each boss enters halfway through its wave. Split the
   // previous file there so its named approach has its own warning.
-  return card.boss&&!game.hunt?Math.ceil(waveSize(n,game.players.size,game.keep)/2):0;
+  return card.boss&&!game.hunt?Math.ceil(waveBudget(game,n,size)/2):0;
 }
 export function bossDue(game,n,spawned){
   if(game.extracting||!waveCard(game,n).boss)return false;
@@ -116,19 +121,28 @@ export function bossDue(game,n,spawned){
 // Preserve the fraction of the queue already released across joins/leaves.
 // Recomputing from earned progress avoids repeatedly rounding away enemies.
 // No active creature is removed, and a mid-wave boss never spawns twice.
-export function scaleQueue(game,size){
+export function scaleQueue(game,size,resize=false){
   const run=game.run;
-  if(!game.left||size===run.size||!size)return;
+  const rosterChanged=size!==run.size;
+  if(!game.left||!size||(!rosterChanged&&!resize))return;
   run.size=size;
-  run.base=game.hunt?6+size*3:waveSize(game.wave,size,game.keep);
-  game.left=Math.max(1,Math.ceil((1-run.progress)*run.base-1e-7));
-  game.total=game.spawned+game.left;
+  run.base=waveBudget(game,game.wave,size);
+  const pending=Math.max(1,Math.ceil((1-run.progress)*run.base-1e-7));
+  game.total+=pending-game.left;
+  game.left=pending;
   if(run.half>game.spawned){
     run.half=game.spawned+Math.max(1,Math.ceil((.5-run.progress)*run.base-1e-7));
     if(run.bossAt>0)run.bossAt=run.half;
   }
-  game.director=null;
-  game.next=Math.max(1.4,game.next);
+  if(rosterChanged){
+    game.director=null;
+    game.next=Math.max(1.4,game.next);
+  }else if(game.director?.count){
+    // Keep the announced entrance and clock. Changing the slider cannot
+    // hold off a pack indefinitely or release it past the new boss cue.
+    const remaining=run.half>game.spawned?run.half-game.spawned:game.left;
+    game.director.count=Math.min(game.director.count,remaining);
+  }
 }
 
 export function lanes(game,n){
@@ -219,7 +233,7 @@ export function pressureState(game){
   const warning=future&&game.phase==='wave'&&game.run.warned?future.name:'';
   const d=game.director;
   return {
-    incoming:game.phase==='break'&&!game.hunt?waveSize(n,game.players.size,game.keep):undefined,
+    incoming:game.phase==='break'&&!game.hunt?waveBudget(game,n):undefined,
     number:n,boss:card.boss?bossType(game,n):undefined,name:game.extracting?'Extraction':card.name,hint:twist?.hint||card.hint,threat:a.used,cap:a.cap,
     lanes:lanes(game,n),twist:twist?.name||'',warning,stage:a.boss?.stage||0,
     echo:!!a.boss?.echo,role:d?.count&&d.wave===n?roleAt(game,n,game.wave===n?game.spawned:0,a):''

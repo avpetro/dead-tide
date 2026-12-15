@@ -6,8 +6,9 @@ let journal={};
 try{const o=JSON.parse(localStorage.getItem(storage));if(o&&typeof o==='object'&&!Array.isArray(o))journal=o}catch{}
 const save=()=>{try{localStorage.setItem(storage,JSON.stringify(journal))}catch{}};
 // Preserve the existing station scores. Survival without the generator has its own best.
-const key=(map,difficulty,hunt,protect)=>[map,difficulty,
-  map==='fortress'&&protect===false?'no-generator':hunt?'hunt':'survival'].join('/');
+const key=(map,difficulty,hunt,protect,size=1)=>[map,difficulty,
+  map==='fortress'&&protect===false?'no-generator':hunt?'hunt':'survival'].join('/')+
+  (size===1?'':'/horde-'+size);
 const blank=()=>({runs:0,wins:0,wave:0,time:0,badges:[],safe:0,buys:0,rematch:0,wipes:{},disconnect:0});
 // An incomplete older save should not block the menu or a match recap.
 for(const [id,data] of Object.entries(journal)){
@@ -19,9 +20,10 @@ for(const [id,data] of Object.entries(journal)){
   if(Array.isArray(data.badges))row.badges=[...new Set(data.badges.filter(q=>typeof q==='string')
     .map(q=>q==='Warden hunter'?'Boss hunter':q))];
 }
-export const records=(map,difficulty='survival',hunt=false,protect=true)=>journal[key(map,difficulty,hunt,protect)]||blank();
+export const records=(map,difficulty='survival',hunt=false,protect=true,size=1)=>journal[key(map,difficulty,hunt,protect,size)]||blank();
 const recordTier=s=>s.options?.recordDifficulty||s.options?.difficulty||'survival';
-const stamp=s=>key(s.map,recordTier(s),s.hunt,s.options?.protectGenerator);
+const recordSize=s=>s.options?.recordHordeSize??s.options?.hordeSize??1;
+const stamp=s=>key(s.map,recordTier(s),s.hunt,s.options?.protectGenerator,recordSize(s));
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const patches={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
@@ -102,6 +104,7 @@ export function summary(s,id){
     samples.sort((a,b)=>a-b);
     recap='<div class="dt-result">'+
       (s.options?.recordDifficulty?'<p>Scored on '+escape(recordTier(s))+' · Easiest setting used</p>':'')+
+      (s.options?.recordHordeSize||recordSize(s)!==1?'<p>Horde record · '+escape(recordSize(s))+'×'+(s.options?.recordHordeSize?' · Lowest size used':'')+'</p>':'')+
       (s.map==='fortress'?'<p>'+(s.options?.protectGenerator===false?'Generator off':'Generator '+Math.ceil((s.core?.hp||0)/10)+'%')+' · '+s.players.filter(q=>q.hp>0).length+' of '+s.players.length+' standing</p>':'')+
       '<p>'+p.kills+' kills · '+(p.assists||0)+' assists · '+(p.rescues||0)+' rescues · '+(p.repairs||0)+' repairs</p>'+
       (gained.length?'<b>Patch unlocked &nbsp; '+gained.map(escape).join(' · ')+'</b>':'')+weekly+
@@ -114,7 +117,7 @@ export function summary(s,id){
       (samples.length?'<p>Input confirmation · median '+samples[Math.floor(samples.length/2)]+' ms · p95 '+samples[Math.floor(.95*samples.length)]+' ms</p>':'')+
       '</details></div>';
   }
-  const stats=s.record?.runs?s.record:records(s.map,recordTier(s),s.hunt,s.options?.protectGenerator);
+  const stats=s.record?.runs?s.record:records(s.map,recordTier(s),s.hunt,s.options?.protectGenerator,recordSize(s));
   return recap+'<div class="dt-best">'+(s.record?.runs?'Squad record':'Personal record')+' · '+
     (s.map==='fortress'?'Wave '+stats.wave+' · '+stats.runs+(stats.runs===1?' run':' runs'):
       (stats.time?clock(stats.time)+' best time':'Wave '+stats.wave)+' · '+stats.wins+' wins · '+stats.safe+' all safe')+'</div>';

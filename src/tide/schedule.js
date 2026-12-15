@@ -7,6 +7,7 @@ export const difficultyInfo={
   impossible:['Impossible','2× health and damage · 30% faster pursuit']
 };
 export const difficulties=Object.keys(difficultyInfo);
+export const hordeSizes=[0.5,1,1.5,2,3];
 
 // The menu and all hosts read the same time budget. The Station includes
 // an extra trip from the radio desk to the roof after calling in a drop.
@@ -46,7 +47,8 @@ export function roomOptions(m,map,hunt,seed){
     }
   }
   const difficulty=difficulties.includes(m.difficulty)?m.difficulty:'survival';
-  const options={difficulty,weekly:'',seed:seed??Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
+  const hordeSize=!hunt&&hordeSizes.includes(m.hordeSize)?m.hordeSize:1;
+  const options={difficulty,hordeSize,weekly:'',seed:seed??Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
   if(map==='fortress')options.protectGenerator=m.protectGenerator!==false;
   return options;
 }
