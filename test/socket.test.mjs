@@ -6,7 +6,7 @@ import {DT,restoreFrame,decodeHorde} from '../server/simulation.mjs';
 
 const origin='http://127.0.0.1:8787';
 const tick=DT*1000;
-function connect(t,mode,name,code){
+function connect(t,mode,name,code,recovery={}){
   const url=new URL('/live',origin);
   url.protocol='ws:';
   url.searchParams.set('mode',mode);
@@ -15,7 +15,7 @@ function connect(t,mode,name,code){
   const c={name,socket,events:[],sent:[],latencies:[],
     send:m=>socket.send(JSON.stringify(m))};
   t.after(()=>socket.close());
-  socket.onopen=()=>c.send({type:'enter',mode,name,map:'ashfield',capacity:4,code});
+  socket.onopen=()=>c.send({type:'enter',mode,name,map:'ashfield',capacity:4,code,...recovery});
   socket.onclose=e=>{c.closed=e.reason||'closed ('+e.code+')'};
   socket.onerror=e=>{c.failure=e.error||new Error('Could not connect. Run npm run dev first.')};
   socket.onmessage=({data})=>{
@@ -109,6 +109,34 @@ test('four seats, leader permissions, simultaneous actions and leader departure'
   for(const c of guests)c.input(count+1);
   await waitFor(guests,()=>guests.every(c=>c.world.players.every(p=>p.ack===count+1)),
     'surviving players continue in the same round');
+});
+
+test('an interrupted player resumes the same room over a new WebSocket',async t=>{
+  const leader=connect(t,'host','Leader',undefined,{recovery:true});
+  await waitFor([leader],()=>leader.world,'private room');
+  const {id,code,resume}=leader.ticket;
+  assert.ok(resume);
+  const guest=connect(t,'join','Guest',code);
+  await waitFor([leader,guest],()=>guest.world?.players.length===2,'two seats');
+  leader.send({type:'start'});
+  await waitFor([leader,guest],()=>leader.world.phase==='break','round start');
+  leader.input(1,true);
+  await waitFor([leader,guest],()=>leader.latencies.length===1,'confirmed action');
+  const {age,round}=leader.world;
+  leader.socket.close(4001);
+  await waitFor([guest],()=>leader.closed&&guest.world.age>age,'uninterrupted teammate');
+  assert.equal(guest.world.players.length,2);
+  const next=connect(t,'join','Leader',code,{recovery:true,resume});
+  await waitFor([guest,next],()=>next.world,'new baseline');
+  assert.ok(next.ticket.resumed&&next.ticket.resume!==resume);
+  assert.equal(next.ticket.id,id);
+  assert.equal(next.ticket.seq,1);
+  assert.equal(next.world.host,id);
+  assert.equal(next.world.round,round);
+  next.input(2);
+  await waitFor([guest,next],()=>guest.world.players.find(p=>p.id===id)?.ack===2,'continued controls');
+  next.send({type:'leave'});
+  await waitFor([guest],()=>guest.world.players.length===1&&guest.world.host===guest.ticket.id,'voluntary departure');
 });
 
 test('two shared joins meet in the same room',async t=>{
