@@ -18,6 +18,7 @@ export function preferences(read,county=false){
     sensitivity:mouseSensitivity(read('sens',1)),lookMode:mouseMode(read('mouse-mode','')),
     adsSpeed:number('ads-speed',1.08,.4,1.7),cameraMotion:number('motion-level',1,0,1),
     cameraFov:number('camera-fov',county?73:68,58,89),
+    visibility:[180,250,350,500,800,1100].includes(+read('visibility',0))?+read('visibility',0):0,
     prioritize:flag('prioritize'),showFPS:flag('fps'),lowData:flag('low-data'),
     autoSprint:flag('autosprint'),toggleCrouch:flag('crouch-mode','1'),polite:flag('polite'),
     bodyLens:flag('lens','1'),steady:flag('steady')
@@ -81,6 +82,10 @@ export function openPreferences(dialog,type,prefs,{save,changed,hosted,county=fa
     line('motionLevel','Camera movement',0,100,Math.round(prefs.cameraMotion*100),'%',v=>set('cameraMotion','motion-level',v/100));
     if(county){
       for(const id of ['polite','lensEnabled'])$(id).parentElement.remove();
+      $('resolution').insertAdjacentHTML('afterend','<label for="visibility">County view distance</label><select id="visibility"><option value="0">Automatic</option>'+
+        [180,250,350,500,800,1100].map(n=>'<option value="'+n+'">'+n+' m</option>').join('')+'</select>');
+      $('visibility').value=prefs.visibility;
+      $('visibility').onchange=e=>set('visibility','visibility',+e.target.value);
     }else{
       check('lensEnabled','bodyLens','lens');check('polite','polite','polite');
     }

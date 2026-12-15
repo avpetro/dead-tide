@@ -59,7 +59,7 @@ export function countySocket(room,url,code){
       for(const c of links.values()){
         if(Date.now()-c.time>30000){c.leave();continue}
         const i=c.queue.shift();
-        if(i)c.last={...i,use:false,role:false,heal:false,recruit:false,service:false,reload:false,seq:0};
+        if(i)c.last={...i,tap:false,use:false,role:false,heal:false,recruit:false,service:false,reload:false,seq:0};
         inputs[c.player.id]=i||(Date.now()-c.time>280?idle:c.last);
       }
       if(!links.size)return;

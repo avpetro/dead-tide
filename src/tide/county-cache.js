@@ -7,7 +7,10 @@ export function countyBackdrop(renderer,scene,world,actors,sky){
   const gl=renderer.getContext();
   const supported=!gl.getContextAttributes()?.antialias;
   const textures=new Set([sky]);
-  world.traverse(o=>{if(o.material?.map)textures.add(o.material.map)});
+  world.traverse(o=>{
+    if(o.material?.map)textures.add(o.material.map);
+    if(o.material?.normalMap)textures.add(o.material.normalMap);
+  });
   const previous=new T.Matrix4();
   const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:{colour:{value:null},depth:{value:null}},
@@ -65,9 +68,71 @@ export function countyBackdrop(renderer,scene,world,actors,sky){
       actors.visible=true;
     }
     renderer.render(copy,camera);
+    const background=scene.background;
     world.visible=false;scene.background=null;
     renderer.render(scene,camera);
-    world.visible=true;scene.background=sky;
+    world.visible=true;scene.background=background;
   }
   return {draw,invalidate};
+}
+
+// In Automatic quality sample the four surrounding shadow texels once and
+// interpolate in texel space. Higher presets use Three's full PCF kernel.
+// Preserve individual material hooks (foliage, UV scaling, surface detail).
+export function countyShadows(root){
+  const source=T.ShaderChunk.shadowmap_pars_fragment;
+  const start=source.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )');
+  const end=source.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )',start);
+  if(start<0||end<0)return;
+  const filter=source.slice(0,start)+`#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+    vec2 size=1.0/shadowMapSize;
+    vec2 f=fract(shadowCoord.xy*shadowMapSize-0.5);
+    vec2 uv=shadowCoord.xy-f*size;
+    shadow=mix(
+      mix(texture2DCompare(shadowMap,uv,shadowCoord.z),
+          texture2DCompare(shadowMap,uv+vec2(size.x,0.),shadowCoord.z),f.x),
+      mix(texture2DCompare(shadowMap,uv+vec2(0.,size.y),shadowCoord.z),
+          texture2DCompare(shadowMap,uv+size,shadowCoord.z),f.x),f.y);
+    `+source.slice(end);
+  const seen=new Set();
+  root.traverse(o=>{
+    const m=o.material;
+    if(!o.receiveShadow||!m||m.isMeshBasicMaterial||seen.has(m))return;
+    seen.add(m);
+    const prepare=m.onBeforeCompile,key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>key+'/county';
+    m.onBeforeCompile=function(shader,renderer){
+      prepare.call(this,shader,renderer);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',filter);
+    };
+  });
+}
+
+// A normal scene background shades every pixel before the buildings.
+// Drawing the panorama at the far plane lets early depth reject hidden sky.
+export function countySky(world,sky){
+  const intensity={value:1};
+  sky.wrapS=T.RepeatWrapping;
+  const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{sky:{value:sky},intensity},depthWrite:false,
+    vertexShader:`varying vec3 direction;
+      void main(){
+        vec2 ray=position.xy/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+        direction=(vec4(ray,-1.,0.)*viewMatrix).xyz;
+        gl_Position=vec4(position.xy,1.,1.);
+      }`,
+    fragmentShader:`#include <common>
+      varying vec3 direction;
+      uniform sampler2D sky;
+      uniform float intensity;
+      void main(){
+        vec2 uv=equirectUv(normalize(direction));
+        gl_FragColor=vec4(texture2D(sky,uv).rgb*intensity,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  mesh.frustumCulled=false;mesh.renderOrder=1000;
+  world.add(mesh);
+  return intensity;
 }

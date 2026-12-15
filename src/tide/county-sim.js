@@ -98,7 +98,7 @@ export function interact(g,p){
     const v=g.vehicles[ix];p.seat=ix;v.driver||=p.id;
     place(p,v.x,v.z,v.y);p.yaw=v.yaw;p.pitch=-.12;note(g,p,fleet[v.kind]+(v.driver===p.id?' · driver':' · passenger'));
   }else if(a.type==='up'||a.type==='down'){
-    p.climb={ix,dir:a.type==='up'?1:-1,t:0};
+    p.climb={ix,dir:a.type==='up'?1:-1,t:0,switchback:true};p.speed=0;
   }else if(a.type==='loot'){
     g.taken[ix]=g.time+240;g.stock+=4;p.hp=Math.min(100,p.hp+20);note(g,p,'+4 supplies  ·  Field cache');
   }else{
@@ -156,7 +156,17 @@ export function movePerson(g,p,input,dt=step){
   p.pitch=input.pitch;
   if(p.climb){
     const c=p.climb,pts=stairs[c.ix].points,n=pts.length-1;
-    c.t=Math.min(n,c.t+dt*1.65);
+    // A legacy climb used one segment per flight. Continue at the same
+    // height on the replacement stairs, preserving the old save slot.
+    if(!c.switchback){c.t=Math.min(n,c.t*2);c.switchback=true}
+    let travel=dt*14;
+    while(c.t<n&&travel>0){
+      const at=Math.floor(c.t),j=c.dir>0?at:n-1-at;
+      const a=pts[j],b=pts[j+1],len=hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+      const left=(at+1-c.t)*len;
+      c.t=travel>=left?at+1:c.t+travel/len;
+      travel-=left;
+    }
     const t=c.dir>0?c.t:n-c.t,i=Math.min(n-1,Math.floor(t)),f=t-i,a=pts[i],b=pts[i+1];
     place(p,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,a.y+(b.y-a.y)*f);
     if(c.t>=n)p.climb=null;
@@ -172,10 +182,12 @@ export function movePerson(g,p,input,dt=step){
   const stride=dt*spd/Math.max(1,hypot(f,r));
   const dx=(f*sin(p.yaw)+r*cos(p.yaw))*stride,dz=(-f*cos(p.yaw)+r*sin(p.yaw))*stride;
   p.speed=f||r?spd:0;
+  const onFloor=!p.vy&&abs(floorAt(p.x,p.z,p.y)-p.y)<.001;
   const x=clamp(p.x+dx,1,1999),z=clamp(p.z+dz,1,1999);
   const ok=(a,b)=>!blocked(a,p.y,b)&&(!water(a,b)||floorAt(a,b,p.y)>.1);
   if(ok(x,p.z))p.x=x;if(ok(p.x,z))p.z=z;
   const h=floorAt(p.x,p.z,p.y);
+  if(onFloor&&abs(p.y-h)<.38)p.y=h;
   if(input.jump&&abs(p.y-h)<.001)p.vy=5.8;
   p.vy-=dt*17;p.y=Math.max(h,p.y+p.vy*dt);
   if(p.y===h)p.vy=0;
@@ -185,7 +197,7 @@ export function cleanInput(i){
   const real=(n,m)=>Number.isFinite(n)?clamp(n,-m,m):0;
   const out={f:Math.sign(real(i.f,1)),r:Math.sign(real(i.r,1)),yaw:real(i.yaw,1e5),pitch:real(i.pitch,1.46),
     look:real(i.look,6.3),seq:real(i.seq,1e9)};
-  for(const k of ['jump','sprint','fire','crouch','use','service','heal','reload','recruit','role'])out[k]=i[k]===true;
+  for(const k of ['jump','sprint','fire','tap','crouch','use','service','heal','reload','recruit','role'])out[k]=i[k]===true;
   return out;
 }
 function defeat(g,e,p){
@@ -199,7 +211,7 @@ function shoot(g,p){
   if(p.cool>0||p.reload>0||p.climb)return;
   if(!v){
     if(!p.ammo){p.reload=1.5;return}
-    p.ammo--;
+    p.ammo--;if(!p.ammo)p.reload=1.5;
   }
   p.shots++;p.cool=air?3:mounted?.08:.135;
   let best=null,d=Infinity;
@@ -214,7 +226,7 @@ function shoot(g,p){
     const x=e.x-p.x,z=e.z-p.z,t=dx*x+dz*z;
     if(t<0||t>160||t>d||abs(dx*z-dz*x)>.51+t*.007)continue;
     const h=p.y+(v?2.2:1.62)+Math.tan(p.pitch)*t-e.y;
-    if(h<-.12||h>2.12||!visible(p,e,v?2.2:1.62))continue;
+    if(h<-.12||h>2.12||!visible(p,e,v?2.2:1.62,h))continue;
     d=t;best=e;
   }
   if(best){
@@ -298,7 +310,11 @@ export function tick(g,inputs={},dt=step){
       if(v||leader.climb||d>28||abs(p.y-leader.y)>3){
         place(p,leader.x,leader.z,leader.y);p.speed=0;
       }else{
-        const a=p.id*2.4,goal={x:leader.x+sin(a)*(leader.down?1:3),z:leader.z+cos(a)*(leader.down?1:3)};
+        // Keep the space in front of the camera open. Pair up on opposite
+        // flanks behind the leader, closing in only when a revive is needed.
+        const side=(p.id%2?1:-1)*(p.id%4<2?3.5:2.6),back=p.id%4<2?5.3:2;
+        const dx=cos(leader.yaw),dz=sin(leader.yaw);
+        const goal=leader.down?leader:{x:leader.x+side*dx-back*dz,z:leader.z+side*dz+back*dx};
         p.speed=distance(p,goal)>.8?Math.min(8,d+2):0;
         if(p.speed){
           const f=p.y;
@@ -329,7 +345,14 @@ export function tick(g,inputs={},dt=step){
     if(i.reload&&p.ammo<36&&!p.reload)p.reload=1.5;
     if(p.reload>0){p.reload=Math.max(0,p.reload-dt);if(!p.reload)p.ammo=36}
     movePerson(g,p,i,dt);
-    if(i.fire)shoot(g,p);
+    // A click just before a cooldown or reload ends gets one chance on
+    // the next ready tick. Held fire never queues shots after release.
+    if(i.tap&&!p.climb&&p.cool<=.10&&p.reload<=.10)p.tapUntil=g.time+.105;
+    if(i.fire||p.tapUntil>=g.time){
+      const before=p.shots;
+      shoot(g,p);
+      if(p.shots!==before)delete p.tapUntil;
+    }
   }
   for(const s of g.sites){
     s.y=ground(s.x,s.z);

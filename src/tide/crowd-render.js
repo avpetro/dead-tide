@@ -108,7 +108,7 @@ export function createCrowd(shadow,kinds=['walker','runner','sprinter','brute'])
       lead=Math.max(0,remotePose(a,e,state,dt,arena)-state.age);
     }else{
       a.remote=null;
-      const k=1-Math.exp(-24*dt);
+      const k=state.sampled?1:1-Math.exp(-24*dt);
       pos.x+=(e.x-pos.x)*k;pos.y+=(e.floor-pos.y)*k;pos.z+=(e.z-pos.z)*k;
     }
     const turn=e.yaw-a.yaw;

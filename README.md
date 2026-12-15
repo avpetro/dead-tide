@@ -1,4 +1,4 @@
-# Dead Tide v2.1
+# Dead Tide v2.2
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -6,7 +6,11 @@ A first-person survival game for up to five players. Explore Blackpine County, d
 
 ## Blackpine County
 
-**Alpha · Under construction**. The county is playable and may have performance issues or bugs. Choose **Settings** on the county menu or press **Esc → Settings** during play. Mouse sensitivity, aim speed, field of view, camera motion, graphics, render resolution, sound and key bindings are shared with the arenas. Use **Show FPS and ping** to see frame rate, rendered size and public game latency. **Low bandwidth for co-op** halves the county update frequency for your connection. The simulation still runs at 20 Hz.
+**Alpha · Under construction**. The county is playable and may have performance issues or bugs. Choose **Settings** on the county menu or press **Esc → Settings** during play. Mouse sensitivity, aim speed, field of view, camera motion, graphics, render resolution, sound and key bindings are shared with the arenas. Use **Show FPS and ping** to see frame rate, rendered size and public game latency. **Low bandwidth for co-op** halves the county update frequency for your connection. The simulation still runs at 20 Hz. Movement between updates is smoothed locally.
+
+**County view distance** controls the range at ground level. Automatic follows the graphics preset. Choose a shorter distance to reduce the number of objects drawn on slower devices. Haze blends the horizon into the mountains, visibility increases at altitude and storms shorten the view.
+
+Look for yellow stripes at the bottom of exterior stairs. Walk up with the movement keys and turn at each flat landing. Press **E** near either end to ride the full route automatically.
 
 [Enter the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) or select **Blackpine County** on the title screen. The 2 km × 2 km open world is a separate mode. Solo expeditions autosave locally every ten game seconds and when you pause. Each browser has one solo county slot. A public county stays open until the last human disconnects. Open and find these games inside the county menu. A public squad has up to five seats including bots and starts at Hollis Farm.
 
@@ -15,7 +19,7 @@ Approach the radio table with three yellow stripes. Press **E** to claim a shelt
 | Location | Things to try |
 |---|---|
 | Hollis Farm | Claim the courtyard, climb the silo and drive the yellow pickup through the south gate. A tractor and a harvester are nearby. |
-| Millbrook | Find the two exterior stairs north of the main intersection and take the roof bridge. Pick up the rescue bus. |
+| Millbrook | Climb any of the 16 rooftops. Two north of the main intersection connect by a skybridge. Pick up the rescue bus. |
 | County Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
 | Pine Ridge Lookout | Climb the fire tower for a view across the river. Ride the quad back down the ridge. |
 | Spillway Shelter | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |
@@ -30,7 +34,7 @@ Approach the radio table with three yellow stripes. Press **E** to claim a shelt
 | H | Heal with one supply |
 | B | Repair and refuel for two supplies, or recall parked vehicles to their starting points from a claimed radio |
 | W, Space, C | Accelerate to take off in a plane, climb and descend. The helicopter can lift from rest. Land before getting out. |
-| Left click, right click, R | Fire, aim and reload. Aircraft have a cooldown-based arcade air burst. |
+| Left click, right click, R | Fire, aim and reload. Empty magazines reload automatically. Aircraft have a cooldown-based arcade air burst. |
 | Esc | Field guide, resolution settings and exit. Public games continue while menus are open. |
 
 County controls follow the key bindings in the main menu. **Infected** sets the county population. **At once** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Solo supports up to four bots. Public hosts can add three and keep a seat free for a friend.

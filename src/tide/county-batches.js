@@ -49,14 +49,18 @@ export function sceneryBatches(scene){
     let group=groups.get(id);
     if(!group)groups.set(id,group={geometry,material,castShadow,name:source.name,tiles:[],size:0});
     if(!geometry.boundingBox)geometry.computeBoundingBox();
-    const local=new Map(),span=source.name.startsWith('pack/')?12:48;
+    const layer=source.parent.userData.trees?1:source.name==='County treeline'?2:0;
+    const local=new Map(),span=layer?32:source.name.startsWith('pack/')?12:36;
     for(let i=0;i<source.count;i++){
       source.getMatrixAt(i,mat);
       box.copy(geometry.boundingBox).applyMatrix4(mat).getCenter(center);
-      const key=Math.floor(center.x/span)*65536+Math.floor(center.z/span);
+      if(layer)center.setFromMatrixPosition(mat);
+      if(layer===2)box.expandByScalar(mat.elements[5]*.8);
+      const col=Math.floor(center.x/span),row=Math.floor(center.z/span);
+      const key=col*65536+row;
       let tile=local.get(key);
       if(!tile){
-        local.set(key,tile={box:new T.Box3(),parent:source.parent,matrices:[],colors:[]});
+        local.set(key,tile={box:new T.Box3(),parent:source.parent,matrices:[],colors:[],layer,x:(col+.5)*span,z:(row+.5)*span});
         group.tiles.push(tile);
       }
       tile.box.union(box);
@@ -80,11 +84,18 @@ export function sceneryBatches(scene){
       t.matrices=new Float32Array(t.matrices);t.colors=new Float32Array(t.colors);
     }
   }
-  return (frustum,shadow,mask)=>{
+  return (frustum,shadow,mask,eye,ready)=>{
     for(const {mesh,tiles} of groups.values()){
       let dirty=false;
       for(const t of tiles){
-        const visible=t.parent.visible&&((frustum.intersectsBox(t.box)&&!mask.hidden(t.box))||
+        let active=t.parent.visible;
+        if(t.layer){
+          const close=(t.x-eye.x)**2+(t.z-eye.z)**2<105**2;
+          active=t.layer===1?close:ready&&!close;
+        }else if(t.parent.userData.range){
+          active=(t.x-eye.x)**2+(t.z-eye.z)**2<t.parent.userData.range**2;
+        }
+        const visible=active&&((frustum.intersectsBox(t.box)&&!mask.hidden(t.box))||
           !!(shadow&&mesh.castShadow&&shadow.intersectsBox(t.box)));
         if(visible!==t.visible){t.visible=visible;dirty=true}
       }

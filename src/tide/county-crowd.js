@@ -27,12 +27,15 @@ export function horizonCrowd(renderer,scene,capacity){
     stage.remove(actor.root);actor.dispose();
   }
   renderer.setRenderTarget(null);renderer.setClearColor(0,1);
-  const geom=new T.PlaneGeometry(2.4,2.4),tile=new T.InstancedBufferAttribute(new Float32Array(capacity*2),2);
+  const geom=new T.PlaneGeometry(2.4,2.4),tile=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geom.setAttribute('frame',tile);
   const mat=new T.MeshBasicMaterial({map:atlas.texture,alphaTest:.29});
   mat.onBeforeCompile=s=>{
-    s.vertexShader='attribute vec2 frame;\n'+s.vertexShader.replace('#include <uv_vertex>',
-      '#include <uv_vertex>\n vMapUv=(vMapUv+frame)*.125;');
+    // Blend neighbouring stride poses, including the last-to-first wrap.
+    s.vertexShader='attribute vec3 frame; varying vec2 stride;\n'+s.vertexShader.replace('#include <uv_vertex>',
+      '#include <uv_vertex>\n stride=vec2(frame.x<7.?0.125:-0.875,frame.z); vMapUv=(vMapUv+frame.xy)*.125;');
+    s.fragmentShader='varying vec2 stride;\n'+s.fragmentShader.replace('#include <map_fragment>',
+      'diffuseColor*=mix(texture2D(map,vMapUv),texture2D(map,vMapUv+vec2(stride.x,0.)),stride.y);');
   };
   const mesh=new T.InstancedMesh(geom,mat,capacity),tmp=new T.Object3D();
   mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -41,8 +44,8 @@ export function horizonCrowd(renderer,scene,capacity){
     begin(day){mesh.count=0;mat.color.setScalar(.3+day*.7)},
     add(e,p){
       const phi=Math.atan2(p.x-e.x,p.z-e.z),i=mesh.count++;
-      const heading=(Math.round((e.yaw-phi)*2/Math.PI)+8)%4;
-      tile.setXY(i,Math.floor(e.gait*8)%8,heading+(e.kind==='runner'?4:0));
+      const heading=((Math.round((e.yaw-phi)*2/Math.PI)%4)+4)%4;
+      tile.setXYZ(i,Math.floor(e.gait*8)%8,heading+(e.kind==='runner'?4:0),e.gait*8%1);
       tmp.position.set(e.x,e.y+1,e.z);
       tmp.rotation.set(-Math.atan2(p.y-e.y,Math.hypot(p.x-e.x,p.z-e.z)),phi,0,'YXZ');
       tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);

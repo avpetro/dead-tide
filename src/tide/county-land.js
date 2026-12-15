@@ -63,28 +63,61 @@ export function blocked(x,y,z,r=.38){
   }
   return false;
 }
-export function visible(a,b,lift=1.48){
-  const n=Math.ceil(distance(a,b)/.78);
-  for(let i=1;i<n;i++){
-    const t=i/n;
-    if(blocked(a.x+(b.x-a.x)*t,(a.y+lift)*(1-t)+(b.y+.94)*t,a.z+(b.z-a.z)*t,.17))return false;
+export function visible(a,b,lift=1.48,height=.94){
+  // Cells include a three metre margin. Visit them every four metres,
+  // but intersect the entire line with the bounds of each candidate. A
+  // thin wall between samples must block sight, an overhead slab must not.
+  const dx=b.x-a.x,dz=b.z-a.z,y=a.y+lift,dy=b.y+height-y;
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/4));
+  let previous;
+  for(let i=0;i<=n;i++){
+    const key=cell(a.x+dx*i/n,a.z+dz*i/n);
+    if(key===previous)continue;
+    previous=key;
+    const list=cells.get(key);
+    if(!list)continue;
+    for(const wall of list){
+      if(!dx&&(a.x<wall.minX||a.x>wall.maxX))continue;
+      if(!dz&&(a.z<wall.minZ||a.z>wall.maxZ))continue;
+      const x0=dx?(wall.minX-a.x)/dx:0,x1=dx?(wall.maxX-a.x)/dx:1;
+      const z0=dz?(wall.minZ-a.z)/dz:0,z1=dz?(wall.maxZ-a.z)/dz:1;
+      const enter=Math.max(0,Math.min(x0,x1),Math.min(z0,z1));
+      const exit=Math.min(1,Math.max(x0,x1),Math.max(z0,z1));
+      if(enter>exit)continue;
+      const from=y+dy*enter,to=y+dy*exit;
+      if(Math.max(from,to)>=wall.base&&Math.min(from,to)<wall.base+wall.h)return false;
+    }
   }
   return true;
 }
 function deck(x,z,w,d,y){decks.push({x,z,w,d,y})}
+// The same switchback runs and flat landings drive collisions, the meshes
+// and guided traversal. Use the continuous incline under the stair treads
+// so that the camera does not bounce with every step.
 export function floorAt(x,z,y){
   let f=ground(x,z);
   for(const a of decks)if(y>=a.y-.36&&a.y>f&&Math.abs(x-a.x)<a.w/2+.12&&Math.abs(z-a.z)<a.d/2+.12)f=a.y;
+  for(const s of stairs){
+    if(Math.abs(x-s.x)>6.2||Math.abs(z-s.z)>6.2||y<s.base-.4)continue;
+    for(const run of s.runs){
+      if(x<run.x0||x>run.x1||z<run.z0||z>run.z1)continue;
+      const h=run.y+(x-run.x)*run.slope;
+      if(y>=h-.38&&h>f)f=h;
+    }
+  }
   return f;
 }
-// Each flight has a continuous walk line. The identical points drive the
-// meshes and the guided climb so an avatar never passes through a floor.
 function climb(x,z,base,n,label){
-  const points=[{x:x-4,z:z+1.2,y:base}];
-  for(let i=1;i<=n;i++)points.push({x:x+(i%2?4:-4),z:z+(i%2?-1.2:1.2),y:base+i*4});
-  const end=points.at(-1);
-  points.push({...end,z:z-3});
-  stairs.push({label,points});
+  const points=[{x:x-4,z:z+1.2,y:base}],runs=[];
+  for(let i=1;i<=n;i++){
+    const a=points.at(-1),b={x:x+(i%2?4:-4),z:a.z,y:base+i*4};
+    const c={...b,z:i===n?z-5:z+(i%2?-1.2:1.2)};
+    runs.push({x0:x-4,x1:x+4,z0:a.z-1.05,z1:a.z+1.05,x:a.x,y:a.y,slope:4/(b.x-a.x)});
+    const edge=b.x+Math.sign(b.x-x);
+    runs.push({x0:edge-1.1,x1:edge+1.1,z0:Math.min(b.z,c.z)-1.05,z1:Math.max(b.z,c.z)+1.05,x:b.x,y:b.y,slope:0});
+    points.push(b,c);
+  }
+  stairs.push({label,points,runs,x,z,base});
 }
 function building(type,x,z,w,d,h,open=false){
   buildings.push({type,x,z,w,d,h,open});
@@ -115,13 +148,17 @@ for(const a of [-2,-1,0,1,2])for(const b of [-2,-1,0,1,2]){
   const h=b===-1&&a*a===1?32:12+((a*a+b+5)%5)*8;
   building('city',x,z,36,35,h,true);
   deck(x,z,36,35,h);
-  if(a*a===1&&b===-1)climb(x,z+20,0,8,'Roof');
+  if(a*a===1&&b===-1)climb(x,z+21,0,8,'Roof');
 }
 deck(870,864,76,4,32);
 building('hangar',1490,1463,44,44,12,true);
 building('control',1570,1478,14,14,24);deck(1570,1478,18,18,24);climb(1570,1489,0,6,'Control tower');
 deck(1680,360,14,14,109);climb(1680,369,69,10,'Lookout');
 for(const a of [-5,5])for(const b of [-5,5])solid(1680+a,360+b,.6,.6,40,69);
+// Append new routes after the original five to keep existing save indices.
+for(const a of buildings)if(a.type==='city'&&!(a.z===864&&Math.abs(a.x-870)===56)){
+  climb(a.x,a.z+21,0,a.h/4,'Roof');
+}
 building('shelter',902,376,27,26,6,true);
 deck(939,404,61,4,.25);
 for(const [i,p] of places.entries()){

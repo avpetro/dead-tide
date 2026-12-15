@@ -21,17 +21,17 @@ const options=places.map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').joi
 const slider=(id,name,min,max,v,by)=>'<label><span>'+name+'<output id="'+id+'-out"></output></span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+by+'" value="'+v+'"></label>';
 const online=location.protocol.startsWith('http');
 const controls=()=>'<p>'+keyLabel('W')+keyLabel('A')+keyLabel('S')+keyLabel('D')+' or arrows to move · Mouse to look · Click to fire · Right click to aim · '+keyLabel('R')+' to reload</p>'+
-  '<p>'+keyLabel('E')+' to interact, climb or board · '+keyLabel('M')+' to navigate · '+keyLabel('H')+' to heal · '+keyLabel('K')+' to recruit at a shelter</p>'+
+  '<p>'+keyLabel('E')+' to interact or board · Walk up stairs or press '+keyLabel('E')+' for a guided climb · '+keyLabel('M')+' to navigate · '+keyLabel('H')+' to heal · '+keyLabel('K')+' to recruit at a shelter</p>'+
   '<p>At your radio, '+keyLabel('T')+' cycles shelter roles. Infirmaries heal, workshops service vehicles, and watch posts extend sentry range.</p>'+
   '<p>Drive with movement keys. Hold forward to take off. '+keyLabel('Space')+' climbs and '+keyLabel('C')+' descends. '+keyLabel('B')+' repairs your ride or returns parked vehicles home at a shelter.</p>';
-document.title='Dead Tide v2.1 • Blackpine County';
+document.title='Dead Tide v2.2 • Blackpine County';
 const dialog=$('dialog'),prefs=preferences(read,true);
 setFeedbackVolume(prefs.hitVolume);
 document.body.className='county';
 document.body.innerHTML=
   '<canvas id="cv" tabindex="0"></canvas>'+
   '<div id="cHUD" hidden><canvas id="cMarks"></canvas><div id="cInfo"></div><div id="cHealth"></div><div id="cGear"></div><div id="cCompass"></div><div id="cSquad"></div>'+
-  '<div id="cPrompt"></div><div id="cNote"></div><div id="cCross">+</div><div id="cHelp"></div><canvas id="cMini" width="300" height="300"></canvas></div>'+
+  '<div id="cPrompt"></div><div id="cNote"></div><div id="cCross"></div><div id="cHelp"></div><canvas id="cMini" width="300" height="300"></canvas></div>'+
   '<div id="cMap" hidden><canvas id="cAtlas" width="1000" height="1000"></canvas><aside><h2>Blackpine County</h2>'+
   '<p>2 × 2 km · Select a destination or mark the map. Red dots track infected. Gold dots show vehicles.</p>'+
   places.map((s,i)=>'<button data-site="'+i+'">'+s.name+'</button>').join('')+
@@ -166,6 +166,7 @@ function connect(code){
     pending=pending.filter(i=>i.seq>me.ack);
     const claimed=playing?g.sites.filter(a=>a.level).length:0;
     g=next;p=me;
+    if(playing)view.snapshot(g);
     if(playing&&claimed<g.sites.filter(a=>a.level).length)mark=nearest(g.sites,p,a=>!a.level)||mark;
     if(!playing){
       try{enter();overlay('pause')}catch(error){fail(error);socket.close()}
@@ -198,7 +199,7 @@ function turn(dx,dy){
   const s=.0022*prefs.sensitivity*((aim||keys.has('KeyO'))?.6*prefs.adsSpeed:1);
   pitch=clamp(pitch-dy*s,-1.46,1.46);
   if(p.seat<0)yaw+=dx*s;
-  else{look+=dx*s;look=Math.atan2(Math.sin(look),Math.cos(look))}
+  else{look+=dx*s;look=Math.atan2(Math.sin(look),Math.cos(look));yaw=g.vehicles[p.seat].yaw+look}
 }
 const mouse=mouseLook(turn),cursor=cursorLook(turn);
 function reset(){
@@ -243,7 +244,10 @@ $('cQuit').onclick=()=>{
 };
 let fast=0;
 function resetScale(){
-  ratio=prefs.resolution||1;fast=frames=clock=0;
+  // Begin within the adaptive range on software drivers so the first few
+  // large frames don't queue up. Respect every fixed resolution selection.
+  ratio=prefs.resolution||(view?.software&&prefs.quality<2 ? .65 : 1);
+  fast=frames=clock=0;
   resize();
 }
 function resize(){view?.resize(ratio)}
@@ -258,7 +262,7 @@ document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement===canvas)mouse.move(e);else cursor.move(e,innerWidth,innerHeight);
 });
 canvas.oncontextmenu=e=>e.preventDefault();
-canvas.onmousedown=e=>{if(mode==='play'){if(!e.button){fire=true;edges.fire=true;steps.press()}if(e.button===2)aim=true}};
+canvas.onmousedown=e=>{if(mode==='play'){if(!e.button){fire=true;edges.tap=edges.fire=true;steps.press()}if(e.button===2)aim=true}};
 window.addEventListener('mouseup',e=>{if(!e.button)fire=false;if(e.button===2)aim=false});
 window.addEventListener('keydown',e=>{
   if(!playing||dialog.open)return;
@@ -272,7 +276,7 @@ window.addEventListener('keydown',e=>{
   if(k==='KeyC'&&p.seat<0&&prefs.toggleCrouch)crouched=!crouched;
   if(k==='ShiftLeft')crouched=false;
   const one={KeyE:'use',KeyK:'recruit',KeyT:'role',KeyB:'service',KeyH:'heal',KeyR:'reload',Space:'jump',KeyF:'fire'}[k];
-  if(one){edges[one]=true;steps.press()}
+  if(one){edges[one]=true;if(one==='fire')edges.tap=true;steps.press()}
 });
 window.addEventListener('keyup',e=>keys.delete(bindings.resolve(e.code)));
 function syncSeat(){
@@ -297,13 +301,15 @@ function run(){
       pingAt=performance.now();
       socket.send(JSON.stringify({type:'ping',nonce:++nonce}));
     }
+    view.predict(p,i);
     socket.send(JSON.stringify(i));pending.push(i);if(pending.length>8)pending.shift();
     movePerson(g,p,i);
   }else{
     tick(g,{[id]:i});
+    view.snapshot(g);
     if(g.time-lastSave>=10)save();
   }
-  syncSeat();
+  syncSeat();view.moved(g,p);
   if(claimed<g.sites.filter(a=>a.level).length){sound('radioOpen');mark=nearest(g.sites,p,s=>!s.level)||mark}
 }
 function ui(){
@@ -321,13 +327,13 @@ function ui(){
   const arrow=Math.abs(delta)<.24?'◆':delta>0?'→':'←';
   if(!g.rescue&&mark?.until)mark=nearest(g.sites,p,s=>!s.level)||near;
   text('cCompass',arrow+' '+mark.name+' · '+Math.round(d)+' m');
-  const prompt=p.down?'Respawn in '+Math.ceil(p.down)+' s':p.climb?stairs[p.climb.ix].label:flying(v)&&v.y>ground(v.x,v.z)+.6?'':a?keyLabel('E')+'  '+a.label:'';
+  const prompt=p.down?'Respawn in '+Math.ceil(p.down)+' s':p.climb?stairs[p.climb.ix].label:v?'':a?keyLabel('E')+'  '+a.label:'';
   $('cPrompt').hidden=!prompt;text('cPrompt',prompt);
   const notice=g.time<p.until?p.msg:g.rescue?.until>g.time&&g.time%20<4?'Distress call · '+g.rescue.name+' · '+Math.ceil(g.rescue.until-g.time)+' s':here&&near.level&&distance(p,near)<8?roles[near.role]+' L'+near.level+' · '+Math.ceil(near.hp)+' HP · '+keyLabel('T')+' Role · '+keyLabel('K')+' Recruit (4)':'';
   $('cNote').hidden=!notice;text('cNote',notice);
-  text('cHelp',keyLabel('M')+'  Map   ·   '+(v?flying(v)?keyLabel('Space')+' Climb · '+keyLabel('C')+' Descend · Click Air burst':keyLabel('B')+' Repair + fuel (2) · Click Fire':
+  text('cHelp',keyLabel('M')+'  Map   ·   '+(v?keyLabel('E')+(flying(v)&&v.y>ground(v.x,v.z)+.6?' Land to exit · ':' Exit · ')+(flying(v)?keyLabel('Space')+' Climb · '+keyLabel('C')+' Descend · Click Air burst':keyLabel('B')+' Repair + fuel (2) · Click Fire'):
     keyLabel('E')+' Interact / board  ·  '+keyLabel('Shift')+' Sprint  ·  Click Fire')+'   ·   Esc  Field guide');
-  text('cCross',g.time-p.hit<.16?'✕':v&&flying(v)?'◎':'+');
+
   drawMap(g,p,mark,false);
 }
 function frame(now){
@@ -340,6 +346,9 @@ function frame(now){
       if(!playing)return;
       if(mode==='play'){
         view.render(g,p,dt,yaw,pitch,aim||keys.has('KeyO'));
+        const cross=$('cCross');
+        const icon=g.time-p.hit<.16?'hit':flying(g.vehicles[p.seat])?'air':'';
+        if(cross.className!==icon)cross.className=icon;
         frames++;clock+=wall;
         if(clock>1){
           fps=Math.max(1,Math.round(frames/clock));clock=frames=0;

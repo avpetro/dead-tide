@@ -1,5 +1,7 @@
+import {vehicleBody} from 'tide/county-vehicles.js';
+import {countyMotion} from 'tide/county-motion.js';
 import {wallMask} from 'tide/county-batches.js';
-import {countyBackdrop} from 'tide/county-cache.js';
+import {countyBackdrop,countySky,countyShadows} from 'tide/county-cache.js';
 import {horizonCrowd} from 'tide/county-crowd.js';
 import * as T from 'three';
 import {createActor} from 'tide/actors.js';
@@ -12,7 +14,8 @@ import {sound} from 'tide/audio.js';
 
 const PI=Math.PI,slate=0x233744,black=0x191c22,glass=0x426675,gold=0xf6a42a,teal=0x145752,cream=0xffe6c3;
 function vehicle(kind){
-  const root=new T.Group(),{box,part,finish,beam}=batch(root);
+  const root=new T.Group(),coarse=new T.Group(),{box,part,finish,beam}=batch(coarse);
+  root.add(coarse);
   let rotor,turret;
   const boat=kind==='boat',air=kind==='plane'||kind==='heli',truck=kind==='rig'||kind==='pickup';
   const color={pickup:gold,rig:0x45717a,atv:0xbd4027,plane:cream,heli:0xe66a28,bus:0xe7991d,tractor:0x477554,boat:teal,combine:0xcf592c}[kind];
@@ -85,7 +88,8 @@ function vehicle(kind){
     }
   }
   finish();
-  return {root,rotor,turret};
+  const fine=vehicleBody(kind);root.add(fine.root);
+  return {root,rotor,turret,coarse,fine};
 }
 function marker(parent,build){
   const root=new T.Group(),b=batch(root);build(b);b.finish();parent.add(root);return root;
@@ -99,15 +103,16 @@ export function countyView(canvas,g,prefs){
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
   const light=new T.HemisphereLight(0xfff5e1,0x879da4,1.87),sun=new T.DirectionalLight(0xffdeae,2.17);
   scene.add(light,sun,sun.target);
-  renderer.shadowMap.enabled=quality>0;renderer.shadowMap.type=T.PCFShadowMap;
+  renderer.shadowMap.enabled=quality>0;renderer.shadowMap.type=T.PCFSoftShadowMap;
   sun.castShadow=quality>0;
   Object.assign(sun.shadow.camera,{left:-49,right:49,top:49,bottom:-49,near:2,far:245});sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias=.025;sun.shadow.bias=-.00028;
-  const sky=new T.TextureLoader().load(window.art.daylight);sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;
-  scene.background=sky;scene.fog=new T.FogExp2(0xcad9d9,.0019);
+  const sky=new T.TextureLoader().load(window.art.daylight);sky.colorSpace=T.SRGBColorSpace;
+  scene.fog=new T.FogExp2(0xcad9d9,.0019);
   const world=new T.Group(),moving=new T.Group();
   scene.add(world,moving);
-  const woods=buildWorld(world),ridge=world.getObjectByName('County ridgeline');
+  const woods=buildWorld(world,renderer,sky),ridge=world.getObjectByName('County ridgeline');
+  const skyLight=countySky(world,sky);
   const backdrop=countyBackdrop(renderer,scene,world,moving,sky);
   const rainPos=[];
   for(let i=0;i<850;i++){
@@ -151,8 +156,23 @@ export function countyView(canvas,g,prefs){
   const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xffaf38,transparent:true,opacity:.55}),96);
   const effects=[],tmp=new T.Object3D();
   moving.add(sparks);sparks.frustumCulled=false;
+  countyShadows(scene);
   const distant=horizonCrowd(renderer,moving,limit);
-  const smooth=new T.Vector3(),goal=new T.Vector3();
+  const smooth=new T.Vector3(),goal=new T.Vector3(),origin=new T.Vector3();
+  // Local movement uses predicted physics positions. Only smooth chassis
+  // steering here, keeping raw mouse rotation independent of the tick rate.
+  let movedAt=0,heading=0,steering=0,lastHeading=0;
+  function moved(g,p){
+    const angle=g.vehicles[p.seat]?.yaw||0;
+    origin.copy(goal);
+    goal.set(p.x,p.y,p.z);
+    if(lastSeat!==p.seat||origin.distanceToSquared(goal)>36){
+      origin.copy(goal);smooth.copy(goal);heading=angle;steering=0;
+    }else{
+      steering=angle-lastHeading;
+    }
+    lastHeading=angle;movedAt=performance.now();lastSeat=p.seat;
+  }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.7);
   const mask=wallMask(walls),box=new T.Box3();
   function visible(x,y,z){
@@ -160,14 +180,40 @@ export function countyView(canvas,g,prefs){
     return frustum.intersectsSphere(bounds)&&!mask.hidden(bounds.getBoundingBox(box));
   }
   const shadowAnchor=new T.Vector3(0,-1000,0);
-  let lastSeat=-2,shadowDirty=false;
+  let lastSeat=-2,shadowDirty=false,zoom=0;
   const eye=new T.Vector3(),dim=new T.Color(0x446382),bright=new T.Color(0xd5ddd7);
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let shadowAt=-1,last=0,hits=0,progress=-1,oldTime=-1,ratio=1;
+  const motion=countyMotion(),nearby=[],sampled={solo:true,sampled:true};
+  let shadowAt=-1,last=null,hits=null,progress=-1,ratio=1;
+  let forecast=0,predicted=0;
+  function snapshot(g,now=performance.now()){
+    if(!motion.sample(g,now))return;
+    for(const a of g.events)if(effects.length<128)effects.push({a,t:0});
+  }
+  // Co-op feedback is cosmetic only. The server counts all shots and hits.
+  function predict(p,input){
+    const now=performance.now();
+    if(!input.fire||p.seat>=0||p.down||p.climb||p.reload||p.ammo<=predicted||now<forecast)return;
+    if(!predicted&&p.cool>.05)return;
+    forecast=now+145;predicted++;
+    sound('ripper',.55);gear.fire();
+  }
   function resize(scale=ratio){
     backdrop.invalidate();
     quality=prefs.quality;
+    // Software drivers emulate anisotropic texture taps on the CPU.
+    // Retain mipmaps and all source textures, plus full filtering on High.
+    if(software){
+      for(const group of [world,gear.scene])group.traverse(o=>{
+        const map=o.material?.map;
+        if(!map)return;
+        map.userData.filterLevel??=map.anisotropy;
+        const level=quality>1?map.userData.filterLevel:1;
+        if(level!==map.anisotropy){map.anisotropy=level;map.needsUpdate=true}
+      });
+    }
     ratio=scale;
+    renderer.shadowMap.type=quality>1?T.PCFShadowMap:T.PCFSoftShadowMap;
     const size=Math.min(renderer.capabilities.maxTextureSize,[512,1024,2048,4096][quality]);
     if(sun.shadow.mapSize.x!==size||sun.castShadow!==(quality>0)){
       sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.setScalar(size);
@@ -181,27 +227,40 @@ export function countyView(canvas,g,prefs){
     cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
   }
   function render(g,p,dt,yaw,pitch,aim){
+    const now=performance.now();
+    snapshot(g,now);
     const v=g.vehicles[p.seat],alt=p.y-ground(p.x,p.z),plane=flying(v);
-    goal.set(p.x,p.y,p.z);
-    if(lastSeat!==p.seat||smooth.distanceToSquared(goal)>36)smooth.copy(goal);
-    smooth.lerp(goal,1-Math.exp(-dt*30));lastSeat=p.seat;
-    const far=plane||alt>12?1800:quality?1010:640;
+    if(lastSeat!==p.seat||goal.x!==p.x||goal.y!==p.y||goal.z!==p.z)moved(g,p);
+    const phase=clamp((performance.now()-movedAt)/50,0,1);
+    smooth.lerpVectors(origin,goal,phase);
+    if(v){
+      heading=v.yaw-steering*(1-phase);
+      yaw+=heading-v.yaw;
+    }
+    const distanceLimit=prefs.visibility||[200,320,500,800][quality];
+    const horizon=T.MathUtils.smoothstep(alt,5,60);
+    const range=T.MathUtils.lerp(distanceLimit,Math.max(distanceLimit,plane?1320:1050),horizon);
     const day=clamp(Math.min((g.time%720+45)/45,(510-g.time%720)/60),0,1)+clamp((g.time%720-666)/54,0,1);
     ridge.material.color.setScalar(.14+day*.86);sun.intensity=.45+day*2.45;light.intensity=.92+day*.94;
     scene.backgroundIntensity=.065+day*.95;scene.fog.color.copy(dim).lerp(bright,day);
-    scene.fog.density=1.49/far;
+
     const storm=clamp(Math.min((g.time%360-190)/30,(302-g.time%360)/30),0,1);
     sun.intensity*=1-.7*storm;scene.backgroundIntensity*=1-.61*storm;
-    scene.fog.density*=1+2.8*storm;
+    skyLight.value=scene.backgroundIntensity;
+    const far=range/(1+storm*1.55);
+    scene.fog.density=2.62/far;
     rain.visible=storm>.05&&!buildings.some(a=>a.open&&Math.abs(a.x-p.x)<a.w/2&&Math.abs(a.z-p.z)<a.d/2&&p.y<a.h);
     rain.material.opacity=storm*.3;rain.position.set(p.x,p.y+7-(g.time*17)%14,p.z);
-    const seat=v?plane?15:9:0;
-    const pose=aim&&!v?1:0;
+    const seat=v?plane?15:v.kind==='bus'?13:v.kind==='atv'?8.5:11.5:0;
+    const target=aim&&!v&&!p.reload&&!p.down?1:0;
+    zoom=T.MathUtils.damp(zoom,target,22,dt);
+    if(Math.abs(zoom-target)<.002)zoom=target;
+    const pose=zoom;
     const height=v?2.15:p.down?.58:1.62;
     eye.copy(smooth);eye.y+=height;
     if(v){
       let len=seat;
-      const angle=clamp(pitch-.21,-1.36,.15);
+      const angle=clamp(pitch-(plane?.27:.39),-1.36,-.21);
       for(let k=1;k<seat;k++){
         const x=p.x-Math.sin(yaw)*k,z=p.z+Math.cos(yaw)*k;
         if(blocked(x,eye.y-k*Math.sin(angle),z,.1)){len=k-.45;break}
@@ -212,7 +271,7 @@ export function countyView(canvas,g,prefs){
       cam.position.copy(eye);
       cam.rotation.set(pitch,-yaw,0,'YXZ');
     }
-    const fov=pose?prefs.cameraFov*47/73:plane?prefs.cameraFov+6:prefs.cameraFov;
+    const fov=plane?prefs.cameraFov+6:prefs.cameraFov*(1-26/73*pose);
     if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
     cam.updateMatrixWorld();
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
@@ -228,16 +287,26 @@ export function countyView(canvas,g,prefs){
     for(const [i,a] of fleet.entries()){
       const vehicle=g.vehicles[i];
       const pos=a.root.position;
-      if(a===self)pos.copy(smooth);else pos.set(vehicle.x,vehicle.y,vehicle.z);
-      a.root.rotation.y=-vehicle.yaw;
+      const location=a===self?vehicle:motion.pose('v'+i,now);
+      if(a===self)pos.copy(smooth);else pos.copy(location);
+      a.root.visible=a===self||pos.distanceToSquared(cam.position)<(far+14)**2;
+      const close=a===self||pos.distanceToSquared(cam.position)<64**2;
+      a.coarse.visible=!close;a.fine.root.visible=close;
+      if(close&&location.speed&&a.fine.spin)a.fine.spin(dt*location.speed);
+      const bearing=a===self?heading:location.yaw;
+      const turn=(bearing-(a.heading??bearing))/Math.max(.01,dt);
+      const bank=flying(vehicle)&&location.y>ground(pos.x,pos.z)+1?-.29:0;
+      a.root.rotation.set(0,-bearing,T.MathUtils.damp(a.root.rotation.z,bank*clamp(turn,-1,1),5,dt),'YXZ');
+      a.heading=bearing;
       if((vehicle.driver||a.moving)&&pos.distanceToSquared(goal)<100**2)shadowDirty=true;
       a.moving=!!vehicle.driver;
       if(a.rotor&&vehicle.driver)a.rotor.rotation[vehicle.kind==='heli'?'y':'z']+=dt*32;
-      if(a.turret)a.turret.rotation.y=vehicle.yaw-(self===a?yaw:g.players.find(b=>b.id===vehicle.driver)?.yaw??vehicle.yaw);
+      if(a.turret)a.turret.rotation.y=bearing-(self===a?yaw:g.players.find(b=>b.id===vehicle.driver)?.yaw??vehicle.yaw);
     }
     for(const [i,a] of depots.entries()){
       const n=g.sites[i].level;
       if(a.level!==n||a.service!==g.sites[i].role){shadowDirty=true;a.level=n}
+      a.flag.parent.visible=distance(p,g.sites[i])<far;
       a.flag.visible=n>0;a.sentry.visible=n>1;a.fort.visible=n>2;
       const service=g.sites[i].role;
       a.role.visible=n>0&&!!service;
@@ -257,7 +326,7 @@ export function countyView(canvas,g,prefs){
       renderer.shadowMap.needsUpdate=true;shadowAt=g.time;shadowDirty=false;
     }
     mask.update(cam.position);
-    woods(p,far,frustum,shadow,mask);
+    woods(cam.position,far,frustum,shadow,mask,day);
     for(const a of actors.values())a.root.visible=false;
     if(g.rescue&&!actors.has(-1)){
       const a=createActor('player',4);actors.set(-1,a);moving.add(a.root);
@@ -269,42 +338,42 @@ export function countyView(canvas,g,prefs){
       a.update(dt,g.time);
     }
     for(const q of g.players){
-      if(q.id===p.id||q.seat>=0||distance(p,q)>230)continue;
-      if(!visible(q.x,q.y,q.z))continue;
+      if(q.id===p.id||q.seat>=0||distance(p,q)>Math.min(230,far))continue;
+      const pose=motion.pose('p'+q.id,now);
+      if(!visible(pose.x,pose.y,pose.z)||cam.position.distanceToSquared(bounds.center)<1.2)continue;
       if(!actors.has(q.id)){
         const a=createActor('player',q.id);actors.set(q.id,a);moving.add(a.root);
       }
       const a=actors.get(q.id);
       a.root.visible=true;
-      const pos=a.root.position;
-      if(!a.seen||pos.distanceToSquared(bounds.center)>36)pos.set(q.x,q.y,q.z);
-      else pos.lerp(goal.set(q.x,q.y,q.z),1-Math.exp(-dt*24));
-      a.seen=true;
-      // Only cluster details smaller than a pixel. Keep the original rig,
-      // materials, colours and every bone for both bots and human players.
-      a.setFar(pos.distanceToSquared(cam.position)>(canvas.height*.013*cam.projectionMatrix.elements[5])**2);
-      a.root.rotation.y=q.bot?q.yaw:PI-q.yaw;
+      const pos=a.root.position.copy(pose);
+      // Use the same rig, textures and bones at both distances.
+      const focus=Math.max(4,canvas.height*(quality>1?.012:.006)*cam.projectionMatrix.elements[5]);
+      a.setFar(pos.distanceToSquared(cam.position)>focus*focus);
+      a.root.rotation.y=q.bot?pose.yaw:PI-pose.yaw;
       a.update(dt,g.time,q.speed,0,0,q.down?1:0);
     }
     for(const [id,a] of actors)if(id!==-1&&!g.players.some(q=>q.id===id)){moving.remove(a.root);a.dispose();actors.delete(id)}
     crowd.begin();distant.begin(day);
     const detail=ratio<.78||quality===0?16:quality>1?39:27;
-    let budget=detail*2;
-    const solo={solo:true};
-    for(const e of g.foes){
-      const x=e.x-p.x,z=e.z-p.z,r=x*x+z*z+(p.y-e.y)**2;
-      if(r>320**2||!visible(e.x,e.y,e.z))continue;
-      if(r>detail*detail||(budget<=0&&r>8**2))distant.add(e,p);
-      else{e.floor=e.y;crowd.add(e,solo,dt);budget--}
+    const budget=detail*2,rangeSq=Math.min(320,far)**2;
+    nearby.length=0;
+    for(const foe of g.foes){
+      const e=motion.pose(foe.id,now);
+      const r=(e.x-p.x)**2+(e.z-p.z)**2+(p.y-e.y)**2;
+      if(r>rangeSq||!visible(e.x,e.y,e.z))continue;
+      if(r>detail*detail)distant.add(e,p);
+      else{e.dist=r;nearby.push(e)}
+    }
+    if(nearby.length>budget)nearby.sort((a,b)=>a.dist-b.dist);
+    for(let i=0;i<nearby.length;i++){
+      if(i<budget)crowd.add(nearby[i],sampled,dt);
+      else distant.add(nearby[i],p);
     }
     crowd.finish();distant.finish();
-    if(oldTime!==g.time){
-      oldTime=g.time;
-      for(const a of g.events)effects.push({a,t:0});
-    }
     sparks.count=0;
     for(let i=effects.length-1;i>=0;i--){
-      const fx=effects[i], [x,y,z,r,ax,ay,az]=fx.a,t=fx.t+=dt;
+      const fx=effects[i], [x,y,z,r,ax,ay,az]=fx.a,t=fx.t;fx.t+=dt;
       if(t>(r>1?.65:.19)){effects.splice(i,1);continue}
       if(sparks.count>=96)continue;
       tmp.position.set(x,y,z);tmp.rotation.set(0,0,0);
@@ -316,16 +385,24 @@ export function countyView(canvas,g,prefs){
       tmp.updateMatrix();sparks.setMatrixAt(sparks.count++,tmp.matrix);
     }
     sparks.instanceMatrix.needsUpdate=true;
-    if(p.shots!==last){
-      last=p.shots;sound(plane?'explosion':v?'sentry':'ripper',.55);if(!v)gear.fire();
+    if(last!==null&&p.shots>last){
+      if(v||p.shots-last>predicted){
+        sound(plane?'explosion':v?'sentry':'ripper',.55);
+        if(!v)gear.fire();
+      }
+      predicted=Math.max(0,predicted-(p.shots-last));
     }
-    if(p.kills!==hits){hits=p.kills;sound('hit',.35)}
+    if(now>forecast+400||v||p.reload)predicted=0;
+    last=p.shots;
+    if(hits!==null&&p.kills>hits)sound('hit',.35);
+    hits=p.kills;
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
     backdrop.draw(cam,vp,!!shadow);
     if(!v&&!p.down&&!p.climb){
       gear.update(dt,{time:g.time,motion:reduced.matches?0:prefs.cameraMotion*(prefs.steady?.25:1),map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});
-      renderer.clearDepth();renderer.render(gear.scene,gear.camera);
+      renderer.clearDepth();
+      renderer.render(gear.scene,gear.camera);
     }
   }
   function labels(g,p,target,canvas,names){
@@ -355,5 +432,5 @@ export function countyView(canvas,g,prefs){
   // the player's own device without collecting any graphics identifiers.
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
   const software=!!debug&&/swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  return {cam,render,resize,labels,software};
+  return {cam,render,resize,labels,software,snapshot,predict,moved};
 }

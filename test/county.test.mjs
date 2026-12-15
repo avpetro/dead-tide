@@ -11,11 +11,13 @@ const hook=registerHooks({
   load(k,ctx,next){return k.startsWith('county:')?{source:modules[k.slice(7)],format:'module',shortCircuit:true}:next(k,ctx)}
 });
 const {county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
-const {places,ground,blocked,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
+const {places,ground,blocked,visible,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
 const {preferences}=await import('tide/settings.js');
 const T=await import('three');
 const {wallMask,sceneryBatches,tiledSurface}=await import('tide/county-batches.js');
 const {countyBackdrop}=await import('tide/county-cache.js');
+const {countyMotion}=await import('tide/county-motion.js');
+const {vehicleBody}=await import('tide/county-vehicles.js');
 hook.deregister();
 const input=(g,p,i)=>tick(g,{[p.id]:{...idle,...i}});
 const stand=(p,a)=>Object.assign(p,{x:a.x,z:a.z,y:a.y??ground(a.x,a.z)});
@@ -40,11 +42,11 @@ test('continuous climb, roof traversal and descent on every route',()=>{
     const start=stair.points[0],end=stair.points.at(-1);
     stand(p,start);assert.equal(action(g,p)?.type,'up',stair.label);
     interact(g,p);
-    for(let i=0;i<165&&p.climb;i++)movePerson(g,p,idle);
+    for(let i=0;i<210&&p.climb;i++)movePerson(g,p,idle);
     movePerson(g,p,idle);
     assert.equal(p.y,end.y,stair.label);
     assert.equal(action(g,p)?.type,'down',stair.label);
-    interact(g,p);for(let i=0;i<165&&p.climb;i++)movePerson(g,p,idle);
+    interact(g,p);for(let i=0;i<210&&p.climb;i++)movePerson(g,p,idle);
     assert.equal(p.y,start.y);assert.ok(distance(p,start)<.01);
   }
   stand(p,{x:814,y:32,z:864});
@@ -284,4 +286,96 @@ test('a stationary county view reuses depth while motion, shadows, lighting and 
   scene.backgroundIntensity=.5;cache.draw(cam,matrix,false);
   cache.invalidate();cache.draw(cam,matrix,false);
   assert.equal(fresh,7);assert.ok(world.visible&&actors.visible&&scene.background===sky);
+});
+
+test('walk up and down every switchback with movement alone, including all 16 town roofs',()=>{
+  assert.equal(stairs.filter(s=>s.label==='Roof').length,16);
+  const g=county(),p=join(g,'Hiker');
+  for(const s of stairs){
+    stand(p,s.points[0]);
+    for(const to of [...s.points.slice(1),...s.points.slice(0,-1).reverse()]){
+      const dx=to.x-p.x,dz=to.z-p.z,yaw=Math.atan2(dx,-dz);
+      let remain=Math.hypot(dx,dz);
+      while(remain>1e-6){
+        const dt=Math.min(.05,remain/5.15),before=p.y;
+        movePerson(g,p,{...idle,yaw,f:1},dt);
+        assert.ok(Math.abs(p.y-before)<.22,JSON.stringify([s.label,before,p.y,to]));
+        remain-=dt*5.15;
+      }
+      assert.ok(distance(p,to)<.01&&Math.abs(p.y-to.y)<.01,JSON.stringify([s.label,p.x,p.z,p.y,to]));
+    }
+  }
+});
+
+test('a quick tap during recovery is used once and an empty magazine starts reloading',()=>{
+  const g=county(),p=join(g,'Scout');
+  input(g,p,{fire:true});
+  input(g,p,cleanInput({...idle,fire:true,tap:true}));
+  for(let i=0;i<6;i++)input(g,p,{});
+  assert.equal(p.shots,2);
+  p.ammo=1;
+  input(g,p,{fire:true});
+  assert.ok(p.reload>0);
+  for(let i=0;i<32;i++)input(g,p,{});
+  assert.equal(p.ammo,36);
+  assert.equal(p.shots,3);
+});
+
+test('remote strides and steering interpolate across wraps at 20, 10 and 5 Hz without changing snapshots',()=>{
+  for(const interval of [50,100,200]){
+    const motion=countyMotion();
+    const e={id:11,x:0,y:0,z:3,yaw:3.1,gait:.9,speed:2,kind:'walker'};
+    const g={time:1,players:[],vehicles:[],foes:[e]};
+    motion.sample(g,0);
+    assert.equal(motion.pose(11,1).x,0);
+    const newer={...g,time:1+interval*.001,foes:[{...e,x:1,y:1,yaw:-3.1,gait:.1}]};
+    assert.ok(motion.sample(newer,interval));
+    const mid=motion.pose(11,interval*1.5);
+    assert.ok(Math.abs(mid.x-.5)<1e-6&&mid.y===mid.floor);
+    assert.ok(Math.abs(mid.yaw-Math.PI)<1e-6);
+    assert.ok(Math.min(mid.gait,1-mid.gait)<1e-6);
+    assert.equal(newer.foes[0].x,1);
+    assert.equal(motion.sample(newer,interval*1.8),false);
+    assert.equal(motion.pose(11,interval*2).x,1);
+    newer.time+=interval*.001;newer.foes[0].x=400;
+    motion.sample(newer,interval*2);
+    assert.equal(motion.pose(11,interval*2).x,400);
+  }
+});
+
+test('all nine close vehicle models have finite bounds with one body and at most one wheel batch',()=>{
+  const fleet=county().vehicles;
+  assert.equal(fleet.length,9);
+  for(const {kind} of fleet){
+    const {root,spin}=vehicleBody(kind);
+    assert.ok(root.children.length<=2);
+    for(const mesh of root.children){
+      const r=mesh.geometry.boundingSphere.radius;
+      assert.ok(Number.isFinite(r)&&r>0&&r<9,kind);
+    }
+    if(spin){
+      const m=root.children[1].instanceMatrix;
+      const before=m.array.slice();
+      spin(.4);
+      assert.notDeepEqual(m.array,before);
+      assert.ok(m.array.every(Number.isFinite));
+    }
+  }
+});
+
+test('a line below a ceiling is clear, a solid wall still blocks it',()=>{
+  const a={x:400,z:468,y:5.3};
+  assert.ok(visible(a,{x:408,z:468,y:a.y},1.62,1.62));
+  assert.ok(!visible(a,{x:415,z:468,y:a.y},1.62,1.62));
+  // The thin back wall crosses the line between sample points.
+  assert.ok(!visible({x:400,z:455.25,y:0},{x:400,z:453.75,y:0}));
+  assert.ok(visible({x:400,z:479,y:0},{x:400,z:485,y:0}));
+});
+
+test('county draw distance persists and invalid values return to Automatic',()=>{
+  const load=value=>preferences((key,initial)=>key==='visibility'?value:initial,true).visibility;
+  assert.equal(load('250'),250);
+  assert.equal(load('1100'),1100);
+  assert.equal(load('0'),0);
+  assert.equal(load('n/a'),0);
 });

@@ -6,7 +6,7 @@ import {packProp,installPacks} from 'tide/packs.js';
 import {places,roads,fields,river,width,ground,trees,random,buildings,walls,stairs,decks,caches,nearRoad,water} from 'tide/county-land.js';
 
 const PI=Math.PI,metal=0x34434a,cream=0xf2dfa8,timber=0x73472c,gold=0xffae2c,teal=0x12544f;
-const geometries={box:new T.BoxGeometry(),round:new T.CylinderGeometry(.5,.5,1,12),pine:new T.ConeGeometry(.5,1,7),crown:new T.DodecahedronGeometry(.5)};
+const geometries={box:new T.BoxGeometry(),round:new T.CylinderGeometry(.5,.5,1,12)};
 const matCache=new Map();
 function material(key){
   if(!matCache.has(key)){
@@ -53,7 +53,7 @@ export function batch(root){
   }
   return {box,part,beam,finish};
 }
-function landscape(scene){
+function landscape(scene,sky){
   const rng=random(1984),geo=new T.PlaneGeometry(3200,3200,160,160);
   geo.rotateX(-PI/2);geo.translate(1000,-.025,1000);
   const pos=geo.attributes.position,colors=[];
@@ -68,14 +68,33 @@ function landscape(scene){
   tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(400,400);tex.anisotropy=4;
   const land=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex,vertexColors:true}));
   land.receiveShadow=true;scene.add(land);
-  const riverMesh=new T.BufferGeometry(),coords=[],indices=[];
+  const riverMesh=new T.BufferGeometry(),coords=[],indices=[],uv=[];
   for(let i=0;i<=420;i++){
     const z=i*5-50;
-    for(const a of [-1,1])coords.push(river(z)+a*(width(z)+2),.014,z);
+    for(const a of [-1,1]){
+      const x=river(z)+a*(width(z)+2);
+      coords.push(x,.014,z);uv.push(x/17,z/8);
+    }
     if(i){const k=2*i;indices.push(k-2,k,k-1,k-1,k,k+1)}
   }
   riverMesh.setAttribute('position',new T.Float32BufferAttribute(coords,3));riverMesh.setIndex(indices);riverMesh.computeVertexNormals();
-  const lake=new T.Mesh(riverMesh,new T.MeshPhongMaterial({color:0x2d8192,specular:0xffeacc,shininess:30}));
+  riverMesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const ripple=new T.TextureLoader().load(window.art.NormalGL);
+  ripple.wrapS=ripple.wrapT=T.RepeatWrapping;
+  const surface=new T.MeshPhongMaterial({color:0x215561,specular:0xe2c494,shininess:42,normalMap:ripple});
+  surface.normalScale.set(.52,.38);
+  // Reflect the existing panorama into the ripples. No extra scene pass.
+  surface.onBeforeCompile=s=>{
+    s.uniforms.panorama={value:sky};
+    s.fragmentShader='uniform sampler2D panorama;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 eye=normalize(vViewPosition);
+      vec3 reflected=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+      vec3 glint=texture2D(panorama,equirectUv(reflected)).rgb;
+      float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),3.);
+      outgoingLight+=glint*(.15+.5*fresnel)*max(.08,reflectedLight.indirectDiffuse.g*4.);
+      #include <opaque_fragment>`);
+  };
+  const lake=new T.Mesh(riverMesh,surface);
   scene.add(lake);
   const {box,part,finish}=batch(scene);
   // Gravel shoulders and the wider Millbrook street grid.
@@ -152,21 +171,21 @@ function landscape(scene){
   const surfaces=[tiledSurface(land,160),tiledSurface(ridge,270),tiledSurface(lake,160)];
   return frustum=>{for(const update of surfaces)update(frustum)};
 }
-// Coarse tree cover persists for high-altitude views. Detailed nearby
-// canopies are allocated only in the moving ring around the camera.
-function grove(root,items){
+// Build shared canopy and trunk batches once for the entire county.
+function grove(root,items,detail=false){
   const tr=new T.Object3D();
   for(const fall of [false,true]){
     const rows=items.filter(a=>a.fall===fall);
+    const name='botany-'+(fall?'elm':'fir')+(detail?'':'-far');
     if(!rows.length)continue;
     for(const leaf of [false,true]){
-      const geo=districtMesh('botany-'+(fall?'elm-far':'fir-far')+(leaf?'-leaves':'-wood'));
+      const geo=districtMesh(name+(leaf?'-leaves':'-wood'));
       const mesh=new T.InstancedMesh(geo,leaf?foliage:bark,rows.length);
       mesh.castShadow=mesh.receiveShadow=true;
       rows.forEach(({x,z,h},i)=>{
         tr.position.set(x,ground(x,z)-.13,z);
         tr.scale.setScalar(h/geo.boundingBox.max.y);
-        if(!leaf)tr.scale.multiplyScalar(geo.boundingBox.max.y/districtMesh('botany-'+(fall?'elm-far':'fir-far')+'-leaves').boundingBox.max.y);
+        if(!leaf)tr.scale.multiplyScalar(geo.boundingBox.max.y/districtMesh(name+'-leaves').boundingBox.max.y);
         tr.rotation.y=x*.84;tr.updateMatrix();
         mesh.setMatrixAt(i,tr.matrix);
         mesh.setColorAt(i,new T.Color(leaf?fall?0xffb646:0xb1ccac:0xc7b49b));
@@ -176,32 +195,61 @@ function grove(root,items){
   }
 }
 const foliage=canopyMaterial(false),bark=new T.MeshLambertMaterial({vertexColors:true});
-function forest(scene){
-  const tiles=new Map();
-  for(const a of trees){
-    const key=Math.floor(a.x/200)*10+Math.floor(a.z/200);
-    if(!tiles.has(key))tiles.set(key,{x:Math.floor(a.x/200)*200+100,z:Math.floor(a.z/200)*200+100,items:[]});
-    tiles.get(key).items.push(a);
-  }
-  function make(tile,detail){
-    const root=new T.Group(),b=batch(root);
-    if(detail)grove(root,tile.items);
-    else for(const {x,z,h,fall} of tile.items){
-      const y=ground(x,z),kind=fall?'crown':'pine',base=fall?(h>12?0xe39834:0xce602d):h>11?0x25513e:0x416343;
-      b.part(kind,x,y+h*.64,z,h*.5,h*.78,h*.5,base,0,x);
-      b.box(x,y+h*.16,z,.61,h*.4,.61,0x51362b);
+// The distant treeline is a view of the same Blender trees used up close.
+// Bake it once after the leaf atlas loads. Turning the camera or crossing a
+// sector never constructs a new mesh or decodes another image.
+function forest(scene,renderer){
+  const near=new T.Group();
+  near.userData.trees=true;scene.add(near);
+  grove(near,trees);
+  const target=new T.WebGLRenderTarget(1024,512,{minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
+  const mat=new T.MeshBasicMaterial({map:target.texture,alphaTest:.35});
+  // Each plane stays upright, and turns toward the eye. Tilt the crown
+  // toward an aircraft so that the trees keep their footprint from above.
+  mat.onBeforeCompile=s=>{
+    s.vertexShader=s.vertexShader.replace('#include <project_vertex>',`
+      vec3 base=instanceMatrix[3].xyz;
+      vec3 toEye=cameraPosition-base;
+      vec3 side=normalize(vec3(toEye.z+.0001,0.,-toEye.x));
+      vec3 top=normalize(cross(normalize(toEye),side));
+      float h=instanceMatrix[1].y;
+      vec3 pos=base+h*(side*position.x+mix(vec3(0.,1.,0.),top,.75)*position.y);
+      vec4 mvPosition=viewMatrix*vec4(pos,1.);
+      gl_Position=projectionMatrix*mvPosition;`);
+  };
+  const matrix=new T.Matrix4(),color=new T.Color();
+  for(const fall of [false,true]){
+    const rows=trees.filter(a=>a.fall===fall);
+    const geo=new T.PlaneGeometry(1.25,1.25);
+    geo.translate(0,.5,0);
+    const uv=geo.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setX(i,(uv.getX(i)+(fall?1:0))*.5);
+    const mesh=new T.InstancedMesh(geo,mat,rows.length);
+    mesh.name='County treeline';
+    for(const [i,a] of rows.entries()){
+      matrix.makeScale(a.h,a.h,a.h);matrix.setPosition(a.x,ground(a.x,a.z)-.13,a.z);
+      mesh.setMatrixAt(i,matrix);
+      mesh.setColorAt(i,color.setScalar(.94+.15*Math.sin(a.z*4+a.x)));
     }
-    b.finish(detail);scene.add(root);return root;
+    scene.add(mesh);
   }
-  for(const a of tiles.values())a.low=make(a,false);
-  return (p,far)=>{
-    let loaded=0;
-    for(const a of tiles.values()){
-      const r=Math.hypot(p.x-a.x,p.z-a.z);
-      if(r<190&&!a.high&&loaded<2){a.high=make(a,true);loaded++}
-      if(r>225&&a.high){scene.remove(a.high);for(const m of a.high.children)m.dispose();a.high=null}
-      a.low.visible=!a.high&&r<far+150;
-    }
+  let ready=false;
+  function bake(){
+    const stage=new T.Scene(),cam=new T.OrthographicCamera(-10,30,18,-2,.1,90);
+    cam.position.z=35;
+    const sun=new T.DirectionalLight(0xffdeae,2.9);sun.position.set(-4,7,4);
+    stage.add(sun,new T.HemisphereLight(0xfff5e1,0x879da4,1.86));
+    grove(stage,[{x:0,z:0,h:16,fall:false},{x:20,z:0,h:16,fall:true}]);
+    renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();
+    renderer.render(stage,cam);
+    renderer.setRenderTarget(null);renderer.setClearColor(0,1);
+    for(const child of stage.children)if(child.isInstancedMesh)child.dispose();
+    ready=true;
+  }
+  return day=>{
+    if(!ready&&foliage.map.image?.width)bake();
+    mat.color.setScalar(.25+.75*day);
+    return ready;
   };
 }
 function construction(scene){
@@ -267,7 +315,7 @@ function construction(scene){
     if(city){
       if(type==='city'){
         const cloth=[teal,0xc56038,0xa79850,0x344c60][Math.floor(rng()*4)];
-        box(x,3.6,z+d/2+1.5,13,.2,3,cloth,.18);
+        box(x,3.6,z+d/2+.53,13,.2,1.05,cloth,.18);
         for(const j of [-14,-8,8,14]){
           box(x+j,1.65,z+d/2+.43,4.85,3.1,.25,0x4a6c78);
           box(x+j,1.65,z+d/2+.62,.14,3.1,.18,cream);
@@ -328,25 +376,45 @@ function construction(scene){
       for(let i=0;i<=a.w;i+=4)box(a.x-a.w/2+i,a.y+.51,a.z+s*1.88,.18,1,.18,timber);
     }
   }
+  const steps=new T.Group();
+  steps.userData.range=145;scene.add(steps);
+  const stair=batch(steps);
   for(const {points} of stairs){
+    const base=points[0];
+    // Yellow threshold stripes and a rail light mark each usable entrance.
+    for(let j=0;j<3;j++)box(base.x-.24-j*.23,base.y+.035,base.z,.12,.03,2.15,gold);
     for(let i=1;i<points.length;i++){
-      const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,n=dx?19:1;
-      for(let j=0;j<n;j++){
-        const t=(j+.5)/n;
-        box(a.x+dx*t,a.y+(b.y-a.y)*t-.12,a.z+dz*t,dx?.55:2.2,.26,dx?2.1:Math.abs(dz)+1.6,0x998069);
-      }
-      if(dx){
-        for(const s of [-1,1]){
-          beam([a.x,a.y+1,a.z+s],[b.x,b.y+1,b.z+s],.086,metal);
-          for(let j=0;j<=4;j++)box(a.x+dx*j/4,a.y+.5+j,a.z+dz*j/4,.092,1.1,.092,metal);
+      const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z;
+      if(!dx){
+        const side=a.x>base.x?1:-1;
+        box(a.x+side,b.y-.13,(a.z+b.z)/2,2.2,.26,Math.abs(dz)+2.1,timber,0,0,0,'distressed_painted_planks');
+        if(i!==points.length-1){
+          box(a.x+2*side,b.y+.94,(a.z+b.z)/2,.1,.12,Math.abs(dz)+2,metal);
         }
-        box(b.x,b.y-.13,b.z,2.12,.26,2.15,timber);lamp(b.x,b.y+1.07,b.z+1,.21,.24);
+        continue;
       }
+      for(let j=0;j<20;j++){
+        const t=(j+.5)/20;
+        stair.box(a.x+dx*t,a.y+4*t-.09,a.z,.405,.21,2.1,j===0||j===19?gold:0xad9476);
+      }
+      // Stringers give the silhouette continuity beyond the tread range.
+      for(const side of [-1,1]){
+        const z=a.z+side;
+        beam([a.x,a.y-.14,z],[b.x,b.y-.14,z],.18,metal);
+        stair.beam([a.x,a.y+1,z],[b.x,b.y+1,z],.08,metal);
+        for(let j=0;j<=4;j++)stair.box(a.x+dx*j/4,a.y+.5+j,z,.08,1.06,.08,metal);
+      }
+      lamp(b.x,b.y+1.07,b.z+1,.17,.17);
     }
   }
+  stair.finish();
   for(const sx of [814,926]){
     for(const side of [-1,1]){
-      box(sx,32.62,864+side*17,36,1.24,.28,0xb98667);
+      if(side<0)box(sx,32.62,847,36,1.24,.28,0xb98667);
+      else{
+        box(sx-11.7,32.62,881,12.6,1.24,.28,0xb98667);
+        box(sx+7.7,32.62,881,20.6,1.24,.28,0xb98667);
+      }
       box(sx+side*17.5,32.62,854,.33,1.24,15,0xb98667);
     }
     prop('tent',sx+3,32,854,2.75);prop('sofa',sx-7,32,860,1.2);
@@ -361,7 +429,7 @@ function construction(scene){
     }
   }
   for(const [x,y,z] of [[1680,109,360],[423,20,468],[1570,24,1478]]){
-    for(const s of [-1,1])for(const t of [-1,1])box(x+s*4,y+1.6,z+t*4,.25,3.2,.25,timber);
+    for(const s of [-1,1])for(const t of [-1,1])box(x+s*5.2,y+1.6,z+t*4,.25,3.2,.25,timber);
     box(x,y+3.25,z,9.5,.45,9.5,teal);box(x,y+5,z,.11,5,.11,metal);
     box(x,y+.56,z-4,8,1.12,.26,teal);lamp(x,y+2.9,z);
     prop('table',x+1,y,z-2,.91);prop('radio',x+1,y+.93,z-2,.46);
@@ -423,16 +491,22 @@ function construction(scene){
     if((x>392&&x<408)||z<483&&x>380&&x<420)continue;
     prop('grass',x,0,z,.12+rng()*.38,rng()*6);
   }
-  grove(scene,accents);
+  grove(scene,accents,true);
   b.finish();for(const group of clutter)installPacks(group,{id:'county'});
   return p=>clutter.forEach((group,i)=>{
     group.visible=Math.hypot(p.x-places[i].x,p.z-places[i].z)<places[i].radius+180;
   });
 }
-export function buildWorld(scene){
-  const surfaces=landscape(scene),sites=construction(scene),woods=forest(scene);
+export function buildWorld(scene,renderer,sky){
+  const surfaces=landscape(scene,sky),sites=construction(scene),woods=forest(scene,renderer);
   const batches=sceneryBatches(scene);
-  return (p,far,frustum,shadow,mask)=>{
-    sites(p);woods(p,far);surfaces(frustum);batches(frustum,shadow,mask);
+  const local=new T.Frustum();
+  return (eye,far,frustum,shadow,mask,day)=>{
+    // Match the actual culling plane to the atmospheric fade. Keep the
+    // mountain backdrop and the terrain extending under the horizon.
+    local.copy(frustum);
+    local.planes[4].constant=far-local.planes[4].normal.dot(eye);
+    sites(eye);surfaces(frustum);
+    batches(local,shadow,mask,eye,woods(day));
   };
 }
