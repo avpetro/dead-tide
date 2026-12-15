@@ -40,6 +40,7 @@ export function encodeHorde(enemies){
   return enemies.map(e=>{
     const a=[e.id,e.kind,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack,e.gait,e.climb];
     let flags=(e.burning?1:0)|(e.chilled?2:0);
+    if(e.kind==='canker'&&e.bloom)flags|=4;
     if(e.kind==='warden'){
       a.push(e.hp,e.max,e.charge,e.rest);
       // Preserve the two effect bits and the old 16-column delta ceiling.
@@ -54,7 +55,7 @@ export function encodeHorde(enemies){
   });
 }
 const strains=[undefined,'breaker','brood','maw'];
-const specialKinds=new Set(['blister','wretch','reel','skitter']);
+const specialKinds=new Set(['blister','wretch','reel','skitter','canker']);
 export function decodeHorde(rows){
   if(!Array.isArray(rows)||rows.length>MAX_HORDE)return null;
   return rows.map(a=>{
@@ -64,7 +65,7 @@ export function decodeHorde(rows){
     if(![id,x,z,floor,yaw,speed,hurt,attack].every(Number.isFinite))return null;
     const e={id,kind,x,z,floor,yaw,speed,hurt,attack,gait:gait??undefined,climb:climb??undefined};
     const boss=kind==='warden',flags=a[boss?15:11]??0;
-    if(!Number.isInteger(flags)||flags<0||flags>(boss?255:3))return null;
+    if(!Number.isInteger(flags)||flags<0||flags>(boss?255:kind==='canker'?7:3))return null;
     if(boss){
       Object.assign(e,{hp,max,charge,rest:rest??undefined});
       if(flags>>4&&!(flags&12))return null;
@@ -76,6 +77,7 @@ export function decodeHorde(rows){
       if(a[14]!=null)e.prey=a[14];
       if(a[15]!=null)e.aimRange=a[15];
     }
+    if(kind==='canker'&&(flags&4))e.bloom=true;
     if(flags&1)e.burning=true;
     if(flags&2)e.chilled=true;
     return e;

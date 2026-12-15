@@ -23,6 +23,7 @@ function siteCode(key){
 const num=x=>Number.isFinite(x)?x:0;
 export function apply(room,p,m,bufferSize=5){
   if(m.type==='customize'||m.type==='standby')return room.customize(p,m);
+  if(m.type==='difficulty')return room.changeDifficulty(p,m.difficulty);
   if(m.type==='emote')room.emote(p,m.emote);
   if(m.type==='mark')room.mark(p);
   if(m.type==='interact')room.interact(p,m);
@@ -188,8 +189,10 @@ export function createLink(){
     const m=JSON.parse(raw);
     if(m.type==='enter'){enter(m);return}
     if(room){
-      apply(room,self,m);
-      if(room.solo&&m.type==='start')deliver(room.state());
+      const changed=apply(room,self,m);
+      // The solo frame clock stops in the pause menu. Confirm a changed
+      // setting there immediately without advancing the simulation.
+      if(room.solo&&(m.type==='start'||m.type==='difficulty'&&changed))deliver(room.state());
     }
     else if(channel?.open)channel.send(raw)
   }};

@@ -1,3 +1,4 @@
+import {cankerStep} from 'tide/canker.js';
 import {saveMatch,restoreMatch} from 'tide/checkpoint.js';
 import {swimDepth} from 'tide/moat.js';
 import {initBridges,serviceBridges,crankBridge,bridgeState,damageBridge,tickBridges} from 'tide/drawbridges.js';
@@ -9,7 +10,7 @@ import {generatorTarget,maintain,attackCore,coreState} from 'tide/stronghold.js'
 import {reelTarget} from 'tide/reel.js';
 import {workPost,tickPosts,bankState,resetPosts} from 'tide/holdouts.js';
 import {operationAction,operationState,beginEvac,signal,initOperation,tickOperation,lateSpawn,protectedBar} from 'tide/operations.js';
-import {roomOptions,resupplySeconds} from 'tide/schedule.js';
+import {roomOptions,resupplySeconds,difficultyInfo,difficulties} from 'tide/schedule.js';
 import {atStore} from 'tide/stores.js';
 import {finishBy} from 'tide/finishes.js';
 import {resetRuins,tickRuins,chipStructure} from 'tide/ruins.js';
@@ -144,7 +145,7 @@ function init(p,hunt,arena){
   Object.assign(p,{x,y:0,z,floor:0,vx:0,vy:0,vz:0,ledge:0,queuedJump:0,gaps:0,yaw:0,pitch:0,hp:100,speed:0,
     primarySlot:hunt?2:1,gun:hunt?'ripper':'spark',loadout:[gunState('spark',p.finish),gunState('ripper',p.finish)],readyAt:{},reload:0,reloadSeq:0,
     bag:freshBag(),cacheWave:0,itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
-    meleeUntil:0,points:startingCredits(hunt,arena.id),squadCash:0,held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
+    meleeUntil:0,points:startingCredits(hunt,arena.id),squadCash:0,cashAtRisk:null,held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
     inventory:{},queue:[],input:{...idle},aimHeld:false,ack:0,revive:0,swap:0,missed:0});
   for(const clip of p.loadout)p.inventory[clip.id]=clip;
   initKit(p);
@@ -216,6 +217,26 @@ export class Match{
     }
   }
   configure(m){this.options=roomOptions(m,this.arena.id,this.hunt)}
+  changeDifficulty(p,difficulty){
+    const opts=this.options;
+    if(p.id!==this.host||this.players.get(p.id)!==p||opts.weekly||
+       !['wave','break'].includes(this.phase)||!difficulties.includes(difficulty)||
+       difficulty===opts.difficulty)return false;
+    // Keep the same health fraction for every survivor of a difficulty
+    // change. Multiply by exact powers of two so toggling cannot heal,
+    // kill or round away a partially damaged enemy, even at one HP.
+    const lowest=opts.recordDifficulty||opts.difficulty;
+    const previous=difficultyFor(this);
+    this.options={...opts,difficulty};
+    const scale=difficultyFor(this).health/previous.health;
+    if(scale!==1)for(const e of this.foes)if(e.hp>0){
+      e.hp*=scale;e.max*=scale;
+    }
+    if(this.wave>0)this.options.recordDifficulty=
+      difficulties.indexOf(difficulty)<difficulties.indexOf(lowest)?difficulty:lowest;
+    this.emit('dispatch',{text:'Difficulty changed to '+difficultyInfo[difficulty][0]});
+    return true;
+  }
   emote(p,kind){
     if(!['wave','break'].includes(this.phase)||this.paused||this.shopping||p.hp<=0||p.held||p.nextEmote>this.age)return;
     if(!['wave','laugh','flip','moon','dance','salute','heart','panic'].includes(kind))return;
@@ -311,6 +332,11 @@ export class Match{
     for(const p of this.players.values())init(p,this.hunt,this.arena);
     resetRuins(this);
     this.wires=[];this.flying=[];this.lures=[];this.supports=[];this.director=null;
+    // A rematch starts at the last selected setting with a fresh record.
+    if(this.options.recordDifficulty){
+      this.options={...this.options};
+      delete this.options.recordDifficulty;
+    }
     if(this.phase!=='lobby'&&!this.options.weekly){
       this.options={...this.options,seed:(this.options.seed+0x9e3779b9)>>>0};
     }
@@ -482,6 +508,7 @@ export class Match{
     if(e.strain==='breaker'&&e.rest>0)raw*=1.42;
     const dealt=boostedDamage(raw*(head?(e.kind==='warden'||e.kind==='wretch'?1.75:2.45):1),this.buffs);
     e.hp-=dealt;e.hurt=.18;
+    if(head&&e.spit&&dealt>0)e.spit.interrupted=true;
     if(e.kind==='wretch'&&raw>0)wakeWretch(this,e,p);
     if(e.hp<=0){
       onSlain(this,e,p);
@@ -507,7 +534,7 @@ export class Match{
         }
       }
       if(boss){this.emit('blast',{x:e.x,z:e.z,floor:e.floor});this.emit('vanquish',{strain:e.strain});this.bossDefeated=true}
-      this.emit('kill',{id:p.id,e:e.id,x:e.x,z:e.z,kind:e.kind,strain:e.strain,head,bonus,assisted,cause});
+      this.emit('kill',{id:p.id,e:e.id,x:e.x,z:e.z,kind:e.kind,bloom:e.bloom,strain:e.strain,head,bonus,assisted,cause});
       // A squad shares one drop budget. Extra players no longer trigger
       // a flurry of guaranteed pickups on their individual third kills.
       if(boss||(!this.items.length&&this.age>=this.nextDrop&&draw(this,6,e.order??e.id)<.05)){
@@ -593,7 +620,7 @@ export class Match{
     this.phase='wave';this.wave++;keepWave(this);
     this.total=this.left=this.hunt?6+size*3:waveSize(this.wave,size,this.keep);
     this.run.bossAt=opening(this,this.wave);this.run.bossSpawned=false;
-    this.run.size=size;this.run.warned=false;this.run.progress=0;
+    this.run.size=size;this.run.cankers=0;this.run.warned=false;this.run.progress=0;
     this.run.base=this.total;this.run.half=Math.ceil(this.total/2);
     this.bossDefeated=false;
     const card=waveCard(this,this.wave),twist=this.run.twists[this.wave];
@@ -633,17 +660,19 @@ export class Match{
     }
     const kind=roleAt(this,this.wave,this.spawned),boss=kind==='warden';
     const quick=kind==='runner'||kind==='sprinter',brute=kind==='brute';
-    const rank=difficultyFor(this).rank;
-    // Once file size and the active limit plateau, keep raising the
-    // challenge without adding more actors or lengthening the queue.
+    const level=difficultyFor(this);
+    // Impossible scales the entire baseline, including bosses and specials.
+    const rank=level.health===2?0:level.rank;
+    // Once the active limit plateaus, increase health gradually
+    // as the reserve queue continues to grow.
     const endurance=this.keep?Math.max(0,this.wave-17):0;
     const vitality=70+Math.min(this.wave-1,16)*12+Math.min(35,endurance)*2+Math.round(35*Math.log1p(endurance*.2));
     const mutation=mutations[kind],strain=boss?bossType(this,this.wave):undefined;
     // Ease into a full-strength Wretch over the first five Station waves.
     const resilience=this.keep&&kind==='wretch'?.56+.11*clamp(this.wave-1,0,4):1;
-    const hp=boss?Math.round((this.hunt?3950:Math.min(9700,3080+this.wave*345))*
+    const hp=level.health*(boss?Math.round((this.hunt?3950:Math.min(9700,3080+this.wave*345))*
       (1+.68*(this.players.size-1))*(1+.08*rank)):
-      Math.round(vitality*resilience*(mutation?mutation.hp*(1+(this.players.size-1)*(kind==='wretch'?.26:.12)):(brute?3.6:quick?.8:1)));
+      Math.round(vitality*resilience*(mutation?mutation.hp*(1+(this.players.size-1)*(kind==='wretch'?.26:.12)):(brute?3.6:quick?.8:1))));
     const growth=Math.min((this.wave-1)*.264,2.72);
     const pace=boss?(strain==='breaker'?2.91:strain==='brood'?2.55:3.19)+rank*.13:
       (mutation?.pace??(quick?3.42:brute?1.37:1.46))+
@@ -655,6 +684,11 @@ export class Match{
     }
     const foe={id:++this.uid,...packPosition(pack),focus:pack.focus,order:this.spawned,
       hp,max:hp,charge:0,rest:0,shock:2.5,stage:boss?1:0,kind,strain,pace,attack:0,speed:0,hurt:0,cool:0,repath:0};
+    if(kind==='canker'){
+      // In the late game alternate wider blasts with the original lob.
+      if(this.wave>=7&&(this.run.cankers||0)%2===0)foe.bloom=true;
+      this.run.cankers=(this.run.cankers||0)+1;
+    }
     this.foes.push(foe);spawnCue(this,foe);
     this.left--;this.spawned++;pack.count--;
     if(!this.extracting)this.run.progress+=1/this.run.base;
@@ -682,8 +716,13 @@ export class Match{
     if(!p.hp)this.downPlayer(p);
   }
   downPlayer(p){
+    // Reserve the loss once, against money actually held at the knockout.
+    // New team earnings and already-paid orders are never taxed retroactively.
+    if(p.cashAtRisk!=null)return;
+    p.cashAtRisk=Math.round(p.points*.75);
+    p.points-=p.cashAtRisk;
     breakHold(this,p);p.post=null;p.splatterUntil=0;
-    p.hp=0;p.shove=null;p.held=0;p.emote='';p.crouch=0;p.queue=[];p.missed=p.gaps=0;p.vx=p.vz=p.speed=p.queuedJump=p.ledge=0;p.input={...idle};p.aimHeld=false;this.emit('down',{id:p.id,name:p.name});
+    p.hp=0;p.shove=null;p.held=0;p.emote='';p.crouch=0;p.queue=[];p.missed=p.gaps=0;p.vx=p.vz=p.speed=p.queuedJump=p.ledge=0;p.input={...idle};p.aimHeld=false;this.emit('down',{id:p.id,name:p.name,loss:p.cashAtRisk});
   }
   special(e,alive,t,d){return bossStep(this,e,alive,t,d)}
   chase(e,alive){
@@ -751,6 +790,7 @@ export class Match{
       }
     }
     if(t.core&&attackCore(this,e,t))return;
+    if(e.kind==='canker'&&cankerStep(this,e))return;
     if(mutationStep(this,e,t,d,DT*pace))return;
     if(e.kind==='reel'&&!e.crossing){
       const perch=reelTarget(this,e,t,d);
@@ -836,7 +876,7 @@ export class Match{
       const speed=e.pace+clamp((d-11)/(closing?9:22),0,1)*Math.max(0,travel-e.pace);
       if(e.kind==='walker'&&e.hurt>0&&twistAt(this)==='Second wind')e.sprintTo=this.age+1.6;
       const boost=e.stage===3?1.41:e.stage===2?1.16:e.sprintTo>this.age?1.62:1;
-      e.speed=speed*drag*strideFactor(e,this.age)*boost*pace*(e.hurt>0?e.awake?.93:mutations[e.kind]?.82:.52:1);
+      e.speed=speed*drag*difficultyFor(this).pursuit*strideFactor(e,this.age)*boost*pace*(e.hurt>0?e.awake?.93:mutations[e.kind]?.82:.52:1);
     }
     if(e.attack>0&&e.attack<.21&&e.victim){
       const p=this.players.get(e.victim);e.victim=null;
@@ -1042,8 +1082,9 @@ export class Match{
         resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=resupplySeconds(this.arena.id,this.options.difficulty);this.alarm=0;this.alarmUsed=false;
         const bonus=this.keep?Math.min(1000,500+50*this.wave):350;
         const shares=all.length>1?Object.fromEntries(all.map(p=>[p.slot,p.squadCash??0])):undefined;
-        this.emit('clear',{wave:this.wave,bonus,shares});
-        for(const p of all){p.hp=100;p.points+=bonus;p.revive=0;p.grace=3;
+        const losses=Object.fromEntries(all.filter(p=>p.cashAtRisk).map(p=>[p.slot,p.cashAtRisk]));
+        this.emit('clear',{wave:this.wave,bonus,shares,losses});
+        for(const p of all){p.cashAtRisk=null;p.hp=100;p.points+=bonus;p.revive=0;p.grace=3;
           for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
       }
     }
@@ -1061,8 +1102,8 @@ export class Match{
       supports:this.supports.map(s=>({...s,life:round(s.life),arrive:round(s.arrive)})),
       title:this.waveTitle,total:this.total,relay:null,pressure:pressureState(this),
       left:this.foes.length+this.left,age:round(this.age),buffs:{...this.buffs},items:this.items,
-      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
-      enemies:this.foes.map(e=>({id:e.id,burning:e.burn?true:undefined,chilled:e.chillUntil>this.age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
+      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,cashAtRisk:p.cashAtRisk||0,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
+      enemies:this.foes.map(e=>({id:e.id,bloom:e.bloom,burning:e.burn?true:undefined,chilled:e.chillUntil>this.age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
         floor:round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),x:round(e.x),z:round(e.z),yaw:round(e.yaw),kind:e.kind,gait:e.pose?round(e.pose.cycle):undefined,climb:e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined,...(e.kind==='warden'?{hp:Math.ceil(e.hp),max:e.max,duck:e.duck||undefined,charge:round(e.charge),rest:e.rest>0?round(e.rest):undefined}:{}),speed:round(e.speed),hurt:round(e.hurt),attack:round(e.attack)})),
       events:this.events.splice(0)};
   }
