@@ -1,4 +1,4 @@
-# Dead Tide v1.4
+# Dead Tide v1.5
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -33,12 +33,14 @@ Hits leave a brief blood splash on the side that took the hit. The edges pulse w
 
 ### Earning cash
 
+Going down puts 75% of the cash you were holding at risk, rounded to the nearest dollar. Revive before the wave ends to recover it. An automatic respawn forfeits it. You keep later squad earnings and the full wave bonus. A disconnect alone costs nothing.
+
 Blackpine starts each survivor with enough for a $1,450 sentry and a $550 first weapon upgrade. A wave clear pays everyone $550 on wave one, then $50 more each wave up to $1,000. District survivors start with $750 and earn $350 at each resupply in addition to any hold reward. Boss Hunt starts with $1,800.
 
 | Kill | Finishing player | Each other teammate |
 | --- | --- | --- |
 | Regular infected | $30 or $45 for a headshot | $10 |
-| Blister, Wretch, Skitter or Reel | $80 or $100 for a headshot | $20 |
+| Blister, Wretch, Skitter, Reel or either Canker | $80 or $100 for a headshot | $20 |
 | Boss | $750 | $350 |
 
 Teammates earn their share immediately, even when a sentry or drone finishes the kill. Those shares pay up to $1,000 per player each wave. Boss rewards, personal kills and the extra $15 for assisting within eight seconds are separate and uncapped. The end-of-wave message recaps the shares already paid.
@@ -71,9 +73,19 @@ The four lit approaches lead across an eight-meter moat. Survivors wade across. 
 
 The map also tracks an optional mystery, **The Fifth Voice**. Search the woods for three ranger tapes. Look for blue lights and listen for the playback deck. The squad earns $450 each for completing the set once per run.
 
-The first four waves keep their original sizes. Four players face 870 enemies in wave 24 and 1,018 per wave from wave 52 onward. Enemy health keeps rising. Late waves allow up to 48, 54, 60 or 64 simultaneous infected with one, two, three or four standing players. Reinforcements wait for an open slot. The director reduces pressure when the team is in trouble.
+The skull counter previews the next wave during resupply, then shows how many infected remain. Each wave grows for a fixed squad size. Blackpine sends larger groups from several directions. District queues also grow, starting at 34 solo. Boss Hunt keeps its shorter escort waves.
 
-Run `node test/profile-station.mjs --fortified` after a build to time wave 24 with four simulated players and a fully equipped perimeter. Run `node test/profile-station.mjs --endurance` for wave 52 with alternating tier V wire and fences. It simulates kills to keep enemies coming and protects the generator and players for the test. This measures simulation and shared packet assembly. Measure frame rate separately on the device running the game.
+| Blackpine wave | Solo | Two | Three | Four |
+| --- | --- | --- | --- | --- |
+| 1 | 38 | 59 | 80 | 101 |
+| 3 | 82 | 128 | 173 | 218 |
+| 8 | 266 | 413 | 559 | 705 |
+| 24 | 842 | 1,306 | 1,769 | 2,232 |
+| 52 | 1,178 | 1,826 | 2,474 | 3,122 |
+
+The queue keeps growing after wave 52. Enemy health keeps rising. Late waves allow up to 48, 54, 60 or 64 simultaneous infected with one, two, three or four standing players. Reinforcements wait for an open slot. The director reduces pressure when the team is in trouble.
+
+Run `node test/profile-station.mjs --fortified` after a build to time wave 24 with four simulated players and a fully equipped perimeter. Run `node test/profile-station.mjs --endurance` for wave 52 with alternating tier V wire and fences. Add `--impossible` for the highest difficulty. It simulates kills to keep enemies coming and protects the generator and players for the test. This measures simulation and shared packet assembly. Measure frame rate separately on the device running the game.
 
 ## Hits, kills and melee
 
@@ -85,17 +97,21 @@ Open **Infected → Wretch** and select **Sobs** or **Shriek**. She walks a circ
 
 At Blackpine Station, a solo wave-one Wretch starts with 333 HP and gives a 0.89-second warning before rushing at 8.86 m/s. By wave five she has 1,003 HP, gives a 0.57-second warning and runs at 11.7 m/s. Other districts keep their normal 595 HP solo opener. Each additional survivor adds 26% of base health. Everyone hears the same wake event wherever they are on the map and sees the survivor’s name. She ignores lures, the evacuation bell and other players. She stays on a downed target and resumes pursuit after a revive. If the player disconnects, she haunts their last position. A lethal first hit produces a final gasp without a chase.
 
-In **Infected**, select any of the four special infected to compare their roaming and attack cues. The game has 29 edited calls from 19 [CC0 recordings](CREDITS.md#infected-voices). The marked survivor gets a clear warning even at the end of a long street. A shared stereo reverb changes with the environment.
+In **Infected**, select a special infected to compare their roaming and attack cues. The game has 29 edited calls from 19 [CC0 recordings](CREDITS.md#infected-voices). The marked survivor gets a clear warning even at the end of a long street. A shared stereo reverb changes with the environment.
 
 The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby activity. The [Wretch calls](src/tide/wretch-voices.js) and [horde calls](src/tide/horde-voices.js) are embedded in both builds. Other sounds dip briefly for the shriek. Master volume and mute still apply.
 
 ## Between waves
 
+Use **Esc → Difficulty** while playing solo or hosting a squad. Easy reduces incoming damage by 30% and slows pursuit by 15%. Impossible doubles zombie health and damage to players, accelerates pursuit by 30% and sends reinforcements sooner. Switching into or out of Impossible preserves each infected’s remaining health percentage, even during a boss fight. Changes apply during combat and preserve the current wave, existing enemies and purchases. The next resupply uses the new timer. Records use the easiest difficulty played from wave one onward. Weekly runs have fixed rules.
+
 | Difficulty | Blackpine Station | Other maps |
 | --- | --- | --- |
+| Easy | 1 min 45 sec | 1 min 30 sec |
 | Survival | 1 min 30 sec | 1 min 15 sec |
 | Siege | 1 min 15 sec | 1 min |
 | Nightmare | 1 min | 45 sec |
+| Impossible | 1 min | 45 sec |
 
 Press **N** to skip in solo. In co-op, **N** marks you ready. Press it again to undo your vote while others finish their repairs or shopping. Once everyone is ready, a three-second countdown starts. Otherwise the next wave starts when the clock runs out. Opening countdowns are unchanged.
 
@@ -131,7 +147,7 @@ The squad shares each manual post's charge. Only one survivor can occupy it at a
 
 ## Inspect and edit the 3D models
 
-Open **Infected** for all 11 enemies. In **Locker → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
+Open **Infected** for all 13 enemies. In **Locker → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
 
 [Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game places 68 reusable architectural modules across 23 buildings in all five districts.
 
@@ -164,7 +180,7 @@ Open a file below, choose the pencil, make your change and select **Commit chang
 
 ## Start a run
 
-Use a desktop browser with WebGL 2, a mouse and a keyboard. **Play solo** works offline. For a quick look, open **Infected** to inspect all 11 models, drag to rotate, zoom in and use **Listen** to learn the warning calls. Choose **Play solo → The Vesper → Hunt → Start solo** for a boss fight in the dark.
+Use a desktop browser with WebGL 2, a mouse and a keyboard. **Play solo** works offline. For a quick look, open **Infected** to inspect all 13 models, drag to rotate, zoom in and use **Listen** to learn the warning calls. Choose **Play solo → The Vesper → Hunt → Start solo** for a boss fight in the dark.
 
 ## Read the horde
 
@@ -176,6 +192,8 @@ Walkers start at about 1.5 m/s at close range and reach about 3.4 m/s by wave 8 
 | Wave 1 | Wretch | Listen for sobs, crouch to pass quietly and protect the survivor named when she shrieks. |
 | Wave 2 | Skitter | It crawls low and can pounce from 28 m. Dodge sideways as it leaps. If pinned, click rapidly or tap Space six times. To free an ally, kill the Skitter or hold E for 0.75 seconds within 2.5 m. |
 | Wave 2 | Reel | A Reel can haul you onto a roof from up to 38 m. Sidestep the hiss or get behind cover. Tap Space five times to escape or have a teammate kill it. |
+| Wave 3 | Canker · Blackpine | Listen for bubbling. A green ring marks a 1.8 m splash. Interrupt the windup with a critical hit or step out of the ring. |
+| Wave 7 | Bloom Canker · Blackpine | An orange ring marks a 3.4 m splash. Watch exposed rooftop posts, fences and the generator. The pool lands even if the creature dies after release. |
 
 These are the earliest possible waves. The game delays special arrivals if several threats are active or the squad is struggling. A companion can kill the attacker to free you. There is a brief window after release in which another grab cannot land.
 
@@ -191,9 +209,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.4 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.5 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.3** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.5** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -268,7 +286,7 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | T, V | Use the chosen kit during a wave, deploy purchased support |
 | 7 or 8 | Pick one temporary perk during eligible breaks |
 | ← / →, A / D, J or mouse buttons while down | Switch the teammate you follow. Use Y to call for help |
-| Tab, Esc | Scoreboard, match menu |
+| Tab, Esc | Scoreboard, match menu and difficulty |
 | N | Skip a solo break or toggle your ready vote in co-op |
 
 The trader offers free kit swaps during breaks and a paid teammate recall during combat. Choose one of the rotating offers. Check the map before spending the last of your cash.
