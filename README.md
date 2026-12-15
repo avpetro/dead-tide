@@ -1,4 +1,4 @@
-# Dead Tide v1.5
+# Dead Tide v1.6
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -100,6 +100,14 @@ At Blackpine Station, a solo wave-one Wretch starts with 333 HP and gives a 0.89
 In **Infected**, select a special infected to compare their roaming and attack cues. The game has 29 edited calls from 19 [CC0 recordings](CREDITS.md#infected-voices). The marked survivor gets a clear warning even at the end of a long street. A shared stereo reverb changes with the environment.
 
 The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby activity. The [Wretch calls](src/tide/wretch-voices.js) and [horde calls](src/tide/horde-voices.js) are embedded in both builds. Other sounds dip briefly for the shriek. Master volume and mute still apply.
+
+## Set the horde size
+
+Select **Horde Size** on the map screen or press **Esc** during a run. The solo player or co-op host can choose 0.5×, 1×, 1.5×, 2× or 3×. Difficulty controls how hard the infected hit and how fast they arrive. Horde Size controls how many are sent. Keep both at their defaults for the original balance.
+
+For four players on Blackpine, wave three starts at 109, 218, 327, 436 or 654 infected respectively. During combat, changing the setting scales the unspawned portion of the wave. It leaves every active infected and the squad’s equipment in place. The game never spawns the entire reserve together. An exhausted queue stays empty until the next wave. The standing squad limit still tops out at 64 live infected.
+
+Weekly and Boss Hunt have fixed counts. The score uses the lowest size and easiest difficulty played from wave one onward.
 
 ## Between waves
 
@@ -209,9 +217,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.5 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.6 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.5** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.6** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
