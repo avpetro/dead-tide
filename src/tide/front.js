@@ -1,6 +1,6 @@
 // Build the district picker directly from playable geometry. The same landmarks,
 // spawn coordinates and floor references appear in the full-size field atlas.
-import {arenaFor,LIMIT,starts} from 'tide/shared.js';
+import {arenaFor,LIMIT,starts,startingCredits} from 'tide/shared.js';
 import {fieldKits} from 'tide/field-kits.js';
 import {breakClock,resupplySeconds} from 'tide/schedule.js';
 import {connectionReport} from 'tide/ledger.js';
@@ -10,7 +10,7 @@ const $=id=>document.getElementById(id);
 const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
-  fortress:['Northern woods','After midnight','Hold the station against endless waves from the woods. Start with $1,100 per survivor.'],
+  fortress:['Northern woods','After midnight','Start with $'+startingCredits(false,'fortress').toLocaleString('en-US')+' each. Earn cash from squad kills and wave clears.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
   town:['Fountain square','Sundown','Escort the courier across Fountain Square and along the market.'],
@@ -193,7 +193,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.3</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.4</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;

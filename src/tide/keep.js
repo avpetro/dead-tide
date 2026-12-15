@@ -2,7 +2,7 @@ import {aimHeight} from 'tide/moat.js';
 // Blackpine's authority lives on the same clock as the horde. Static site
 // geometry is shared. Clients only receive occupied slots and radio status.
 import {guns,prices,stats} from 'tide/shared.js';
-import {keepSites,nearKeep,keepChoices,defenseStats,deliveryFor} from 'tide/keep-sites.js';
+import {keepSites,nearKeep,keepChoices,defenseStats,deliveryFor,wireTiers} from 'tide/keep-sites.js';
 import {dronePose} from 'tide/drone-flight.js';
 import {postVisible} from 'tide/holdouts.js';
 import {stockOrder,syncComet,supplies} from 'tide/stock.js';
@@ -403,7 +403,9 @@ function perimeter(g,q,u){
       // An uninterrupted crossing spends one point even if the infected
       // stops, turns around or touches the seam of two adjacent strips.
       if(e.wireScan===scan)continue;
-      e.slowUntil=g.age+.45*u.power;
+      const tier=wireTiers[u.level||0];
+      e.slowUntil=g.age+tier.tail;
+      e.wirePace=tier.pace;
       const entering=e.wireScan!==scan-1;
       e.wireScan=scan;
       if(entering){

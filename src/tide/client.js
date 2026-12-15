@@ -98,11 +98,11 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.3 • '+arena.name;
+  document.title='Dead Tide v1.4 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
-  $('modehint').textContent='$'+(arena.id==='fortress'?1100:startingCredits(hunt)).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
+  $('modehint').textContent='$'+startingCredits(hunt,arena.id).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
     arena.id==='fortress'?'B to find the radio   ·   E to order':'B to find '+storeFor(arena).name+'   ·   E to trade');
   const record=Number(saved('hunt-'+arena.id,0));
   front.select(arena,hunt);

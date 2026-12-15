@@ -60,7 +60,7 @@ export function traitPower(p,e,g,age,buffs){
   return power;
 }
 export const forgeCosts=[550,1100,1750,2550,3600];
-export const startingCredits=hunt=>hunt?1350:250;
+export const startingCredits=(hunt,map)=>map==='fortress'?2000:hunt?1800:750;
 export const prices={spark:0,ripper:0,breaker:1100,ranger:1650,volt:2250,tempest:3100,ember:3800,frost:4400,pulse:1450,echo:2050,nova:3350,halo:5100,ammo:85};
 export const colors=['#58E9FF','#FFE26A','#B0F56B','#EEA3FF','#A2B6FF'];
 export const drops={

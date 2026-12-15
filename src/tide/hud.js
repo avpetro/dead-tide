@@ -1,3 +1,4 @@
+import {showHit,resetHurt,updateHurt} from 'tide/hurt.js';
 import {breakClock} from 'tide/schedule.js';
 import {moatDepth} from 'tide/moat.js';
 import {bridgeHint} from 'tide/drawbridges.js';
@@ -31,7 +32,7 @@ function set(i,v){
 const bossName=id=>id==='brood'?'Broodmother':id==='maw'?'The Maw':'The Breaker';
 const pigment={reel:'#98ecff',blister:'#ffd246',skitter:'#ff8671',wretch:'#e5bae8'};
 const dots=$('map').getContext('2d'),tau=2*Math.PI;
-let rumbleCycle=-1,noticeUntil=0,bannerUntil=0,red=0,step=0;
+let rumbleCycle=-1,noticeUntil=0,bannerUntil=0,step=0;
 let reloadKey=null,reloadFill=0,heel=1;
 [...$('cross').querySelectorAll('i')].forEach((el,i)=>el.style.setProperty('--a',i*90+'deg'));
 function radar(p,s,yaw,locate){
@@ -302,7 +303,7 @@ export function feedback(e,p,s,me=p){
     if(e.type==='blackout')sound('shock');
   }
   const pan=q=>clamp(((q.x-p.x)*Math.cos(p.yaw)-(q.z-p.z)*Math.sin(p.yaw))/Math.max(1,dist(p,q)),-1,1);
-  if(e.type==='start'){lastGateSound.length=0;rumbleCycle=-1;red=step=0;noticeUntil=bannerUntil=0;reloadKey=null}
+  if(e.type==='start'){lastGateSound.length=0;rumbleCycle=-1;resetHurt();step=0;noticeUntil=bannerUntil=0;reloadKey=null}
   if(e.type==='horror'&&e.kind==='wretch'&&e.act==='rage'){
     const who=s.players.find(q=>q.id===e.prey);
     notice(e.prey===me.id?'You startled the Wretch':(who?.name||'A survivor')+' startled the Wretch',3100);
@@ -397,7 +398,12 @@ export function feedback(e,p,s,me=p){
     else if(e.hint)notice(e.hint,3200);
   }
   if(e.type==='surge'){notice(e.boss?bossName(s.pressure?.boss)+' approaching':'Reinforcements incoming',2050);sound('wave',.53)}
-  if(e.type==='clear'){banner('Wave cleared');notice('+$150   •   Squad restored');sound('clear')}
+  if(e.type==='clear'){
+    const share=e.shares?.[me.slot];
+    banner('Wave cleared');
+    notice('+$'+(e.bonus??150)+' each   •   '+(share?'Squad kills earned you $'+share:'Squad restored'),3000);
+    sound('clear');
+  }
   if(e.type==='buff'){
     const b=drops[e.kind],left=Math.ceil(s.buffs[e.kind]||0);
     const detail=e.kind==='surge'?boostText(s):b.desc+(left?' · '+left+'s':'');
@@ -433,7 +439,7 @@ export function feedback(e,p,s,me=p){
   if(p.id!==me.id){if(e.type==='hurt')sound('hurt',.6);return}
   if(e.type==='forged'){notice(forgedText(e,p,s.buffs));sound('forge')}
   if(e.type==='mended'){notice((e.rebuilt?'Barricade rebuilt':'Barricade repaired')+(e.bonus?' · +$'+e.bonus:''));sound('mend')}
-  if(e.type==='hurt'){red=.87;sound('hurt')}
+  if(e.type==='hurt'){showHit(p,e);sound('hurt')}
   if(e.type==='notice'){notice(e.text);sound('pickup',.65)}
 }
 // The camera owns spatial information. This strip and the scoreboard always
@@ -570,7 +576,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   }
   $('cross').hidden=p.hp<=0||!!p.held;$('cross').style.setProperty('--gap',(i.aim?4:p.gun==='breaker'?14:7)+p.speed*.55+'px');
   for(const el of $('cross').querySelectorAll('i'))el.style.opacity=i.aim?.35:1;
-  red=Math.max(0,red-dt*1.68);$('damage').style.opacity=Math.max(red,p.hp<30?.27:0);
+  updateHurt(p.id===me.id?me.hp:0,now);
   $('life').style.width=p.hp+'%';$('life').style.backgroundColor=p.hp<30?'#ff5032':'';$('life').style.backgroundImage=p.hp<30?'none':'';
   $('health').style.setProperty('--ally',solo?'#f4f4e9':colors[p.slot]);
   const trading=atStore(p,a);

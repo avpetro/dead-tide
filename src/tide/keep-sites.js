@@ -21,7 +21,10 @@ export const keepSites=()=>sites;
 
 // A wire point buys one crossing. A full group takes five fence points
 // every half second. The menu quotes this sustained rate for normal packs.
-const fieldDetail=(kind,max)=>kind==='wire'?max+' crossings · 60% slower':
+// Wire uses the same strength and release time for simulation and shop cards.
+export const wireTiers=[80,83,86,88,90].map((slow,i)=>({slow,pace:(100-slow)/100,tail:2+i*.5}));
+const fieldDetail=(kind,max,level=0)=>kind==='wire'?
+  max+' crossings · '+wireTiers[level].slow+'% slower · '+wireTiers[level].tail+'s after':
   'Holds a pack for about '+max/10+'s';
 function fieldItem(kind,name,cost,upgrades,capacity){
   const max=capacity[0];
@@ -66,7 +69,7 @@ export function keepChoices(site,keep,p){
     if(!saved)return field;
     return field.map(c=>c.id===saved.kind?{
       ...c,max:c.capacity[saved.level],level:saved.level,name:'Rebuild '+c.name+' · T'+(saved.level+1),
-      detail:fieldDetail(c.id,c.capacity[saved.level])
+      detail:fieldDetail(c.id,c.capacity[saved.level],saved.level)
     }:c);
   }
   const out=[];
@@ -75,7 +78,7 @@ export function keepChoices(site,keep,p){
   const level=unit.level||0,cost=keepCatalog[unit.kind].upgrades[level];
   if(cost){
     const {max,limit}=defenseStats(unit.kind,level+1);
-    const detail=site.type==='field'?fieldDetail(unit.kind,max)+' · Full repair':
+    const detail=site.type==='field'?fieldDetail(unit.kind,max,level+1)+' · Full repair':
       'Full '+max+' HP · +25% base damage · '+(unit.kind==='sentry'?'Unlimited ammo':
       limit+(unit.kind==='comet'?' charges':' rounds'));
     out.push({id:'upgrade'+(level+1)+'-'+unit.kind,name:'Upgrade to tier '+(level+2),cost,detail});
