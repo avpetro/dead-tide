@@ -144,7 +144,7 @@ function init(p,hunt,arena){
   Object.assign(p,{x,y:0,z,floor:0,vx:0,vy:0,vz:0,ledge:0,queuedJump:0,gaps:0,yaw:0,pitch:0,hp:100,speed:0,
     primarySlot:hunt?2:1,gun:hunt?'ripper':'spark',loadout:[gunState('spark',p.finish),gunState('ripper',p.finish)],readyAt:{},reload:0,reloadSeq:0,
     bag:freshBag(),cacheWave:0,itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
-    meleeUntil:0,points:arena.id==='fortress'?1100:startingCredits(hunt),held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
+    meleeUntil:0,points:startingCredits(hunt,arena.id),squadCash:0,held:0,pinned:false,rescue:0,escape:0,shove:null,safeUntil:0,vault:null,kills:0,grace:3,since:0,armor:0,mobility:0,
     inventory:{},queue:[],input:{...idle},aimHeld:false,ack:0,revive:0,swap:0,missed:0});
   for(const clip of p.loadout)p.inventory[clip.id]=clip;
   initKit(p);
@@ -210,7 +210,10 @@ export class Match{
     if(this.repair[j]>=1.6)finishRepair(this,p,j);
   }
   prepareSquad(){
-    for(const p of this.players.values())refreshKit(p,this.wave);
+    for(const p of this.players.values()){
+      p.squadCash=0;
+      refreshKit(p,this.wave);
+    }
   }
   configure(m){this.options=roomOptions(m,this.arena.id,this.hunt)}
   emote(p,kind){
@@ -484,19 +487,26 @@ export class Match{
       onSlain(this,e,p);
       p.kills++;
       rewardGift(this,p,e);
-      const boss=e.kind==='warden',bonus=(boss?560:mutations[e.kind]?(head?65:50):head?27:19)+(!assisted&&p.perks.includes('salvage')?5:0);
+      const boss=e.kind==='warden',special=!!mutations[e.kind];
+      const base=boss?750:special?(head?100:80):head?45:30;
+      const bonus=base+(!assisted&&p.perks.includes('salvage')?5:0);
       p.points+=bonus;
-      if(e.contributors)for(const [id,time] of e.contributors){
-        const ally=this.players.get(id);
-        if(ally&&ally!==p&&this.age-time<=8){
-          const bonus=ally.perks.includes('salvage')?13:10;
-          ally.points+=bonus;ally.assists++;
-          this.emit('helped',{id,bonus});
+      // The team earns cash immediately, including from automatic defenses.
+      // Cap only passive income so long waves still reward active players.
+      for(const ally of this.players.values()){
+        if(ally===p)continue;
+        const paid=ally.squadCash??0;
+        const share=boss?350:Math.min(special?20:10,1000-paid);
+        if(!boss)ally.squadCash=paid+share;
+        ally.points+=share;
+        const time=e.contributors?.get(ally.id);
+        if(time!=null&&this.age-time<=8){
+          const assist=ally.perks.includes('salvage')?18:15;
+          ally.points+=assist;ally.assists++;
+          this.emit('helped',{id:ally.id,bonus:assist+share});
         }
       }
-      if(boss){this.emit('blast',{x:e.x,z:e.z,floor:e.floor});this.emit('vanquish',{strain:e.strain});this.bossDefeated=true;
-        for(const q of this.players.values())if(q!==p)q.points+=250;
-      }
+      if(boss){this.emit('blast',{x:e.x,z:e.z,floor:e.floor});this.emit('vanquish',{strain:e.strain});this.bossDefeated=true}
       this.emit('kill',{id:p.id,e:e.id,x:e.x,z:e.z,kind:e.kind,strain:e.strain,head,bonus,assisted,cause});
       // A squad shares one drop budget. Extra players no longer trigger
       // a flurry of guaranteed pickups on their individual third kills.
@@ -693,7 +703,8 @@ export class Match{
     if(e.blockedUntil>this.age&&!e.act&&!e.crossing&&e.kind!=='warden'){
       e.speed=0;e.attack=Math.max(0,e.attack-DT);e.hurt=Math.max(0,e.hurt-DT);return;
     }
-    const pace=(e.slowUntil>this.age?.4:1)*(this.buffs.freeze>0?.22:e.chillUntil>this.age?(e.kind==='warden'?.8:.48):1);
+    const wire=e.slowUntil>this.age?(e.wirePace??.2):1;
+    const pace=wire*(this.buffs.freeze>0?.22:e.chillUntil>this.age?(e.kind==='warden'?.8:.48):1);
     if(wretch&&e.awake&&e.wind<1){stalk(this,e,DT*pace);return}
     if(e.strain)headroom(this,e);
     if(e.gate&&Math.max(Math.abs(e.x),Math.abs(e.z))<=LIMIT)e.gate=null;
@@ -831,13 +842,21 @@ export class Match{
       const p=this.players.get(e.victim);e.victim=null;
       if(p&&(!wretch||!e.abandoned&&p.id===e.lock)&&home===deck(p,this.arena)&&sameLevel(p,e)&&p.y<1.1&&dist(p,e)<reach+.34&&clear(e,p,0,this.solid))this.hit(p,e,e.kind==='warden'?42:e.kind==='brute'?39:e.kind==='wretch'?(this.keep?Math.min(39,24+3*this.wave):39):21);
     }
+    // Limit ground speed as well as the pack pressure behind a snared
+    // runner. A fast enemy can still leap over the strip without contact.
+    const limit=wire<1?6*wire:Infinity;
+    e.speed=Math.min(e.speed,limit);
     let dx=Math.sin(e.yaw)*e.speed,dz=Math.cos(e.yaw)*e.speed;
     for(const other of this.foes){
       // Reject distant neighbors before reading their height and depth.
       const x=e.x-other.x;if(x*x>.86||e===other)continue;
       const z=e.z-other.z,s=x*x+z*z;if(s>.86||!sameLevel(e,other))continue;
-      const l=Math.sqrt(s)||.001,force=(.93-l)*3.3/l;
+      const l=Math.sqrt(s)||.001,force=(.93-l)*3.3*wire/l;
       dx+=x*force;dz+=z*force;
+    }
+    if(wire<1&&dx*dx+dz*dz>limit*limit){
+      const scale=limit/Math.hypot(dx,dz);
+      dx*=scale;dz*=scale;
     }
     if(home?.kind==='roof')roofStep(e,dx*DT,dz*DT,home,on);
     else if(home){
@@ -1020,8 +1039,11 @@ export class Match{
         }
         // A single maintenance pass at the transition, regardless of team size.
         if(this.keep){serviceBridges(this);serviceField(this)}
-        resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=resupplySeconds(this.arena.id,this.options.difficulty);this.alarm=0;this.alarmUsed=false;this.emit('clear',{wave:this.wave});
-        for(const p of all){p.hp=100;p.points+=150;p.revive=0;p.grace=3;
+        resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=resupplySeconds(this.arena.id,this.options.difficulty);this.alarm=0;this.alarmUsed=false;
+        const bonus=this.keep?Math.min(1000,500+50*this.wave):350;
+        const shares=all.length>1?Object.fromEntries(all.map(p=>[p.slot,p.squadCash??0])):undefined;
+        this.emit('clear',{wave:this.wave,bonus,shares});
+        for(const p of all){p.hp=100;p.points+=bonus;p.revive=0;p.grace=3;
           for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
       }
     }
