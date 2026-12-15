@@ -24,6 +24,7 @@ const num=x=>Number.isFinite(x)?x:0;
 export function apply(room,p,m,bufferSize=5){
   if(m.type==='customize'||m.type==='standby')return room.customize(p,m);
   if(m.type==='difficulty')return room.changeDifficulty(p,m.difficulty);
+  if(m.type==='hordeSize')return room.changeHordeSize(p,m.hordeSize);
   if(m.type==='emote')room.emote(p,m.emote);
   if(m.type==='mark')room.mark(p);
   if(m.type==='interact')room.interact(p,m);
@@ -192,7 +193,7 @@ export function createLink(){
       const changed=apply(room,self,m);
       // The solo frame clock stops in the pause menu. Confirm a changed
       // setting there immediately without advancing the simulation.
-      if(room.solo&&(m.type==='start'||m.type==='difficulty'&&changed))deliver(room.state());
+      if(room.solo&&(m.type==='start'||changed&&(m.type==='difficulty'||m.type==='hordeSize')))deliver(room.state());
     }
     else if(channel?.open)channel.send(raw)
   }};

@@ -212,7 +212,7 @@ export function createRelay({allowDirect=true}={}){
   }
   function launch(ticket,options){
     match=new Match(ticket.code,false,ticket.map,ticket.hunt,ticket.capacity);
-    if(ticket.map==='fortress')match.configure(options);
+    match.configure(options);
     match.add(ticket.id,ticket.players.find(q=>q.id===ticket.id).name);
     roster(ticket.players);self=match.players.get(ticket.id);
     publish();
@@ -412,9 +412,9 @@ export function createRelay({allowDirect=true}={}){
       if(!entering&&m.type==='enter'){entering=true;enter(m).catch(fail);return}
       if(match){
         const previous=match.phase;
-        apply(match,self,m);
+        const changed=apply(match,self,m);
         if(m.type==='start'&&previous!==match.phase){round++;publish()}
-        else if(previous==='lobby'&&m.type==='customize')publish()
+        else if(previous==='lobby'&&changed)publish()
       }else if(paths&&['input','buy','interact','ready','standby','customize'].includes(m.type)){
         m.round=round;
         if(['buy','interact','ready','standby','customize'].includes(m.type)){

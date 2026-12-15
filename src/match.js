@@ -10,7 +10,7 @@ import {generatorTarget,maintain,attackCore,coreState} from 'tide/stronghold.js'
 import {reelTarget} from 'tide/reel.js';
 import {workPost,tickPosts,bankState,resetPosts} from 'tide/holdouts.js';
 import {operationAction,operationState,beginEvac,signal,initOperation,tickOperation,lateSpawn,protectedBar} from 'tide/operations.js';
-import {roomOptions,resupplySeconds,difficultyInfo,difficulties} from 'tide/schedule.js';
+import {roomOptions,resupplySeconds,difficultyInfo,difficulties,hordeSizes} from 'tide/schedule.js';
 import {atStore} from 'tide/stores.js';
 import {finishBy} from 'tide/finishes.js';
 import {resetRuins,tickRuins,chipStructure} from 'tide/ruins.js';
@@ -32,8 +32,8 @@ import {buildGraph,roofGoal} from 'tide/paths.js';
 import {advanceActions,useActions,actionState} from 'tide/action-clock.js';
 import {actionEdge} from 'tide/controls.js';
 import {mutations,stalk,wakeWretch,headroom,stagger,escapeHold,breakHold,escapeMax,rescuePin,mutationStep,bossStep,onSlain,spawnCue} from 'tide/strains.js';
-import {campaign,bossType,mutationSlot,draw,waveSize as countWave,waveCard,twistAt,pressureState,roleAt,difficultyFor,opening,hordeLimit as capacityFor,spawnBeat,scaleQueue} from 'tide/campaign.js';
-export function waveSize(n,squad,station=false){return countWave(n,squad,station)}
+import {campaign,bossType,mutationSlot,draw,waveSize as countWave,waveBudget,waveCard,twistAt,pressureState,roleAt,difficultyFor,opening,hordeLimit as capacityFor,spawnBeat,scaleQueue} from 'tide/campaign.js';
+export function waveSize(n,squad,station=false,hordeSize=1){return countWave(n,squad,station,hordeSize)}
 // Only the final step onto freight differs from a normal ground pursuit.
 // Keep possible approaches clear of every board, even one rebuilt mid-climb.
 const accessPoints=new WeakMap();
@@ -237,6 +237,17 @@ export class Match{
     this.emit('dispatch',{text:'Difficulty changed to '+difficultyInfo[difficulty][0]});
     return true;
   }
+  changeHordeSize(p,hordeSize){
+    const opts=this.options,current=opts.hordeSize??1;
+    if(p.id!==this.host||this.players.get(p.id)!==p||opts.weekly||this.hunt||this.extracting||
+       !['lobby','wave','break'].includes(this.phase)||!hordeSizes.includes(hordeSize)||
+       hordeSize===current)return false;
+    this.options={...opts,hordeSize};
+    if(this.wave>0)this.options.recordHordeSize=Math.min(opts.recordHordeSize??current,hordeSize);
+    if(this.phase==='wave')scaleQueue(this,this.players.size,true);
+    this.emit('dispatch',{text:'Horde size changed to '+hordeSize+'×'});
+    return true;
+  }
   emote(p,kind){
     if(!['wave','break'].includes(this.phase)||this.paused||this.shopping||p.hp<=0||p.held||p.nextEmote>this.age)return;
     if(!['wave','laugh','flip','moon','dance','salute','heart','panic'].includes(kind))return;
@@ -333,9 +344,10 @@ export class Match{
     resetRuins(this);
     this.wires=[];this.flying=[];this.lures=[];this.supports=[];this.director=null;
     // A rematch starts at the last selected setting with a fresh record.
-    if(this.options.recordDifficulty){
+    if(this.options.recordDifficulty||this.options.recordHordeSize){
       this.options={...this.options};
       delete this.options.recordDifficulty;
+      delete this.options.recordHordeSize;
     }
     if(this.phase!=='lobby'&&!this.options.weekly){
       this.options={...this.options,seed:(this.options.seed+0x9e3779b9)>>>0};
@@ -618,8 +630,8 @@ export class Match{
   startWave(size){
     this.breakReady.clear();
     this.phase='wave';this.wave++;keepWave(this);
-    this.total=this.left=this.hunt?6+size*3:waveSize(this.wave,size,this.keep);
-    this.run.bossAt=opening(this,this.wave);this.run.bossSpawned=false;
+    this.total=this.left=waveBudget(this,this.wave,size);
+    this.run.bossAt=opening(this,this.wave,size);this.run.bossSpawned=false;
     this.run.size=size;this.run.cankers=0;this.run.warned=false;this.run.progress=0;
     this.run.base=this.total;this.run.half=Math.ceil(this.total/2);
     this.bossDefeated=false;
@@ -640,7 +652,7 @@ export class Match{
     return {x,z,floor,name,kind,count:d.count,seconds:round(Math.max(0,preview?this.timer:this.extracting?this.op.next-this.age:this.next))};
   }
   plan(alive,wave=this.wave){
-    const left=this.extracting?1:wave===this.wave?this.left:this.hunt?6+this.players.size*3:waveSize(wave,this.players.size,this.keep);
+    const left=this.extracting?1:wave===this.wave?this.left:waveBudget(this,wave);
     const halfway=wave===this.wave?this.run.half-this.spawned:Math.ceil(left/2);
     const untilRush=wave>1&&!this.hunt&&halfway>0?halfway:left;
     const room=wave===this.wave?this.hordeLimit()-this.foes.length:left;
