@@ -1,4 +1,4 @@
-# Dead Tide v1.1
+# Dead Tide v1.2
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -74,6 +74,30 @@ At Blackpine Station, a solo wave-one Wretch starts with 333 HP and gives a 0.89
 In **Infected**, select any of the four special infected to compare their roaming and attack cues. The game has 29 edited calls from 19 [CC0 recordings](CREDITS.md#infected-voices). The marked survivor gets a clear warning even at the end of a long street. A shared stereo reverb changes with the environment.
 
 The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby activity. The [Wretch calls](src/tide/wretch-voices.js) and [horde calls](src/tide/horde-voices.js) are embedded in both builds. Other sounds dip briefly for the shriek. Master volume and mute still apply.
+
+## Between waves
+
+| Difficulty | Blackpine Station | Other maps |
+| --- | --- | --- |
+| Survival | 1 min 30 sec | 1 min 15 sec |
+| Siege | 1 min 15 sec | 1 min |
+| Nightmare | 1 min | 45 sec |
+
+Press **N** to skip in solo. In co-op, **N** marks you ready. Press it again to undo your vote while others finish their repairs or shopping. Once everyone is ready, a three-second countdown starts. Otherwise the next wave starts when the clock runs out. Opening countdowns are unchanged.
+
+## Damage and pickups
+
+Each upgrade keeps the earlier benefits on that weapon. Levels I through V deal **1.4×, 1.8×, 2.3×, 3× and 4×** base damage. The shop compares your current hit with the next level. At Blackpine, collect your radio order on the roof to apply the upgrade.
+
+For example, a Courier body hit at full health goes from 38 to 152 at level V, then 182 with an Ion magazine and 364 during Overdrive. The number near your reticle totals confirmed hits from that shot, including critical hits and pellet impacts. Finishing hits show the full hit even if the target had less health left.
+
+Each **Overdrive** pickup adds 20 seconds of double damage for the squad, up to a minute. **Deep Freeze** adds nine seconds of slowing, up to 27 seconds. Both clocks pause between waves.
+
+## District routes
+
+- **Old Town** has a clear loop around Fountain Square and a long market road back toward Mara.
+- **Blackwater** offers two approaches to Intake Works and a southern route back to Dani.
+- **Pier 13** has a continuous cargo road and two open dock turnoffs. The cargo gates still open shortcuts.
 
 ## Defend a district building
 
@@ -153,9 +177,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.1 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.2 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.1** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.2** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -229,7 +253,7 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 | 7 or 8 | Pick one temporary perk during eligible breaks |
 | ← / →, A / D, J or mouse buttons while down | Switch the teammate you follow. Use Y to call for help |
 | Tab, Esc | Scoreboard, match menu |
-| N | Skip a solo supply break |
+| N | Skip a solo break or toggle your ready vote in co-op |
 
 The trader offers free kit swaps during breaks and a paid teammate recall during combat. Choose one of the rotating offers. Check the map before spending the last of your cash.
 

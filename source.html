@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#061010">
-<title>Dead Tide v1.1 • Survival</title>
+<title>Dead Tide v1.2 • Survival</title>
 <link rel="icon" href="data:image/svg+xml;base64,{{assets/icon.svg}}">
 <style>@font-face{font-family:Anton;src:url(data:font/ttf;base64,{{assets/fonts/anton.ttf}})}
 @font-face{font-family:Barlow;src:url(data:font/ttf;base64,{{assets/fonts/barlow.ttf}})}
@@ -117,7 +117,7 @@ dialog p{font-size:15px;margin-bottom:0}
 #ammo small{font:27px Cond;color:#ccd4d0}
 .bar{width:min(213px,25vw);background:#200e0bd4;height:8px;margin-top:9px;box-shadow:0 0 10px #03080933;transform:skew(-11deg)}
 #life{height:100%;background:repeating-linear-gradient(90deg,#f4f4e9 0 calc(10% - 3px),transparent calc(10% - 3px) 10%);transition:width .12s}
-#cross,#hit,#banner,#hint,#notices,#prompt,#effects,#help,#downed,#board{left:50%;transform:translate(-50%,-50%);text-align:center}
+#cross,#hit,#banner,#hint,#notices,#prompt,#help,#downed,#board{left:50%;transform:translate(-50%,-50%);text-align:center}
 #cross,#hit{top:50%;width:0;height:0;filter:drop-shadow(0 0 2px #000)}
 #cross i,#cross b{position:absolute;background:#fff;height:2px;width:7px;transform-origin:0 50%;top:-1px}
 #cross b{width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%}
@@ -132,7 +132,7 @@ dialog p{font-size:15px;margin-bottom:0}
 #prompt:empty,#help:empty,#downed:empty{display:none}
 #prompt kbd{margin-right:9px}
 #bonus{left:calc(50% + 24px);top:calc(50% - 24px);font:14px Cond;letter-spacing:.4px;color:#ffcc85;text-shadow:0 1px 3px #000}
-#effects{top:78%;font:19px Cond;letter-spacing:1.2px}
+#effects:not(:empty){width:fit-content;margin:0 0 6px auto;padding:4px 8px;background:#091317db;font:clamp(13px,2.05vh,18px)/1.2 Cond;letter-spacing:.6px;text-transform:uppercase}
 #help{bottom:3.2vh;font:14px Mono;color:#f7f5ea;background:#061014be;padding:10px 16px;white-space:nowrap}
 #tags>div{position:absolute;transform:translate(-50%,-100%);font:15px Cond;letter-spacing:.8px;text-align:center;white-space:nowrap;text-shadow:0 1px 4px black,0 2px 5px black}
 #downed{top:48%;padding:15px 24px;background:#2b090aba;font:26px Cond}
@@ -619,11 +619,11 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
   </div>
   <div id="radar"><canvas id="map" width="360" height="360"></canvas><div id="maptext"></div><div id="mapkey"><kbd>M</kbd> Hold for map</div><div id="incoming"></div></div>
   <div id="banner"></div><div id="hint"></div><div id="notices"></div><div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hit" hidden></div>
-  <div id="prompt"></div><div id="bonus" hidden></div><div id="perf"></div><div id="effects"></div><div id="stride"></div>
+  <div id="prompt"></div><div id="bonus" hidden></div><div id="perf"></div><div id="stride"></div>
   <div id="danger-cue" hidden><b></b><span></span><i></i></div>
   <div id="trailhead" hidden></div><div id="structural" hidden></div>
   <div id="health"><div id="bag"></div><div id="gearstatus"></div><div id="credits"></div><div id="armor"></div><div id="hp"></div><div class="bar"><div id="life"></div></div></div>
-  <div id="weapon"><div id="reloading" hidden>Reloading<span><b id="reloadbar"></b></span></div><div id="slots"></div><div id="ammo"></div><div id="gun"></div><div id="upgrade"></div></div>
+  <div id="weapon"><div id="effects"></div><div id="reloading" hidden>Reloading<span><b id="reloadbar"></b></span></div><div id="slots"></div><div id="ammo"></div><div id="gun"></div><div id="upgrade"></div></div>
   <div id="help"></div><div id="downed"></div><div id="board" hidden></div>
 </div>
 <div id="shell">
@@ -634,7 +634,7 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
   </header>
   <main>
     <section id="home">
-      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V1.1  ·  CLOUDFLARE</div>
+      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V1.2  ·  CLOUDFLARE</div>
       <h1>DEAD<span>TIDE</span></h1>
       <div class="menu">
         <div class="choices">
