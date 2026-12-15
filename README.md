@@ -1,10 +1,12 @@
-# Dead Tide v1.8
+# Dead Tide v1.9
 
 A first-person survival game for up to five players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
-**New in v1.8** · Quills can appear from wave two. Their violet spines glow for 1.15 seconds before they shoot at your last position. Sidestep, take cover or interrupt the charge. Find the Quill in the infected guide.
+**New in v1.9** · Move the mouse to look as soon as play starts. Your first left click in the game fires, even if the browser declines mouse capture.
+
+Quills can appear from wave two. Their violet spines glow for 1.15 seconds before they shoot at your last position. Sidestep, take cover or interrupt the charge. Find the Quill in the infected guide.
 
 ## Blackpine Station
 
@@ -283,7 +285,7 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 
 Open **Controls** from the main or pause menu. Choose an action and press a key. Assigning an occupied key swaps the bindings. Escape cancels an edit. Changes persist on this device. **Restore defaults** brings back the keys below.
 
-Move the mouse to look without holding a button. If the browser requires a click for capture, that first click only captures the mouse. You can also use the arrow keys. Left click or F fires and right click or O aims.
+Move the mouse to look without holding a button. You can also use the arrow keys. Left click or F fires and right click or O aims.
 
 | Keys | Action |
 | --- | --- |
