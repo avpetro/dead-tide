@@ -1,10 +1,12 @@
+import {wallMask} from 'tide/county-batches.js';
+import {countyBackdrop} from 'tide/county-cache.js';
 import {horizonCrowd} from 'tide/county-crowd.js';
 import * as T from 'three';
 import {createActor} from 'tide/actors.js';
 import {createCrowd} from 'tide/crowd-render.js';
 import {createGear} from 'tide/gear.js';
 import {batch,buildWorld} from 'tide/county-scenery.js';
-import {ground,blocked,caches,distance,places,clamp,stairs,buildings} from 'tide/county-land.js';
+import {ground,blocked,caches,distance,places,clamp,stairs,buildings,walls} from 'tide/county-land.js';
 import {limit,flying} from 'tide/county-sim.js';
 import {sound} from 'tide/audio.js';
 
@@ -88,7 +90,8 @@ function vehicle(kind){
 function marker(parent,build){
   const root=new T.Group(),b=batch(root);build(b);b.finish();parent.add(root);return root;
 }
-export function countyView(canvas,g,quality){
+export function countyView(canvas,g,prefs){
+  let quality=prefs.quality;
   const renderer=new T.WebGLRenderer({canvas,antialias:quality>1,powerPreference:'high-performance'});
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(73,1,.08,4300);
   renderer.autoClear=false;
@@ -97,12 +100,15 @@ export function countyView(canvas,g,quality){
   const light=new T.HemisphereLight(0xfff5e1,0x879da4,1.87),sun=new T.DirectionalLight(0xffdeae,2.17);
   scene.add(light,sun,sun.target);
   renderer.shadowMap.enabled=quality>0;renderer.shadowMap.type=T.PCFShadowMap;
-  sun.castShadow=true;sun.shadow.mapSize.setScalar(quality>1?2048:1024);
+  sun.castShadow=quality>0;
   Object.assign(sun.shadow.camera,{left:-49,right:49,top:49,bottom:-49,near:2,far:245});sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias=.025;sun.shadow.bias=-.00028;
   const sky=new T.TextureLoader().load(window.art.daylight);sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;
   scene.background=sky;scene.fog=new T.FogExp2(0xcad9d9,.0019);
-  const woods=buildWorld(scene),ridge=scene.getObjectByName('County ridgeline');
+  const world=new T.Group(),moving=new T.Group();
+  scene.add(world,moving);
+  const woods=buildWorld(world),ridge=world.getObjectByName('County ridgeline');
+  const backdrop=countyBackdrop(renderer,scene,world,moving,sky);
   const rainPos=[];
   for(let i=0;i<850;i++){
     const x=(Math.random()-.5)*46,y=Math.random()*28,z=(Math.random()-.5)*46;
@@ -111,10 +117,10 @@ export function countyView(canvas,g,quality){
   const rainGeo=new T.BufferGeometry();
   rainGeo.setAttribute('position',new T.Float32BufferAttribute(rainPos,3));
   const rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({color:0xc9e4ec,transparent:true,opacity:.24,depthWrite:false}));
-  scene.add(rain);
-  const fleet=g.vehicles.map(v=>{const a=vehicle(v.kind);scene.add(a.root);return a});
+  moving.add(rain);
+  const fleet=g.vehicles.map(v=>{const a=vehicle(v.kind);moving.add(a.root);return a});
   const depots=places.map(({x,z})=>{
-    const group=new T.Group();group.position.set(x,ground(x,z),z);scene.add(group);
+    const group=new T.Group();group.position.set(x,ground(x,z),z);moving.add(group);
     const flag=marker(group,({box})=>{
       box(-.44,4.41,0,2.24,1.24,.09,teal);
       for(let i=-1;i<=1;i++)box(-.44+i*.32,4.41,.07,.13,.9,.065,gold,0,0,-.34);
@@ -133,29 +139,47 @@ export function countyView(canvas,g,quality){
     return {flag,sentry,fort,role};
   });
   const loot=caches.map(c=>{
-    const a=marker(scene,({box})=>{
+    const a=marker(moving,({box})=>{
       box(0,.43,0,1.38,.86,1,teal);box(0,.88,0,1.46,.13,1.06,0x68eead,0,0,0,'light');
       for(const s of [-1,1])box(.43*s,.44,0,.093,.97,1.1,slate);
     });
     a.position.set(c.x,ground(c.x,c.z),c.z);return a;
   });
   const shade=new T.Mesh(new T.CircleGeometry(.54,8),new T.MeshBasicMaterial({color:0x231906,transparent:true,opacity:.28,depthWrite:false}));
-  const crowd=createCrowd(shade);crowd.select(scene,{});
+  const crowd=createCrowd(shade,['walker','runner']);crowd.select(moving,{});
   const actors=new Map(),gear=createGear();gear.setWeapon('ripper');
   const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xffaf38,transparent:true,opacity:.55}),96);
   const effects=[],tmp=new T.Object3D();
-  scene.add(sparks);sparks.frustumCulled=false;
-  const distant=horizonCrowd(renderer,scene,limit);
+  moving.add(sparks);sparks.frustumCulled=false;
+  const distant=horizonCrowd(renderer,moving,limit);
   const smooth=new T.Vector3(),goal=new T.Vector3();
-  let lastSeat=-2;
+  const frustum=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.7);
+  const mask=wallMask(walls),box=new T.Box3();
+  function visible(x,y,z){
+    bounds.center.set(x,y+1,z);
+    return frustum.intersectsSphere(bounds)&&!mask.hidden(bounds.getBoundingBox(box));
+  }
+  const shadowAnchor=new T.Vector3(0,-1000,0);
+  let lastSeat=-2,shadowDirty=false;
   const eye=new T.Vector3(),dim=new T.Color(0x446382),bright=new T.Color(0xd5ddd7);
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   let shadowAt=-1,last=0,hits=0,progress=-1,oldTime=-1,ratio=1;
   function resize(scale=ratio){
+    backdrop.invalidate();
+    quality=prefs.quality;
     ratio=scale;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,quality>1?1.5:1)*scale);
-    renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
+    const size=Math.min(renderer.capabilities.maxTextureSize,[512,1024,2048,4096][quality]);
+    if(sun.shadow.mapSize.x!==size||sun.castShadow!==(quality>0)){
+      sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.setScalar(size);
+      renderer.shadowMap.enabled=sun.castShadow=quality>0;
+      shadowDirty=true;shadowAt=-1;
+    }
+    const base=Math.min(devicePixelRatio,[.85,1,1.5,2][quality],
+      Math.sqrt([880000,2073600,3600000,8294400][quality]/Math.max(1,innerWidth*innerHeight)),
+      renderer.capabilities.maxTextureSize/Math.max(innerWidth,innerHeight,1));
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,base*scale);
+    cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
   }
-  resize(quality===0?.72:1);
   function render(g,p,dt,yaw,pitch,aim){
     const v=g.vehicles[p.seat],alt=p.y-ground(p.x,p.z),plane=flying(v);
     goal.set(p.x,p.y,p.z);
@@ -171,17 +195,49 @@ export function countyView(canvas,g,quality){
     scene.fog.density*=1+2.8*storm;
     rain.visible=storm>.05&&!buildings.some(a=>a.open&&Math.abs(a.x-p.x)<a.w/2&&Math.abs(a.z-p.z)<a.d/2&&p.y<a.h);
     rain.material.opacity=storm*.3;rain.position.set(p.x,p.y+7-(g.time*17)%14,p.z);
-    sun.position.set(Math.floor(p.x)-45,p.y+72,Math.floor(p.z)+42);sun.target.position.set(Math.floor(p.x),p.y,Math.floor(p.z));
-    woods(p,far);
+    const seat=v?plane?15:9:0;
+    const pose=aim&&!v?1:0;
+    const height=v?2.15:p.down?.58:1.62;
+    eye.copy(smooth);eye.y+=height;
+    if(v){
+      let len=seat;
+      const angle=clamp(pitch-.21,-1.36,.15);
+      for(let k=1;k<seat;k++){
+        const x=p.x-Math.sin(yaw)*k,z=p.z+Math.cos(yaw)*k;
+        if(blocked(x,eye.y-k*Math.sin(angle),z,.1)){len=k-.45;break}
+      }
+      cam.position.set(eye.x-Math.sin(yaw)*len*Math.cos(angle),Math.max(eye.y+1,eye.y-len*Math.sin(angle)),eye.z+Math.cos(yaw)*len*Math.cos(angle));
+      cam.lookAt(eye.x+Math.sin(yaw)*25,eye.y+Math.tan(pitch)*25,eye.z-Math.cos(yaw)*25);
+    }else{
+      cam.position.copy(eye);
+      cam.rotation.set(pitch,-yaw,0,'YXZ');
+    }
+    const fov=pose?prefs.cameraFov*47/73:plane?prefs.cameraFov+6:prefs.cameraFov;
+    if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
+    cam.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+    // The sun direction is fixed. A stationary world keeps the same depth
+    // map through day/night and changes of camera angle. Leave headroom
+    // around the player so crossing a metre boundary never causes a redraw.
+    if(shadowAnchor.distanceToSquared(goal)>64){
+      shadowAnchor.copy(goal).floor();
+      sun.position.copy(shadowAnchor);sun.position.x-=45;sun.position.y+=72;sun.position.z+=42;
+      sun.target.position.copy(shadowAnchor);shadowDirty=true;
+    }
     const self=fleet[p.seat];
     for(const [i,a] of fleet.entries()){
       const vehicle=g.vehicles[i];
-      if(a===self)a.root.position.copy(smooth);else a.root.position.set(vehicle.x,vehicle.y,vehicle.z);a.root.rotation.y=-vehicle.yaw;
+      const pos=a.root.position;
+      if(a===self)pos.copy(smooth);else pos.set(vehicle.x,vehicle.y,vehicle.z);
+      a.root.rotation.y=-vehicle.yaw;
+      if((vehicle.driver||a.moving)&&pos.distanceToSquared(goal)<100**2)shadowDirty=true;
+      a.moving=!!vehicle.driver;
       if(a.rotor&&vehicle.driver)a.rotor.rotation[vehicle.kind==='heli'?'y':'z']+=dt*32;
       if(a.turret)a.turret.rotation.y=vehicle.yaw-(self===a?yaw:g.players.find(b=>b.id===vehicle.driver)?.yaw??vehicle.yaw);
     }
     for(const [i,a] of depots.entries()){
       const n=g.sites[i].level;
+      if(a.level!==n||a.service!==g.sites[i].role){shadowDirty=true;a.level=n}
       a.flag.visible=n>0;a.sentry.visible=n>1;a.fort.visible=n>2;
       const service=g.sites[i].role;
       a.role.visible=n>0&&!!service;
@@ -190,10 +246,21 @@ export function countyView(canvas,g,quality){
         const panel=a.role.children[0];panel.setColorAt(0,new T.Color([cream,0x88ffaf,0x62d4ff,gold][service]));panel.instanceColor.needsUpdate=true;
       }
     }
-    loot.forEach((a,i)=>a.visible=!(g.taken[i]>g.time)&&distance(p,caches[i])<150);
+    loot.forEach((a,i)=>{
+      const visible=!(g.taken[i]>g.time)&&distance(p,caches[i])<150;
+      if(a.visible!==visible){shadowDirty=true;a.visible=visible}
+    });
+    let shadow=null;
+    if(renderer.shadowMap.enabled&&shadowDirty&&(shadowAt<0||g.time-shadowAt>=.16)){
+      sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
+      shadow=sun.shadow.getFrustum();
+      renderer.shadowMap.needsUpdate=true;shadowAt=g.time;shadowDirty=false;
+    }
+    mask.update(cam.position);
+    woods(p,far,frustum,shadow,mask);
     for(const a of actors.values())a.root.visible=false;
     if(g.rescue&&!actors.has(-1)){
-      const a=createActor('player',4);actors.set(-1,a);scene.add(a.root);
+      const a=createActor('player',4);actors.set(-1,a);moving.add(a.root);
     }
     if(g.rescue){
       const a=actors.get(-1);a.root.visible=true;
@@ -203,24 +270,32 @@ export function countyView(canvas,g,quality){
     }
     for(const q of g.players){
       if(q.id===p.id||q.seat>=0||distance(p,q)>230)continue;
+      if(!visible(q.x,q.y,q.z))continue;
       if(!actors.has(q.id)){
-        const a=createActor('player',q.id);actors.set(q.id,a);scene.add(a.root);
+        const a=createActor('player',q.id);actors.set(q.id,a);moving.add(a.root);
       }
       const a=actors.get(q.id);
-      a.root.visible=true;a.root.position.set(q.x,q.y,q.z);
+      a.root.visible=true;
+      const pos=a.root.position;
+      if(!a.seen||pos.distanceToSquared(bounds.center)>36)pos.set(q.x,q.y,q.z);
+      else pos.lerp(goal.set(q.x,q.y,q.z),1-Math.exp(-dt*24));
+      a.seen=true;
+      // Only cluster details smaller than a pixel. Keep the original rig,
+      // materials, colours and every bone for both bots and human players.
+      a.setFar(pos.distanceToSquared(cam.position)>(canvas.height*.013*cam.projectionMatrix.elements[5])**2);
       a.root.rotation.y=q.bot?q.yaw:PI-q.yaw;
       a.update(dt,g.time,q.speed,0,0,q.down?1:0);
     }
-    for(const [id,a] of actors)if(id!==-1&&!g.players.some(q=>q.id===id)){scene.remove(a.root);a.dispose();actors.delete(id)}
+    for(const [id,a] of actors)if(id!==-1&&!g.players.some(q=>q.id===id)){moving.remove(a.root);a.dispose();actors.delete(id)}
     crowd.begin();distant.begin(day);
     const detail=ratio<.78||quality===0?16:quality>1?39:27;
     let budget=detail*2;
-    const forwardX=Math.sin(yaw),forwardZ=-Math.cos(yaw);
+    const solo={solo:true};
     for(const e of g.foes){
       const x=e.x-p.x,z=e.z-p.z,r=x*x+z*z+(p.y-e.y)**2;
-      if(r>320**2||(r>24**2&&x*forwardX+z*forwardZ< -Math.abs(p.y-e.y)-13))continue;
+      if(r>320**2||!visible(e.x,e.y,e.z))continue;
       if(r>detail*detail||(budget<=0&&r>8**2))distant.add(e,p);
-      else{e.floor=e.y;crowd.add(e,{solo:true},dt);budget--}
+      else{e.floor=e.y;crowd.add(e,solo,dt);budget--}
     }
     crowd.finish();distant.finish();
     if(oldTime!==g.time){
@@ -241,37 +316,15 @@ export function countyView(canvas,g,quality){
       tmp.updateMatrix();sparks.setMatrixAt(sparks.count++,tmp.matrix);
     }
     sparks.instanceMatrix.needsUpdate=true;
-    const seat=v?plane?15:9:0;
-    const pose=aim&&!v?1:0;
-    const height=v?2.15:p.down?.58:1.62;
-    eye.copy(smooth);eye.y+=height;
-    if(v){
-      let len=seat;
-      const angle=clamp(pitch-.21,-1.36,.15);
-      for(let k=1;k<seat;k++){
-        const x=p.x-Math.sin(yaw)*k,z=p.z+Math.cos(yaw)*k;
-        if(blocked(x,eye.y-k*Math.sin(angle),z,.1)){len=k-.45;break}
-      }
-      cam.position.set(eye.x-Math.sin(yaw)*len*Math.cos(angle),Math.max(eye.y+1,eye.y-len*Math.sin(angle)),eye.z+Math.cos(yaw)*len*Math.cos(angle));
-      cam.lookAt(eye.x+Math.sin(yaw)*25,eye.y+Math.tan(pitch)*25,eye.z-Math.cos(yaw)*25);
-    }else{
-      cam.position.copy(eye);
-      cam.rotation.set(pitch,-yaw,0,'YXZ');
-    }
-    const fov=pose?47:plane?79:73;
-    if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
     if(p.shots!==last){
       last=p.shots;sound(plane?'explosion':v?'sentry':'ripper',.55);if(!v)gear.fire();
     }
     if(p.kills!==hits){hits=p.kills;sound('hit',.35)}
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
-    if(g.time-shadowAt>(ratio<.78?.42:.16)){
-      renderer.shadowMap.needsUpdate=true;shadowAt=g.time;
-    }
-    renderer.clear();renderer.render(scene,cam);
+    backdrop.draw(cam,vp,!!shadow);
     if(!v&&!p.down&&!p.climb){
-      gear.update(dt,{time:g.time,map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});
+      gear.update(dt,{time:g.time,motion:reduced.matches?0:prefs.cameraMotion*(prefs.steady?.25:1),map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});
       renderer.clearDepth();renderer.render(gear.scene,gear.camera);
     }
   }
@@ -298,5 +351,9 @@ export function countyView(canvas,g,quality){
     for(const s of stairs){const a=p.y>s.points[0].y+2?s.points.at(-1):s.points[0];tag(a,s.label,'#ffcf93',2.2,55)}
     for(const v of g.vehicles)tag(v,names[v.kind],'#f5e6be',3.9,110);
   }
-  return {cam,render,resize,labels};
+  // Software WebGL can bottleneck even an empty county. Report this on
+  // the player's own device without collecting any graphics identifiers.
+  const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
+  const software=!!debug&&/swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+  return {cam,render,resize,labels,software};
 }

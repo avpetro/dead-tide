@@ -1,5 +1,6 @@
-import {mouseLook,cursorLook,captureMouse,mouseMode,mouseSensitivity} from 'tide/mouse-look.js';
-import {bindings,editBindings,keyLabel,moving,strideKeys} from 'tide/bindings.js';
+import {preferences,openPreferences} from 'tide/settings.js';
+import {mouseLook,cursorLook,captureMouse} from 'tide/mouse-look.js';
+import {bindings,keyLabel,moving,strideKeys} from 'tide/bindings.js';
 import {squadRoom,closeSquadRoom} from 'tide/squad-room.js';
 import {posts} from 'tide/holdouts.js';
 import {prepareBosses} from 'tide/warden.js';
@@ -40,15 +41,11 @@ const portable=!!window.tideLink;
 const hostedPage=portable&&['http:','https:'].includes(location.protocol);
 const fileOnly=portable&&!hostedPage;
 const online=action=>location.assign('https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?coop='+action);
-let lowData=saved('low-data','0')==='1';
-let name=saved('name',''),volume=+saved('volume',.6),quality=+saved('quality',1),sensitivity=mouseSensitivity(saved('sens',1)),best=+saved('best',0);
-let lookMode=mouseMode(saved('mouse-mode',''));
-if(![0,1,2,3].includes(quality))quality=1;
-let prioritize=saved('prioritize','0')==='1';
-let hitVolume=+saved('feedback',1);
-setFeedbackVolume(hitVolume);
-let showFPS=saved('fps','0')==='1',autoSprint=saved('autosprint','0')==='1';
-let lastForward=-Infinity,runLatch=false,crouchToggle=false,toggleCrouch=saved('crouch-mode','1')==='1',polite=saved('polite','0')==='1';
+const prefs=preferences(saved);
+let {lowData,volume,quality,sensitivity,lookMode,prioritize,showFPS,autoSprint,toggleCrouch,polite}=prefs;
+let name=saved('name',''),best=+saved('best',0);
+setFeedbackVolume(prefs.hitVolume);
+let lastForward=-Infinity,runLatch=false,crouchToggle=false;
 const wantsCrouch=()=>toggleCrouch?crouchToggle:keys.has('KeyC');
 function wantsSprint(){
   if(wantsCrouch())return false;
@@ -65,7 +62,7 @@ const actions=new GuestActions(e=>{
   hudTime=.033;
 });
 const shortTaps=new Set();
-let keys=new Set(),ctrl={torch:true,cameraFov:clamp(+saved('camera-fov',68),58,89),cameraMotion:clamp(+saved('motion-level',1),0,1),bodyLens:saved('lens','1')==='1',adsSpeed:clamp(+saved('ads-speed',1.08),.4,1.7),steady:saved('steady','0')==='1',yaw:0,pitch:0,aim:false,fire:false,swayX:0,swayY:0,sprint:false};
+let keys=new Set(),ctrl={torch:true,cameraFov:prefs.cameraFov,cameraMotion:prefs.cameraMotion,bodyLens:prefs.bodyLens,adsSpeed:prefs.adsSpeed,steady:prefs.steady,yaw:0,pitch:0,aim:false,fire:false,swayX:0,swayY:0,sprint:false};
 let attempt=0,connectionTimer,stopSearch;
 const nickname=$('nickname');
 nickname.value=nickname.value||name;
@@ -95,7 +92,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v2.0 • '+arena.name;
+  document.title='Dead Tide v2.1 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -142,99 +139,28 @@ updateJournal();$('journal').onclick=()=>showDialog('journal');
 function showDialog(type){
   dialog.classList.toggle('journal',type==='journal');
   dialog.classList.toggle('plans',type==='plans');
-  dialog.classList.toggle('keys',type==='keys');
-  dialog.classList.toggle('settings',type==='opts');
+  if(type==='opts'||type==='keys'){
+    Object.assign(prefs,{volume,quality});
+    return openPreferences(dialog,type,prefs,{save,hosted:hostedPage,changed(key){
+      ({volume,quality,sensitivity,lookMode,prioritize,lowData,showFPS,autoSprint,toggleCrouch,polite}=prefs);
+      if(['adsSpeed','cameraFov','cameraMotion','bodyLens','steady'].includes(key))ctrl[key]=prefs[key];
+      if(key==='toggleCrouch')crouchToggle=false;
+      if(key==='hitVolume')setFeedbackVolume(prefs.hitVolume);
+      if(key==='volume')toggleAudio();
+      if(key==='showFPS')$('perf').textContent='';
+      if(key==='lowData'&&socket&&!solo)send({type:'bandwidth',lowData});
+      if(['quality','resolution','prioritize'].includes(key))engine?.setQuality(quality,prioritize,prefs.resolution);
+    }});
+  }
+  dialog.classList.remove('keys','settings');
   if(type==='plans')dialog.innerHTML=surveyHTML(arena);
-  else if(type==='journal')dialog.innerHTML=journalHTML(arena.id);
-  else if(type==='keys')editBindings(dialog);
-  else{
-    dialog.innerHTML=`<h3>Settings</h3><div class="dt-preferences">
-      <section><h4>Controls &amp; camera</h4>
-        <label for="mouseMode">Mouse look</label>
-        <select id="mouseMode">
-          <option value="cursor">Free cursor</option>
-          <option value="capture">Pointer lock</option>
-        </select>
-        <p id="mouseInfo" class="dt-quality-info"></p>
-        <label for="sens">Mouse sensitivity</label><input id="sens" type="range" min=".2" max="2.5" step=".05" value="${sensitivity}">
-        <label for="aimSpeed">Aim sensitivity <output id="aimPercent"></output></label>
-        <input id="aimSpeed" type="range" min=".4" max="1.7" step=".02" value="${ctrl.adsSpeed}">
-        <label class="check"><input type="checkbox" id="lensEnabled"> Body camera lens</label>
-        <label class="check"><input type="checkbox" id="steady"> Reduce camera motion</label>
-        <label class="check"><input type="checkbox" id="autosprint"> Always sprint forward</label>
-        <label class="check"><input type="checkbox" id="tCrouch"> Toggle crouch</label>
-        <label class="check"><input type="checkbox" id="polite"> Friendly emotes only</label>
-      </section><section><h4>Performance</h4>
-        <label for="quality">Graphics</label><select id="quality">
-          <option value="0">Performance</option><option value="1">Adaptive (recommended)</option>
-          <option value="2">High</option><option value="3">Ultra · cinematic</option>
-        </select>
-        <label class="check"><input type="checkbox" id="showfps"> Show FPS and ping</label>
-        <div id="dt-network"></div>
-        <h4>Audio</h4>
-        <label for="volume">Master volume</label><input id="volume" type="range" min="0" max="1" step=".05" value="${volume}">
-        <label for="feedback">Hit and kill sounds</label><input id="feedback" type="range" min="0" max="1.5" step=".05" value="${hitVolume}">
-      </section></div>`;
-  }
-  if(type==='opts'&&hostedPage){
-    $('dt-network').innerHTML='<label class="check"><input type="checkbox" id="lowData"> Low bandwidth for co-op</label><p class="dt-quality-info">Uses less data. Other players may move less smoothly.</p>';
-    $('lowData').checked=lowData;
-    $('lowData').onchange=e=>{
-      lowData=e.target.checked;save('low-data',+lowData);
-      if(socket&&!solo)send({type:'bandwidth',lowData});
-    };
-  }
+  else dialog.innerHTML=journalHTML(arena.id);
   if(type==='plans')mountSurvey(dialog,arena);
   else dialog.insertAdjacentHTML('beforeend','<button class="done">Done</button>');
   const title=dialog.querySelector('h3');
   title.tabIndex=-1;title.autofocus=true;
   dialog.setAttribute('aria-label',title.textContent+(type==='plans'?' floor plans':''));
   dialog.querySelector('.done').onclick=()=>dialog.close();
-  if(type==='opts'){
-    $('volume').oninput=e=>{volume=+e.target.value;save('volume',volume);if(volume)save('lastVolume',volume);toggleAudio()};
-    $('feedback').oninput=e=>{hitVolume=+e.target.value;setFeedbackVolume(hitVolume);save('feedback',hitVolume)};
-    const describeMouse=()=>$('mouseInfo').textContent=lookMode==='cursor'?
-      'Move to look. Stay near an edge to keep turning.':'Keeps the mouse centered. If the view freezes, try Free cursor.';
-    $('mouseMode').value=lookMode;describeMouse();
-    $('mouseMode').onchange=e=>{lookMode=e.target.value;save('mouse-mode',lookMode);describeMouse()};
-    $('sens').oninput=e=>{sensitivity=mouseSensitivity(e.target.value);save('sens',sensitivity)};
-    const line=(id,label,min,max,value,unit,fn)=>{
-      $('lensEnabled').parentElement.insertAdjacentHTML('beforebegin','<label for="'+id+'">'+label+' <output id="'+id+'-value"></output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="1" value="'+value+'">');
-      const input=$(id),update=()=>$(id+'-value').textContent=input.value+unit;
-      update();input.oninput=()=>{update();fn(Number(input.value))};
-    };
-    line('cameraFov','Vertical field of view',58,89,ctrl.cameraFov,'°',v=>{ctrl.cameraFov=v;save('camera-fov',v)});
-    line('motionLevel','Camera movement',0,100,Math.round(ctrl.cameraMotion*100),'%',v=>{ctrl.cameraMotion=v/100;save('motion-level',v/100)});
-    $('tCrouch').checked=toggleCrouch;
-    $('tCrouch').onchange=e=>{crouchToggle=false;toggleCrouch=e.target.checked;save('crouch-mode',toggleCrouch?1:0)};
-    $('polite').checked=polite;$('polite').onchange=e=>{polite=e.target.checked;save('polite',polite?1:0)};
-    $('lensEnabled').checked=ctrl.bodyLens;
-    $('lensEnabled').onchange=e=>{ctrl.bodyLens=e.target.checked;save('lens',ctrl.bodyLens?1:0)};
-    $('steady').checked=ctrl.steady;
-    $('steady').onchange=e=>{ctrl.steady=e.target.checked;save('steady',ctrl.steady?1:0)};
-    $('aimPercent').textContent=Math.round(ctrl.adsSpeed*100)+'%';
-    $('aimSpeed').oninput=e=>{ctrl.adsSpeed=+e.target.value;save('ads-speed',ctrl.adsSpeed);$('aimPercent').textContent=Math.round(ctrl.adsSpeed*100)+'%'};
-    $('autosprint').checked=autoSprint;
-    $('autosprint').onchange=e=>{autoSprint=e.target.checked;save('autosprint',autoSprint?1:0)};
-    $('showfps').checked=showFPS;
-    $('showfps').onchange=e=>{showFPS=e.target.checked;save('fps',showFPS?1:0);$('perf').textContent=''};
-    const info=document.createElement('p');info.className='dt-quality-info';
-    $('quality').after(info);
-    info.insertAdjacentHTML('afterend','<label id="autoPixels" class="check"><input type="checkbox" id="prioritize"> Adjust resolution to keep gameplay smooth</label>');
-    $('prioritize').checked=prioritize;
-    $('prioritize').onchange=e=>{prioritize=e.target.checked;save('prioritize',+prioritize);engine?.setQuality(quality,prioritize)};
-    const describe=()=>{
-      $('autoPixels').hidden=quality<2;
-      info.textContent=[
-      'For older hardware. Lower resolution with the lightest effects.',
-      'Adjusts resolution during busy waves.',
-      'Sharper surfaces, contact shading and detailed shadows. ',
-      'Up to 4K with finer shadows and richer shading.'
-      ][quality];
-    };
-    $('quality').value=quality;describe();
-    $('quality').onchange=e=>{quality=+e.target.value;save('quality',quality);engine?.setQuality(quality,prioritize);describe()};
-  }
   dialog.showModal();dialog.scrollTop=0
 }
 $('plans').onclick=()=>showDialog('plans');
@@ -444,7 +370,7 @@ function clearGraphicsInput(){
 }
 function graphicsChanged(lost){
   if(!lost){
-    quality=0;
+    prefs.quality=quality=0;
     if($('quality')){
       $('quality').value=quality;
       $('autoPixels').hidden=true;
@@ -458,7 +384,7 @@ function graphicsChanged(lost){
   notice(lost?'Restoring graphics…':'Graphics restored  ·  Performance mode',lost?Infinity:3500);
   $('notices').hidden=false;
 }
-const loading=graphics(graphicsChanged).then(g=>{engine=g;engine.setQuality(quality,prioritize);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')});
+const loading=graphics(graphicsChanged).then(g=>{engine=g;engine.setQuality(quality,prioritize,prefs.resolution);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')});
 status('Loading arena');
 async function connect(mode,c,capacity){
   if(opening||socket)return;

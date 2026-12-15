@@ -200,9 +200,9 @@ export async function graphics(onGraphicsChange){
     cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
   }
   // Hysteresis avoids oscillating resolution when the GPU is at its budget.
-  let prioritize=false;
+  let prioritize=false,fixed=0;
   function pace(dt){
-    if((mode>=2&&!prioritize)||dt<=0)return;
+    if(fixed||(mode>=2&&!prioritize)||dt<=0)return;
     windowTime+=dt;frames++;
     if(windowTime<.72)return;
     const ms=1000*windowTime/frames,old=scale;windowTime=frames=0;
@@ -212,10 +212,10 @@ export async function graphics(onGraphicsChange){
     if(old!==scale)resize();
   }
   addEventListener('resize',resize);resize();
-  function setQuality(q,adaptive=false){
+  function setQuality(q,adaptive=false,resolution=0){
     const previous=mode;mode=[0,1,2,3].includes(q)?q:1;
     prioritize=adaptive;
-    scale=1;fast=frames=windowTime=0;renderer.shadowMap.enabled=mode>0;
+    fixed=resolution;scale=fixed||1;fast=frames=windowTime=0;renderer.shadowMap.enabled=mode>0;
     if(previous!==mode){
       pass.reset(mode===0);
       releaseShadows(scene);

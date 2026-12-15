@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sceneryBatches,tiledSurface} from 'tide/county-batches.js';
 import {canopyMaterial} from 'tide/botany.js';
 import {districtMesh} from 'tide/sculpt.js';
 import {packProp,installPacks} from 'tide/packs.js';
@@ -30,7 +31,7 @@ function material(key){
 export function batch(root){
   const sources=new Map(),tmp=new T.Object3D();
   function part(kind,x,y,z,w,h,d,c,rx=0,ry=0,rz=0,tex=''){
-    const id=kind+tex+(root.isScene?'/'+Math.floor((x+50)/340)+'/'+Math.floor((z+50)/340):'');
+    const id=kind+tex;
     if(!sources.has(id))sources.set(id,{kind,tex,items:[]});
     tmp.position.set(x,y,z);tmp.rotation.set(rx,ry,rz,'YXZ');tmp.scale.set(w,h,d);
     tmp.updateMatrix();
@@ -146,6 +147,10 @@ function landscape(scene){
     for(let k=1040;k<1980;k+=22)box(1600+s*22,.31,k,.55,.5,.55,0xffd78a,0,0,0,'light');
   }
   finish(false);
+  // Fill foreground depth before the full-screen grass and the horizon.
+  land.renderOrder=2;lake.renderOrder=1;ridge.renderOrder=3;
+  const surfaces=[tiledSurface(land,160),tiledSurface(ridge,270),tiledSurface(lake,160)];
+  return frustum=>{for(const update of surfaces)update(frustum)};
 }
 // Coarse tree cover persists for high-altitude views. Detailed nearby
 // canopies are allocated only in the moving ring around the camera.
@@ -425,7 +430,9 @@ function construction(scene){
   });
 }
 export function buildWorld(scene){
-  landscape(scene);
-  const sites=construction(scene),woods=forest(scene);
-  return (p,far)=>{sites(p);woods(p,far)};
+  const surfaces=landscape(scene),sites=construction(scene),woods=forest(scene);
+  const batches=sceneryBatches(scene);
+  return (p,far,frustum,shadow,mask)=>{
+    sites(p);woods(p,far);surfaces(frustum);batches(frustum,shadow,mask);
+  };
 }

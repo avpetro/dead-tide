@@ -28,10 +28,21 @@ export function atlas(full,mini){
     const X=x=>sz/2+(x-cx)*scale,Y=z=>sz/2+(z-cz)*scale;
     a.fillStyle='#122326';a.fillRect(0,0,sz,sz);
     a.drawImage(layer,X(0),Y(0),2000*scale,2000*scale);
-    const dot=(o,color,r)=>{a.fillStyle=color;a.beginPath();a.arc(X(o.x),Y(o.z),r,0,7);a.fill()};
+    const dot=(o,color,r)=>{
+      const x=X(o.x),y=Y(o.z);
+      if(x< -r||y< -r||x>sz+r||y>sz+r)return;
+      a.fillStyle=color;a.beginPath();a.arc(x,y,r,0,7);a.fill();
+    };
     a.textAlign='center';a.font='bold 23px Barlow';
     for(const h of g.herds)if(h.n)dot(h,'#ff482f99',Math.min(25,6+Math.sqrt(h.n)*.64));
-    for(const e of g.foes)dot(e,'#ff6647',open?2.4:3.1);
+    const radius=open?2.4:3.1;
+    a.fillStyle='#ff6647';a.beginPath();
+    for(const e of g.foes){
+      const x=X(e.x),y=Y(e.z);
+      if(x< -radius||y< -radius||x>sz+radius||y>sz+radius)continue;
+      a.moveTo(x+radius,y);a.arc(x,y,radius,0,Math.PI*2);
+    }
+    a.fill();
     for(const v of g.vehicles){dot(v,'#1b262b',8);dot(v,'#ffe89a',5)}
     for(const [i,b] of g.sites.entries()){
       dot(b,b.level?'#80f6b2':'#ffe2b2',10);

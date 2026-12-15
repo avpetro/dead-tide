@@ -343,7 +343,7 @@ export function tick(g,inputs={},dt=step){
   }
   advanceHerds(g,dt);
   const targets=[...g.players.filter(p=>!p.down),...g.sites.filter(s=>s.level)];
-  const routes=new Map(targets.map(a=>[a,routeTo(a)]));
+  const paths=new Map();
   for(const e of g.foes){
     if(!e.hp)continue;
     let a=null,d=Infinity,near=false;
@@ -365,7 +365,12 @@ export function tick(g,inputs={},dt=step){
       const target={x:a.x+spread*cos(t),z:a.z+spread*sin(t)};
       e.speed=(e.kind==='runner'?3.8:1.62+(e.id%13)*.065)*(night(g.time)?1.28:1);
       e.gait=(e.gait+e.speed*dt*.49)%1;
-      walk(e,d>25&&routes.get(a)?.next(e)||target,e.speed*dt);
+      let path;
+      if(d>25&&!(a.seat>=0)){
+        path=paths.get(a);
+        if(!path&&(path=routeTo(a,e)))paths.set(a,path);
+      }
+      walk(e,path?.next(e)||target,e.speed*dt);
     }else{
       e.speed=0;
       if(Math.abs(a.y-e.y)>2.4||e.cool>0||a.shield>0)continue;
@@ -388,15 +393,21 @@ export function tick(g,inputs={},dt=step){
 
 // The background herd ledger stays on the host. Send positions only for
 // nearby individuals, quantized to 4 cm, plus one marker per distant herd.
-export function countyPacket(game,who){
+export function prepareCountyFrame(game){
   const {foes,herds,...state}=game;
   state.herds=herds.filter(h=>h.n).map(h=>({x:Math.round(h.x),z:Math.round(h.z),n:h.n}));
   const data=new TextEncoder().encode(JSON.stringify(state,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v));
+  return data;
+}
+// Share the serialized world across every connection for this tick. Each
+// recipient still gets only the individuals in their own area.
+export function countyPacket(game,who,data=prepareCountyFrame(game)){
+  const {foes}=game;
   const buf=new ArrayBuffer(data.length+4+foes.length*11),v=new DataView(buf);
   v.setUint32(0,data.length);new Uint8Array(buf,4,data.length).set(data);
   let n=4+data.length;
   for(const e of foes){
-    if(distance(who,e)>300)continue;
+    if((who.x-e.x)**2+(who.z-e.z)**2>300**2)continue;
     v.setUint32(n,e.id);v.setUint16(n+4,Math.round(e.x*25));v.setUint16(n+6,Math.round(e.z*25));
     v.setUint8(n+8,Math.round(e.yaw*128/Math.PI));v.setUint8(n+9,e.gait*255);v.setUint8(n+10,e.speed*32);
     n+=11;

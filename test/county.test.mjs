@@ -11,7 +11,11 @@ const hook=registerHooks({
   load(k,ctx,next){return k.startsWith('county:')?{source:modules[k.slice(7)],format:'module',shortCircuit:true}:next(k,ctx)}
 });
 const {county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
-const {places,ground,blocked,stairs,water,caches,distance,bridges,river}=await import('tide/county-land.js');
+const {places,ground,blocked,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
+const {preferences}=await import('tide/settings.js');
+const T=await import('three');
+const {wallMask,sceneryBatches,tiledSurface}=await import('tide/county-batches.js');
+const {countyBackdrop}=await import('tide/county-cache.js');
 hook.deregister();
 const input=(g,p,i)=>tick(g,{[p.id]:{...idle,...i}});
 const stand=(p,a)=>Object.assign(p,{x:a.x,z:a.z,y:a.y??ground(a.x,a.z)});
@@ -105,13 +109,58 @@ test('offline and Worker worlds agree at 1500 active infected and preserve count
   assert.equal(i.f,1);assert.equal(i.fire,false);assert.equal(i.pitch,0);assert.equal(i.x,undefined);
 });
 
-test('county public directory, two humans, shared claims and last-player cleanup',async t=>{
+test('county and arena controls use the same preferences and tolerate legacy saves',()=>{
+  const data={sens:'1.7',quality:'2','camera-fov':'77','county-resolution':'.65',fps:'1','low-data':'1'};
+  const get=(k,def)=>data[k]??def;
+  assert.equal(preferences(get,true).resolution,.65);
+  assert.equal(preferences(get).resolution,0);
+  data.resolution='.85';
+  const prefs=preferences(get,true);
+  assert.deepEqual(preferences(get),prefs);
+  assert.equal(prefs.sensitivity,1.7);
+  assert.equal(prefs.showFPS,true);assert.equal(prefs.lowData,true);
+  assert.equal(prefs.cameraFov,77);assert.equal(prefs.resolution,.85);
+  data.resolution='-2';data.quality='NaN';data.sens='100000';
+  assert.equal(preferences(get,true).quality,1);
+  assert.equal(preferences(get,true).resolution,0);
+  assert.equal(preferences(get,true).sensitivity,1);
+});
+
+test('incremental routing gives the same steps regardless of query order or a moving goal',()=>{
+  const a={...places[0]},b={...a};
+  assert.equal(routeTo(a,places[1]),null);
+  const near={x:402,z:484,id:4},far={x:405,z:410,id:6};
+  for(let n=0;n<5;n++){
+    const first=routeTo(a,near),second=routeTo(b,far);
+    const start=first.next(near),end=second.next(far);
+    assert.deepEqual(start,second.next(near));assert.deepEqual(end,first.next(far));
+    assert.ok(end);
+    assert.equal(routeTo(a),first);
+    a.x+=2;b.x+=2;
+  }
+});
+
+test('reused room data preserves each player’s local infected list',()=>{
+  const g=county({density:25,total:500}),a=join(g,'A'),b=join(g,'B',false,1);
+  tick(g);
+  const packet=server.prepareCountyFrame(g);
+  for(const p of [a,b])assert.deepEqual(server.countyPacket(g,p,packet),server.countyPacket(g,p));
+  assert.equal(unpackCounty(server.countyPacket(g,a,packet)).foes.length,25);
+  assert.equal(unpackCounty(server.countyPacket(g,b,packet)).foes.length,0);
+});
+
+test('county public directory, four humans, one bot, mixed bandwidth and last-player cleanup',async t=>{
   const origin='http://127.0.0.1:8787';
   const list=async()=> (await (await fetch(origin+'/games?county=1')).json()).rooms;
   function client(q){
     const ws=new WebSocket(origin.replace('http:','ws:')+'/live?mode=county&'+q,{headers:{Origin:origin}});
-    const c={ws};ws.binaryType='arraybuffer';
-    ws.onmessage=e=>{if(typeof e.data==='string')c.id=JSON.parse(e.data).id;else c.g=unpackCounty(e.data)};
+    const c={ws,times:[]};ws.binaryType='arraybuffer';
+    ws.onmessage=e=>{
+      if(typeof e.data==='string'){
+        const msg=JSON.parse(e.data);
+        if(msg.type==='pong')c.pong=msg.nonce;else c.id=msg.id;
+      }else{c.g=unpackCounty(e.data);c.times.push(c.g.time)}
+    };
     t.after(()=>ws.close());return c;
   }
   async function until(check){
@@ -122,7 +171,19 @@ test('county public directory, two humans, shared claims and last-player cleanup
   const room=await until(async()=>(await list()).find(s=>s.names.includes('Hilltop')));
   const guest=client('code='+room.code+'&name=Lake');
   await until(()=>host.g?.players.length===3&&guest.g?.players.length===3);
-  assert.notEqual(guest.id,host.id);
+  const reduced=client('code='+room.code+'&name=Sky&lowData=1');
+  const fourth=client('code='+room.code+'&name=Brook');
+  await until(()=>[host,guest,reduced,fourth].every(c=>c.g?.players.length===5));
+  assert.equal(new Set([host.id,guest.id,reduced.id,fourth.id]).size,4);
+  assert.equal(host.g.players.filter(p=>p.bot).length,1);
+  reduced.ws.send(JSON.stringify({type:'ping',nonce:27}));
+  await until(()=>reduced.pong===27&&reduced.times.length>=4);
+  assert.ok(Math.abs(reduced.times[3]-reduced.times[0]-.6)<.001);
+  assert.ok(Math.abs(fourth.times[3]-fourth.times[0]-.3)<.001);
+  reduced.ws.send(JSON.stringify({type:'bandwidth',lowData:false}));
+  await until(()=>reduced.times.some((time,i)=>i&&time-reduced.times[i-1]<.11));
+  reduced.ws.close();fourth.ws.close();
+  await until(()=>host.g.players.length===3);
   for(let i=0;i<55;i++){host.ws.send(JSON.stringify({seq:i+1,f:1}));await sleep(50)}
   host.ws.send(JSON.stringify({seq:56,use:true}));
   await until(()=>guest.g?.sites[0].level===1);
@@ -157,4 +218,70 @@ test('distress calls expire, recur, and let the squad rescue one survivor per ca
   const before=g.stock;
   assert.equal(action(g,p).type,'rescue');interact(g,p);
   assert.equal(g.rescue,null);assert.equal(g.stock,before+10);assert.equal(g.players.length,2);
+});
+
+test('walls hide only fully covered bounds and preserve gaps looking in either direction',()=>{
+  const box=(x,y,z)=>new T.Box3(new T.Vector3(x-.1,y-.1,z-.1),new T.Vector3(x+.1,y+.1,z+.1));
+  const mask=wallMask([{x:0,z:0,w:6,d:.2,h:4}]);
+  for(const sign of [1,-1]){
+    mask.update({x:0,y:2,z:sign*5});
+    assert.ok(mask.hidden(box(0,2,-5*sign)));
+    assert.ok(!mask.hidden(box(0,2,sign*3)));
+    assert.ok(!mask.hidden(box(0,6,-5*sign)));
+    assert.ok(!mask.hidden(box(6,2,-5*sign)));
+  }
+  const door=wallMask([-4,4].map(z=>({x:0,z,w:.2,d:6,h:4})));
+  door.update({x:-5,y:2,z:0});
+  assert.equal(door.hidden(box(5,2,0)),false);
+  assert.equal(door.hidden(box(5,2,-4)),true);
+});
+
+test('county scenery batches retain offscreen casters for shadows and restore geometry when turning',()=>{
+  const scene=new T.Group(),geo=new T.BoxGeometry(),mat=new T.MeshBasicMaterial();
+  const mask=wallMask([]),front={intersectsBox:b=>b.max.z<0},all={intersectsBox:()=>true};
+  for(const z of [99,-99]){
+    const mesh=new T.InstancedMesh(geo,mat,1);
+    mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,z));
+    mesh.setColorAt(0,new T.Color(0x884422));mesh.castShadow=true;scene.add(mesh);
+  }
+  const refresh=sceneryBatches(scene);
+  assert.equal(scene.children.length,1);
+  const batch=scene.children[0];
+  refresh(front,null,mask);assert.equal(batch.count,1);
+  refresh(front,all,mask);assert.equal(batch.count,2);
+  refresh(front,null,mask);assert.equal(batch.count,1);
+  const land=new T.PlaneGeometry(200,200,10,10).rotateX(-Math.PI/2);
+  const original=land.index.count,select=tiledSurface(new T.Mesh(land,mat),20);
+  select(front);assert.ok(land.drawRange.count>0&&land.drawRange.count<original);
+  select(all);assert.equal(land.drawRange.count,original);
+});
+
+test('a stationary county view reuses depth while motion, shadows, lighting and resize invalidate it',()=>{
+  const scene=new T.Scene(),world=new T.Group(),actors=new T.Group(),cam=new T.PerspectiveCamera(),matrix=new T.Matrix4();
+  const sky={image:{width:16}};
+  scene.background=sky;scene.fog=new T.FogExp2(0xffeeff,.01);scene.add(world,actors);
+  let captures=0,fresh=0,live=0;
+  const renderer={
+    getContext:()=>({getContextAttributes:()=>({antialias:false})}),
+    domElement:{width:1024,height:768},outputColorSpace:T.SRGBColorSpace,clear(){},
+    setRenderTarget(t){this.target=t},
+    render(root){
+      if(root!==scene)return;
+      if(this.target){
+        captures++;assert.ok(this.target.depthTexture);assert.equal(actors.visible,false);
+        assert.equal(this.target.texture.colorSpace,this.outputColorSpace);
+        assert.equal(this.target.texture.internalFormat,'RGBA8');
+      }
+      else if(world.visible)fresh++;
+      else{live++;assert.equal(actors.visible,true)}
+    }
+  };
+  const cache=countyBackdrop(renderer,scene,world,actors,sky);
+  for(let i=0;i<8;i++)cache.draw(cam,matrix,false);
+  assert.deepEqual([captures,fresh,live],[1,3,5]);
+  cache.draw(cam,matrix.makeTranslation(0,0,1),false);
+  cache.draw(cam,matrix,true);
+  scene.backgroundIntensity=.5;cache.draw(cam,matrix,false);
+  cache.invalidate();cache.draw(cam,matrix,false);
+  assert.equal(fresh,7);assert.ok(world.visible&&actors.visible&&scene.background===sky);
 });

@@ -1,10 +1,12 @@
-# Dead Tide v2.0
+# Dead Tide v2.1
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
 ## Blackpine County
+
+**Alpha · Under construction**. The county is playable and may have performance issues or bugs. Choose **Settings** on the county menu or press **Esc → Settings** during play. Mouse sensitivity, aim speed, field of view, camera motion, graphics, render resolution, sound and key bindings are shared with the arenas. Use **Show FPS and ping** to see frame rate, rendered size and public game latency. **Low bandwidth for co-op** halves the county update frequency for your connection. The simulation still runs at 20 Hz.
 
 [Enter the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) or select **Blackpine County** on the title screen. The 2 km × 2 km open world is a separate mode. Solo expeditions autosave locally every ten game seconds and when you pause. Each browser has one solo county slot. A public county stays open until the last human disconnects. Open and find these games inside the county menu. A public squad has up to five seats including bots and starts at Hollis Farm.
 
@@ -31,7 +33,7 @@ Approach the radio table with three yellow stripes. Press **E** to claim a shelt
 | Left click, right click, R | Fire, aim and reload. Aircraft have a cooldown-based arcade air burst. |
 | Esc | Field guide, resolution settings and exit. Public games continue while menus are open. |
 
-County controls follow the key bindings in the main menu. **Infected** sets the county population. **At once** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Start at 100 active infected and use **Performance** in the field guide on slower devices.
+County controls follow the key bindings in the main menu. **Infected** sets the county population. **At once** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Solo supports up to four bots. Public hosts can add three and keep a seat free for a friend.
 
 ## Arena modes
 

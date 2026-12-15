@@ -62,11 +62,17 @@ export function keyHints(html){
   return html.replace(/<kbd>([^<]+)<\/kbd>/g,(_,k)=>'<kbd>'+keyLabel(k)+'</kbd>');
 }
 
-export function editBindings(dialog){
-  dialog.innerHTML='<h3>Controls</h3><div class="bind-tabs">'+Object.keys(groups).map((name,i)=>
+export function editBindings(dialog,county=false){
+  const tabs=county?{
+    Movement:{...groups.Movement,KeyC:'Crouch / descend',Space:'Jump / climb'},
+    Combat:{KeyF:'Fire',KeyO:'Aim',KeyR:'Reload'},
+    Field:{KeyE:'Interact / board',KeyB:'Repair / recover',KeyH:'Heal',KeyK:'Recruit',KeyT:'Shelter role'},
+    Squad:{KeyM:'Map'}
+  }:groups;
+  dialog.innerHTML='<h3>Controls</h3><div class="bind-tabs">'+Object.keys(tabs).map((name,i)=>
     '<button type="button" data-group="'+name+'" aria-pressed="'+!i+'">'+name+'</button>').join('')+'</div>'+
     '<p id="bind-tip" role="status"></p><div class="bindings"></div>'+
-    '<p>Move the mouse to look · Left click to fire · Right click to aim · Wheel to switch · Esc to pause</p>'+
+    '<p>Move the mouse to look · Left click to fire · Right click to aim'+(county?'':' · Wheel to switch')+' · Esc to pause</p>'+
     '<button type="button" id="bind-reset">Restore defaults</button>';
   const tip=dialog.querySelector('#bind-tip'),grid=dialog.querySelector('.bindings');
   let pending;
@@ -78,7 +84,7 @@ export function editBindings(dialog){
     }
   }
   function tab(name){
-    grid.innerHTML=Object.entries(groups[name]).map(([code,label])=>
+    grid.innerHTML=Object.entries(tabs[name]).map(([code,label])=>
       '<button type="button" data-bind="'+code+'"><span>'+label+'</span><kbd></kbd></button>').join('');
     refresh();
   }

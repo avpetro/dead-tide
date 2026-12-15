@@ -49,9 +49,9 @@ function bake(kind,seed,swimming=false){
   return mesh;
 }
 
-export function createCrowd(shadow){
+export function createCrowd(shadow,kinds=['walker','runner','sprinter','brute']){
   const group=new T.Group(),batches={};
-  for(const kind of ['walker','runner','sprinter','brute']){
+  for(const kind of kinds){
     batches[kind]=[bake(kind,0),bake(kind,1)];
     group.add(...batches[kind]);
   }

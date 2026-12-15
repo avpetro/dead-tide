@@ -203,7 +203,7 @@ function setup(options){
   play.className='dt-play';
   const action=(label,icon,attr,main=false)=>'<button type="button" class="action'+(main?' primary':'')+'" '+attr+'><svg aria-hidden="true"><use href="#'+icon+'"/></svg><span>'+label+'</span>'+svg('next')+'</button>';
   play.innerHTML=action('Solo + bots','solo','data-view="solo"',true)+action('Play co-op','squad','data-view="coop"')+
-    action('Blackpine County','county-icon','id="dt-county"');
+    action('Blackpine County<small>Alpha · Under construction</small>','county-icon','id="dt-county"');
   play.querySelector('#dt-county').onclick=()=>location.assign('?county=1');
   mast.append(eyebrow,home.querySelector('h1'),play);
   const coop=document.createElement('section');
@@ -259,7 +259,7 @@ function setup(options){
   };
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.0</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.1</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;

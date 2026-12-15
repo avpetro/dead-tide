@@ -142,9 +142,10 @@ for(let i=0;i<12500;i++){
 // Cache the walkable grid once per settlement. A breadth-first walk from
 // each moving target gives the whole crowd a route around long walls.
 const grids=new Map(),routes=new WeakMap();
+const gridSize=site=>site.short==='Town'?192:108;
 function gridFor(site){
   if(grids.has(site))return grids.get(site);
-  const size=site.short==='Town'?192:108;
+  const size=gridSize(site);
   const left=site.x-size,top=site.z-size,len=size*size;
   const map=new Int16Array(len);
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
@@ -154,26 +155,36 @@ function gridFor(site){
   const grid={size,left,top,map};
   grids.set(site,grid);return grid;
 }
-export function routeTo(target){
+export function routeTo(target,from){
   const site=nearest(places,target);
   if(distance(site,target)>site.radius+8||target.seat>=0)return null;
+  // A herd outside the settlement will walk directly. Avoid even building
+  // the obstacle grid until an individual actually enters its bounds.
+  const edge=gridSize(site)-2;
+  if(from&&(Math.abs(from.x-site.x)>edge||Math.abs(from.z-site.z)>edge))return null;
   const grid=gridFor(site),{size,left,top,map}=grid;
   const goal=Math.floor((target.x-left)/2)+Math.floor((target.z-top)/2)*size;
   const prior=routes.get(target);
   if(prior?.goal===goal&&prior.grid===grid)return prior;
-  const cost=map.slice(),queue=new Uint16Array(map.length);
+  const buffers=prior?.grid===grid?prior.buffers:{cost:new Int16Array(map.length),queue:new Uint16Array(map.length)};
+  const {cost,queue}=buffers;
+  cost.set(map);
   const offsets=[1,-1,size,-size];let end=0;
   for(const start of [goal,...offsets.map(k=>goal+k),...offsets.map(k=>goal+2*k)]){
     if(cost[start]===0){cost[start]=1;queue[end++]=start;break}
   }
-  for(let i=0;i<end;i++){
-    const at=queue[i];
-    for(const k of offsets)if(cost[at+k]===0){queue[end++]=at+k;cost[at+k]=cost[at]+1}
-  }
-  const path={goal,grid,next(e){
+  // Continue the same breadth-first search only as far as the most
+  // distant query. Finish its layer to preserve the original tie breaks.
+  let head=0;
+  const path={goal,grid,buffers,next(e){
     const col=Math.floor((e.x-left)/2),row=Math.floor((e.z-top)/2);
     if(col<1||col>=size-1||row<1||row>=size-1)return null;
-    let at=col+row*size,val=cost[at];
+    let at=col+row*size;
+    while(head<end&&(cost[at]<=0||cost[queue[head]]<cost[at])){
+      const cell=queue[head++];
+      for(const k of offsets)if(cost[cell+k]===0){queue[end++]=cell+k;cost[cell+k]=cost[cell]+1}
+    }
+    let val=cost[at];
     if(val===1)return null;
     if(val<=0)val=32767;
     let best=at;

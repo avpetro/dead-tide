@@ -102,7 +102,7 @@ function template(kind,seed,far=false,bloom=false){
   let body;
   if(far){
     const near=template(kind,seed,false,bloom);
-    body=kind==='player'?near:{rig:near.rig,geometry:distantSkin(near.geometry)};
+    body={rig:near.rig,geometry:distantSkin(near.geometry)};
   }else{
     body=actorSculpt(canker?'brute':kind==='quill'?'walker':kind,variant,C(palette[variant]).toArray());
     if(canker){
@@ -488,6 +488,6 @@ export function createActor(kind,seed=0,bloom=false){
     }
   }
   update(0,0);
-  const coarse=template(kind,seed,true,bloom).geometry;
-  return {root,update,setFar(far){mesh.geometry=far?coarse:geometry},dispose(){finish?.dispose();mesh.skeleton.dispose()}};
+  let coarse;
+  return {root,update,setFar(far){mesh.geometry=far?(coarse??=template(kind,seed,true,bloom).geometry):geometry},dispose(){finish?.dispose();mesh.skeleton.dispose()}};
 }

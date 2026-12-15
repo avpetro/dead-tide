@@ -1,4 +1,4 @@
-import {county,join,drop,tick,countyPacket,cleanInput,idle} from './simulation.mjs';
+import {county,join,drop,tick,prepareCountyFrame,countyPacket,cleanInput,idle} from './simulation.mjs';
 
 export const countyIndex=env=>env.ROOMS.get(env.ROOMS.idFromName('directory/county-v2'));
 const send=(ws,m)=>ws.send(JSON.stringify(m));
@@ -22,7 +22,7 @@ export function countySocket(room,url,code){
   const g=room.county,links=room.links;
   if(g.players.length>=5)return reject('That county is full.');
   const player=join(g,(url.searchParams.get('name')||'').replace(/[^a-z0-9 ._-]/ig,'').trim().slice(0,16)||'Survivor');
-  const link={player,time:Date.now(),queue:[],last:idle,credits:50,at:Date.now()};
+  const link={player,lowData:url.searchParams.get('lowData')==='1',time:Date.now(),queue:[],last:idle,credits:50,at:Date.now()};
   links.set(server,link);
   function list(){
     const data=links.size&&g.players.length<5?{code,phase:'wave',names:g.players.map(p=>p.name),created:room.created,claimed:g.sites.filter(s=>s.level).length}:null;
@@ -41,14 +41,19 @@ export function countySocket(room,url,code){
     link.credits=Math.min(50,link.credits+(now-link.at)*.04)-1;link.at=now;
     if(typeof e.data!=='string'||e.data.length>560||link.credits<0)return leave();
     try{
-      const i=cleanInput(JSON.parse(e.data));
+      const msg=JSON.parse(e.data);
+      if(msg.type==='ping'&&Number.isSafeInteger(msg.nonce)){
+        send(server,{type:'pong',nonce:msg.nonce});return;
+      }
+      if(msg.type==='bandwidth'){link.lowData=msg.lowData===true;return}
+      const i=cleanInput(msg);
       if(link.queue.length>=5)link.queue.shift();
       link.queue.push(i);link.time=now;
     }catch{leave()}
   });
   send(server,{id:player.id});list();
   if(!room.timer){
-    let frame=0,events=[];
+    let frame=0,events=[],previous=[];
     room.timer=setInterval(()=>{
       const inputs={};
       for(const c of links.values()){
@@ -61,9 +66,17 @@ export function countySocket(room,url,code){
       tick(g,inputs);events.push(...g.events);
       if(++frame%2)return;
       g.events=events;events=[];
+      // The normal feed is 10 Hz. At 5 Hz include both batches of
+      // effects so opting in never loses a hit or explosion.
+      let regular,compact;
       for(const [ws,c] of links){
-        try{if(!(ws.bufferedAmount>160000))ws.send(countyPacket(g,c.player))}catch{c.leave()}
+        if(ws.bufferedAmount>160000||(c.lowData&&frame%4))continue;
+        const data=c.lowData
+          ?compact??=prepareCountyFrame({...g,events:previous.concat(g.events)})
+          :regular??=prepareCountyFrame(g);
+        try{ws.send(countyPacket(g,c.player,data))}catch{c.leave()}
       }
+      previous=frame%4?g.events:[];
       if(frame%300===0)list();
     },50);
   }
