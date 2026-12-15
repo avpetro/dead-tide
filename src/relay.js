@@ -1,6 +1,6 @@
 // The hosted page can use its own room service. Calling the same origin also
 // works on networks where two browsers cannot connect directly to each other.
-import {directFrame,restoreFrame,validInfected,MAX_HORDE} from 'tide/frames.js';
+import {directFrame,restoreFrame,validInfected,MAX_HORDE,encodeHorde,decodeHorde} from 'tide/frames.js';
 import {directLinks} from 'tide/direct.js';
 import {Match} from 'match';
 import {DT,arenaFor,guns,tiers} from 'tide/shared.js';
@@ -34,55 +34,7 @@ async function request(action,body){
   return data;
 }
 
-// Keys otherwise repeat once per zombie in every update. Tuple order only
-// applies in transit. The simulation and renderer continue to use named fields.
-export function encodeHorde(enemies){
-  return enemies.map(e=>{
-    const a=[e.id,e.kind,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack,e.gait,e.climb];
-    let flags=(e.burning?1:0)|(e.chilled?2:0);
-    if(e.kind==='canker'&&e.bloom)flags|=4;
-    if(e.kind==='warden'){
-      a.push(e.hp,e.max,e.charge,e.rest);
-      // Preserve the two effect bits and the old 16-column delta ceiling.
-      flags|=Math.max(0,strains.indexOf(e.strain))<<2;
-      flags|=(e.duck||0)<<4;
-    }
-    // Keep action columns stable through wind-up, contact and recovery.
-    // A delta can clear the target without resending a whole actor.
-    if(specialKinds.has(e.kind))a.push(flags,e.act,e.wind,e.prey,e.aimRange);
-    else if(flags)a.push(flags);
-    return a;
-  });
-}
-const strains=[undefined,'breaker','brood','maw'];
-const specialKinds=new Set(['blister','wretch','reel','skitter','canker']);
-export function decodeHorde(rows){
-  if(!Array.isArray(rows)||rows.length>MAX_HORDE)return null;
-  return rows.map(a=>{
-    if(!Array.isArray(a))return a;
-    if(a.length>16)return null;
-    const [id,kind,x,z,floor,yaw,speed,hurt,attack,gait,climb,hp,max,charge,rest]=a;
-    if(![id,x,z,floor,yaw,speed,hurt,attack].every(Number.isFinite))return null;
-    const e={id,kind,x,z,floor,yaw,speed,hurt,attack,gait:gait??undefined,climb:climb??undefined};
-    const boss=kind==='warden',flags=a[boss?15:11]??0;
-    if(!Number.isInteger(flags)||flags<0||flags>(boss?255:kind==='canker'?7:3))return null;
-    if(boss){
-      Object.assign(e,{hp,max,charge,rest:rest??undefined});
-      if(flags>>4&&!(flags&12))return null;
-      if(flags&12)e.strain=strains[(flags>>2)&3];
-      if(flags>>4)e.duck=flags>>4;
-    }else if(specialKinds.has(kind)){
-      if(a[12]!=null)e.act=a[12];
-      if(a[13]!=null)e.wind=a[13];
-      if(a[14]!=null)e.prey=a[14];
-      if(a[15]!=null)e.aimRange=a[15];
-    }
-    if(kind==='canker'&&(flags&4))e.bloom=true;
-    if(flags&1)e.burning=true;
-    if(flags&2)e.chilled=true;
-    return e;
-  });
-}
+export {encodeHorde,decodeHorde};
 function validate(s){
   if(!s||s.type!=='state'||!['town','pier','blackwater','ashfield','vesper','fortress'].includes(s.map)||
     !['lobby','wave','break','over','won'].includes(s.phase)||

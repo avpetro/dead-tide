@@ -1,4 +1,5 @@
 import {MAX_HORDE} from 'tide/frames.js';
+import {swarmTotal} from 'tide/schedule.js';
 
 // Campaign tuning lives beside the simulation so a private room, a weekly
 // contract and an offline run all interpret a given seed in the same way.
@@ -54,6 +55,7 @@ export function waveSize(number,squad,station=false,hordeSize=1){
 }
 export function waveBudget(game,n,size=game.players.size){
   if(game.hunt)return 6+size*3;
+  if(game.options?.swarm)return swarmTotal(n,game.options.swarm);
   return waveSize(n,size,game.keep,game.options?.hordeSize);
 }
 
@@ -123,6 +125,8 @@ export function bossDue(game,n,spawned){
 // No active creature is removed, and a mid-wave boss never spawns twice.
 export function scaleQueue(game,size,resize=false){
   const run=game.run;
+  // An exact swarm count is for the whole lobby, independent of roster size.
+  if(game.options?.swarm)return;
   const rosterChanged=size!==run.size;
   if(!game.left||!size||(!rosterChanged&&!resize))return;
   run.size=size;
@@ -181,7 +185,21 @@ function budget(game,wave){
     respite:!!urgent||game.run?.quietUntil>game.age||standing<game.players.size||game.ruins?.some(v=>v?.fall&&!v.down)};
 }
 
+// Only new enemies change the threat tally during one simultaneous release.
+// Keep boss and special slots intact without scanning the whole group per spawn.
+export function swarmRoles(game){
+  const a=budget(game,game.wave);
+  return ()=>{
+    const kind=roleAt(game,game.wave,game.spawned,a);
+    const weight=threat[kind]||1;
+    a.free-=weight;
+    if(weight>1)a.special++;
+    return kind;
+  };
+}
+
 export function hordeLimit(game){
+  if(game.options?.swarm&&!game.extracting)return MAX_HORDE;
   const a=budget(game,game.wave);
   // Reserve space for the entire boss before announcing its approach.
   if(bossDue(game,game.wave,game.spawned)&&(a.free<6||a.special>=a.emergencies))return game.foes.length;

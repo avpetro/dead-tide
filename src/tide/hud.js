@@ -111,9 +111,9 @@ function radar(p,s,yaw,locate){
     c.beginPath();c.arc(ox+(e.x-ox)*k,oz+(e.z-oz)*k,r,0,tau);c.fillStyle=col;c.fill();
   }
   const b=s.breach;
-  if(b&&below===(b.floor<0)){
-    dot(b,1.95+.56*Math.sin(s.age*11),'#ff5d35cc',true);
-    dot(b,.88,'#fff1d3',true);
+  for(const front of b?.fronts||[b])if(front&&below===(front.floor<0)){
+    dot(front,1.95+.56*Math.sin(s.age*11),'#ff5d35cc',true);
+    dot(front,.88,'#fff1d3',true);
   }
   for(const q of s.lures||[])if(sameLevel(q,p)){
     dot(q,1.45+.35*Math.sin(12*s.age),'#ffc450',true);
@@ -123,7 +123,7 @@ function radar(p,s,yaw,locate){
     dot(q,1.2,'#8bffe5',true);dot(q,.65,'#133432',true)
   }
   const role=s.pressure?.role,unit=role&&role!=='walker'?(role==='warden'?bossName(s.pressure.boss):role)+' · ':'';
-  const warning=b&&below===(b.floor<0)?b.name+' · '+unit+b.count+' in '+b.seconds.toFixed(1)+'s':'';
+  const warning=b&&below===(b.floor<0)?(b.fronts?'Swarm':b.name)+' · '+unit+b.count+' in '+b.seconds.toFixed(1)+'s':'';
   if($('incoming').textContent!==warning)$('incoming').textContent=warning;
   for(const e of s.enemies){
     if(below!==(e.floor<-.1)&&e.kind!=='warden'){
@@ -547,9 +547,12 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const dir=s.pressure,preview=s.phase==='break',evac=s.operation?.status==='evac';
   $('mission').hidden=!(s.phase==='wave'||preview)||s.hunt;
   if(!$('mission').hidden&&dir){
-    const tag=$('wavekind'),peak=dir.threat/Math.max(1,dir.cap);
+    const swarm=!evac&&s.options?.swarm;
+    const tag=$('wavekind'),peak=swarm?s.enemies.length/Math.max(1,s.total):dir.threat/Math.max(1,dir.cap);
     const compact=innerWidth<840;
-    const title=preview?(compact?'':'Next  /  ')+dir.name+'   ·   '+dir.lanes+(dir.lanes===1?' front':' fronts'):
+    const title=swarm?(dir.twist||dir.name)+'   ·   '+(preview?Math.min(dir.incoming,swarm.density)+' at once':
+      s.enemies.length+' active'+(s.left>s.enemies.length?' · '+(s.left-s.enemies.length)+' incoming':'')):
+      preview?(compact?'':'Next  /  ')+dir.name+'   ·   '+dir.lanes+(dir.lanes===1?' front':' fronts'):
       (dir.twist||dir.name)+'   ·   '+(compact?'':'Threat ')+dir.threat+'/'+dir.cap;
     if(tag.textContent!==title)tag.textContent=title;
     const color=peak>.82?'#ff693d':peak>.57?'#ffd060':'#62e0c3';

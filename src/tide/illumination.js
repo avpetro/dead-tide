@@ -379,6 +379,12 @@ export function worldLight(scene,arena,k,materials){
     ruinMask=mask;field.needsUpdate=weather.needsUpdate=true;
   }
   function dress(root){
+    if(root.isInstancedMesh){
+      rig??=litRig(root.material,field,dim);
+      root.material=rig;
+      moving?.include(root);
+      return;
+    }
     const actor=root.children[0];
     if(!actor?.isSkinnedMesh)return;
     rig??=litRig(actor.material,field,dim);

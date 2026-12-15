@@ -29,6 +29,7 @@ import {buildBelow} from 'tide/subway.js';
 import {baseFov,sightView,createLens,effectiveZoom} from 'tide/optics.js';
 import * as T from 'three';
 import {createActor,prepareActors} from 'tide/actors.js';
+import {createCrowd} from 'tide/crowd-render.js';
 import {createGear} from 'tide/gear.js';
 import {contact,gift} from 'tide/yard.js';
 import {createWarden} from 'tide/warden.js';
@@ -122,6 +123,7 @@ export async function graphics(onGraphicsChange){
   let curve=0,hall,pin=0;
   const cam=new T.PerspectiveCamera(baseFov,innerWidth/innerHeight,.052,290);
   const status=createStatusEffects(),infected=createInfectedFX();
+  let crowd;
   const gear=createGear(),levels=new Map;
   let swims,scene,yard,arena,updateStations,updateCases,visibility,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt,gesture=0,castKind;
   const ring=new T.Group(),rings=[];
@@ -169,6 +171,7 @@ export async function graphics(onGraphicsChange){
     }
     [scene,yard,updateStations,updateCases,visibility,hall,updateGates,updateField,updateVendor,updateDamage,updateWire,effects,postArt]=levels.get(arena.id);
     scene.add(flash,ring,pulse,zone,status.pool,impacts.root,trails.root,infected.root);ring.visible=false;
+    crowd?.select(scene,yard);
     bakeShadows()
   }
   const actors=new Map,items=new Map,labels=new Map;
@@ -292,6 +295,7 @@ export async function graphics(onGraphicsChange){
   }
   function removeItem(g){scene.remove(g);g.children[0].material.map.dispose();for(const s of g.children)s.material.dispose()}
   function reset(){
+    crowd?.reset();
     swims?.dispose();swims=null;
     gear.cancelSlash();impacts.reset();effects?.reset();infected.reset();gesture=0;updateField?.(0,{});
     status.pool.visible=false;
@@ -391,6 +395,12 @@ export async function graphics(onGraphicsChange){
     effects.update(t,state,dt,label);
     status.pool.count=0;
     const busy=state.enemies.length>=24,crowded=state.enemies.length>=44;
+    const group=state.options?.swarm&&crowded;
+    if(state.options?.swarm&&!crowd){
+      crowd=createCrowd(contact(1.6));
+      crowd.select(scene,yard);
+    }
+    crowd?.begin();
     const active=new Set;
     function actor(e,player){
       active.add(e.id);
@@ -402,6 +412,18 @@ export async function graphics(onGraphicsChange){
       bounds.radius=giant?4.5:e.kind==='wretch'?2.78:e.kind==='blister'?2.24:1.85;
       const visible=frustum.intersectsSphere(bounds);
       if(!a&&!visible)return;
+      // Keep full rigs for nearby actors, special attacks, climbing and
+      // swimming. Batch ordinary distant walkers using this release's rigs.
+      if(group&&!player&&!e.climb&&!e.swim&&!e.attack&&
+        (e.kind==='walker'||e.kind==='runner'||e.kind==='sprinter'||e.kind==='brute')&&
+        bounds.center.distanceToSquared(cam.position)>(a?144:100)*view.zoom*view.zoom){
+        if(a){removeActor(a);actors.delete(e.id)}
+        if(visible){
+          const pos=crowd.add(e,state,dt,arena);
+          if(e.burning||e.chilled)status.add(e,pos,t,true);
+        }
+        return;
+      }
       if(!a){
         a=giant?createWarden(e.strain):createActor(player?'player':e.kind,player?(e.character??e.slot):e.id,e.bloom===true);
         a.dead=0;a.shade=contact(giant?4.6:e.kind==='blister'?2.4:e.kind==='brute'||e.kind==='canker'?2.1:1.6);
@@ -451,6 +473,7 @@ export async function graphics(onGraphicsChange){
       }
     }
     for(const e of state.enemies)actor(e,false);
+    crowd?.finish();
     if(state.keep&&!swims)swims=makeSwimFX(scene);
     swims?.update(dt,state,actors,cam,mode,fxMotion);
     status.finish();

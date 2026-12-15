@@ -17,8 +17,6 @@ function between(id,start,end){
 // simulation, its input validation, and its wire formats stay identical.
 modules.link="import {queueInput} from 'tide/controls.js';\nimport {clamp} from 'tide/shared.js';\n"+
   between('link','const num=','export function createLink(');
-modules.relay="import {MAX_HORDE} from 'tide/frames.js';\n"+
-  between('relay','export function encodeHorde(','function validate(');
 modules['tide/trail.js']=between('tide/trail.js','import {','const book=');
 
 // The room leader has a network connection just like every teammate.
@@ -41,7 +39,7 @@ for(const [id,create] of Object.entries(factories)){
 
 const outputs={
   match:['Match'],link:['apply'],'tide/shared.js':['DT'],'tide/controls.js':['actionEdge'],
-  relay:['encodeHorde','decodeHorde'],'tide/frames.js':['directFrame','restoreFrame']
+  'tide/frames.js':['encodeHorde','decodeHorde','directFrame','restoreFrame']
 };
 const graph=new Map(),order=[];
 function include(id,fields){

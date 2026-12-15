@@ -1,4 +1,4 @@
-# Dead Tide v1.6
+# Dead Tide v1.7
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -6,7 +6,7 @@ A first-person survival game for one to four players. Defend Blackpine Station, 
 
 ## Blackpine Station
 
-Choose **Play solo → Blackpine Station → Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
+Choose **Play solo → Blackpine Station**, set the three wave sliders and choose **Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
@@ -73,7 +73,7 @@ The four lit approaches lead across an eight-meter moat. Survivors wade across. 
 
 The map also tracks an optional mystery, **The Fifth Voice**. Search the woods for three ranger tapes. Look for blue lights and listen for the playback deck. The squad earns $450 each for completing the set once per run.
 
-The skull counter previews the next wave during resupply, then shows how many infected remain. Each wave grows for a fixed squad size. Blackpine sends larger groups from several directions. District queues also grow, starting at 34 solo. Boss Hunt keeps its shorter escort waves.
+The skull counter previews the next wave during resupply, then shows how many infected remain. New games use [swarms](#set-the-horde-size). Switch on **Classic** in the map picker for the original squad scaling and pacing. The following table shows Classic counts at 1×. District queues in Classic start at 34 solo. Boss Hunt keeps its shorter escort waves.
 
 | Blackpine wave | Solo | Two | Three | Four |
 | --- | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ The skull counter previews the next wave during resupply, then shows how many in
 | 24 | 842 | 1,306 | 1,769 | 2,232 |
 | 52 | 1,178 | 1,826 | 2,474 | 3,122 |
 
-The queue keeps growing after wave 52. Enemy health keeps rising. Late waves allow up to 48, 54, 60 or 64 simultaneous infected with one, two, three or four standing players. Reinforcements wait for an open slot. The director reduces pressure when the team is in trouble.
+The queue keeps growing after wave 52. Enemy health keeps rising. Late Classic waves allow up to 48, 54, 60 or 64 simultaneous infected with one, two, three or four standing players. Reinforcements wait for an open slot. The director reduces pressure when the team is in trouble.
 
 Run `node test/profile-station.mjs --fortified` after a build to time wave 24 with four simulated players and a fully equipped perimeter. Run `node test/profile-station.mjs --endurance` for wave 52 with alternating tier V wire and fences. Add `--impossible` for the highest difficulty. It simulates kills to keep enemies coming and protects the generator and players for the test. This measures simulation and shared packet assembly. Measure frame rate separately on the device running the game.
 
@@ -103,11 +103,17 @@ The [voice scheduler](src/tide/chorus.js) spaces local calls according to nearby
 
 ## Set the horde size
 
-Select **Horde Size** on the map screen or press **Esc** during a run. The solo player or co-op host can choose 0.5×, 1×, 1.5×, 2× or 3×. Difficulty controls how hard the infected hit and how fast they arrive. Horde Size controls how many are sent. Keep both at their defaults for the original balance.
+On the map screen, or with **Esc** while playing, use the three sliders in solo or as the co-op host.
 
-For four players on Blackpine, wave three starts at 109, 218, 327, 436 or 654 infected respectively. During combat, changing the setting scales the unspawned portion of the wave. It leaves every active infected and the squad’s equipment in place. The game never spawns the entire reserve together. An exhausted queue stays empty until the next wave. The standing squad limit still tops out at 64 live infected.
+- **Difficulty** selects Easy through Impossible. It leaves your chosen counts alone.
+- **Zombies per wave** sets an exact total for the entire squad, from 50 to 2,000. Auto starts at 50, then 100, 200, 300, 400, 500, 600 and another 100 each wave.
+- **Swarm density** releases 25 to 1,000 infected together from multiple directions. The default is 600. The opening group is limited to the size of the wave.
 
-Weekly and Boss Hunt have fixed counts. The score uses the lowest size and easiest difficulty played from wave one onward.
+For two groups of 500, choose 1,000 per wave and 500 at once. To release the entire thousand together, set both to 1,000. The radar shows the entrances before each group arrives. The next group can enter when at most 15% of the prior group remains. A final partial group completes the total. Changes during a wave preserve live enemies, earned kills and any pending boss.
+
+**Classic** retains the original 0.5×, 1×, 1.5×, 2× and 3× multipliers and small groups. A live Classic change rescales only the unreleased portion. Saved rooms from v1.6 continue under these rules. Swarm and Classic scores are separate. Records use the easiest difficulty played and, in Classic, the lowest multiplier. Weekly and Boss Hunt keep fixed counts.
+
+Run `node test/profile-swarms.mjs` after a build to time Blackpine with four players, four rooftop sentries and simultaneous groups of 500 and 1,000. The test measures simulation and packet preparation during seconds 2–9, while all four posts have targets. It excludes graphics and network latency.
 
 ## Between waves
 
@@ -217,9 +223,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.6 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.7 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.6** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.7** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 

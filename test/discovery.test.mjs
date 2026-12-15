@@ -145,3 +145,26 @@ test('A squad can see and undo each break vote before a unanimous early start',a
   await waitFor(team,()=>team.every(c=>c.world.phase==='wave'&&c.world.wave===1),'first wave');
   assert.ok(team.every(c=>!c.world.breakReady?.length));
 });
+
+test('Blackpine host and guest receive the same full swarm and only the host can resize it',async t=>{
+  const host=connect(t,'host','Lookout',undefined,false,{map:'fortress',swarm:{amount:500,density:500}});
+  await waitFor([host],()=>host.world,'private swarm lobby');
+  const guest=connect(t,'join','Scout',host.ticket.code,false);
+  const team=[host,guest];
+  await waitFor(team,()=>team.every(c=>c.world?.players.length===2),'both seats');
+  host.send({type:'swarm',swarm:{amount:1000,density:1000}});
+  await waitFor(team,()=>team.every(c=>c.world.options.swarm?.amount===1000),'confirm lobby count');
+  host.send({type:'start'});
+  await waitFor(team,()=>team.every(c=>c.world.phase==='break'),'preparation');
+  guest.send({type:'swarm',round:guest.world.round,swarm:{amount:50,density:25}});
+  for(const c of team)c.send({type:'ready',wave:0,round:c.world.round,ready:true});
+  await waitFor(team,()=>team.every(c=>c.world.phase==='wave'&&c.world.enemies.length===1000),'full swarm');
+  for(const c of team){
+    assert.equal(c.world.options.swarm.density,1000);
+    assert.equal(c.world.left,1000);
+    assert.equal(new Set(decodeHorde(c.world.enemies).map(q=>q.id)).size,1000);
+  }
+  host.send({type:'swarm',round:host.world.round,swarm:{amount:500,density:250}});
+  await waitFor(team,()=>team.every(c=>c.world.options.swarm?.density===250),'live edit');
+  assert.ok(team.every(c=>c.world.enemies.length===1000));
+});

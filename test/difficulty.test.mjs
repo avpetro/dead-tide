@@ -138,11 +138,16 @@ test('Impossible doubles life and incoming damage immediately and preserves the 
   assert.equal(saved.foes[0].hp,1);
 });
 
-test('Impossible works at lobby launch and speeds up a live chase without changing the queue',()=>{
+// Impossible can open with any of these three variants. Test each starting
+// health and chase speed deterministically instead of assuming a walker.
+for(const [seed,kind,hp] of [[0,'walker',140],[2,'runner',112],[4,'sprinter',112]])
+test('Impossible starts with a '+kind+' and speeds up a live chase without changing the queue',()=>{
   const {g,host,guest}=squad('fortress',{difficulty:'impossible',protectGenerator:false});
+  g.options.seed=seed;
   g.begin(host.id);g.startWave(2);g.spawn([host,guest]);
   const e=g.foes[0];
-  assert.equal(e.max,140);
+  assert.equal(e.kind,kind);
+  assert.equal(e.max,hp);
   assert.equal(g.total,59);
   Object.assign(host,{x:2,z:5,floor:0});
   Object.assign(guest,{x:2,z:5,floor:0});

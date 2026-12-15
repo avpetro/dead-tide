@@ -9,6 +9,18 @@ export const difficultyInfo={
 export const difficulties=Object.keys(difficultyInfo);
 export const hordeSizes=[0.5,1,1.5,2,3];
 
+// Legacy rooms, including persisted v1.6 games, retain their original director.
+// New rooms opt in with both settings. Zero total means progressive waves.
+export const swarmDefaults={amount:0,density:600};
+export const maxAmount=2000,maxDensity=1000;
+export function validSwarm(s){
+  return !!s&&Number.isInteger(s.amount)&&s.amount>=0&&s.amount<=maxAmount&&s.amount%50===0&&
+    Number.isInteger(s.density)&&s.density>=25&&s.density<=maxDensity&&s.density%25===0;
+}
+export function swarmTotal(wave,s){
+  return s.amount||Math.max(50,(wave-1)*100);
+}
+
 // The menu and all hosts read the same time budget. The Station includes
 // an extra trip from the radio desk to the roof after calling in a drop.
 export function resupplySeconds(map,difficulty){
@@ -49,6 +61,10 @@ export function roomOptions(m,map,hunt,seed){
   const difficulty=difficulties.includes(m.difficulty)?m.difficulty:'survival';
   const hordeSize=!hunt&&hordeSizes.includes(m.hordeSize)?m.hordeSize:1;
   const options={difficulty,hordeSize,weekly:'',seed:seed??Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
+  if(!hunt&&validSwarm(m.swarm)){
+    options.swarm={amount:m.swarm.amount,density:m.swarm.density};
+    options.hordeSize=1;
+  }
   if(map==='fortress')options.protectGenerator=m.protectGenerator!==false;
   return options;
 }

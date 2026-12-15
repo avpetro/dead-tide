@@ -12,7 +12,7 @@ const hook=registerHooks({
   load(url,ctx,next){return url.startsWith('game:')?{shortCircuit:true,format:'module',source:modules[url.slice(5)]}:next(url,ctx)}
 });
 const client=await import('relay');
-const {restoreFrame,validInfected}=await import('tide/frames.js');
+const {restoreFrame,validInfected,MAX_HORDE}=await import('tide/frames.js');
 const {packFrame,unpackFrame,packInput,unpackInput}=await import('tide/wire.js');
 const {remotePose}=await import('tide/remote-motion.js');
 hook.deregister();
@@ -65,8 +65,9 @@ test('compressed horde deltas preserve and release victims across a reordered sq
   assert.deepEqual(travel(client.decodeHorde(a.enemies)),roster,'baseline must stay immutable');
 });
 
-test('a full Blackpine crowd survives both codecs and the delta guard rejects a 65th row',()=>{
-  const mob=Array.from({length:64},(_,i)=>foe(i+1,'walker',{x:i-32}));
+test('a full overlapping swarm survives both codecs and the delta guard rejects an extra row',()=>{
+  assert.equal(MAX_HORDE,1150);
+  const mob=Array.from({length:MAX_HORDE},(_,i)=>foe(i+1,'walker',{x:i%64-32}));
   const state=(frame,actors)=>travel({type:'state',map:'fortress',round:1,phase:'wave',frame,players:[],
     enemies:encodeHorde(actors),events:[]});
   const prev=state(1,mob);
@@ -76,7 +77,7 @@ test('a full Blackpine crowd survives both codecs and the delta guard rejects a 
   assert.deepEqual(restoreFrame(prev,delta),next);
   assert.deepEqual(travel(client.decodeHorde(prev.enemies)),mob);
   assert.deepEqual(travel(decodeHorde(prev.enemies)),mob);
-  const extra=encodeHorde([foe(65,'walker')]);
+  const extra=encodeHorde([foe(MAX_HORDE+1,'walker')]);
   assert.equal(client.decodeHorde([...prev.enemies,...extra]),null);
   assert.equal(decodeHorde([...prev.enemies,...extra]),null);
   assert.equal(restoreFrame(null,{...prev,enemies:[...prev.enemies,...extra]}),null);

@@ -559,13 +559,13 @@ function fieldStatus(s,basement){
   }
   c.restore();
   const b=s.breach;
-  if(b&&below(b)===basement){
-    const x=xy(b.x),y=xy(b.z);
+  for(const point of b?.fronts||[b])if(point&&below(point)===basement){
+    const x=xy(point.x),y=xy(point.z);
     c.beginPath();c.arc(x,y,14+3*Math.sin(s.age*10),0,Math.PI*2);
     c.strokeStyle='#ff7241';c.lineWidth=2.4;c.stroke();
     dot(x,y,10,'#b82d14');text('!',x,y,'16px Cond',paper,'center');
-    text(b.name.toUpperCase()+' · '+b.count+' INBOUND',924,474,'13px Cond',orange,'right',163);
   }
+  if(b&&below(b)===basement)text((b.fronts?'SWARM':b.name.toUpperCase())+' · '+b.count+' INBOUND',924,474,'13px Cond',orange,'right',163);
 }
 function ladders(a){
   for(const q of a.ladders||[]){

@@ -1,5 +1,5 @@
 import {queueInput} from 'tide/controls.js';
-import {validInfected,MAX_HORDE} from 'tide/frames.js';
+import {validInfected,MAX_HORDE,encodeHorde,decodeHorde} from 'tide/frames.js';
 // Single-file client. Solo stays entirely on this machine. In co-op the host
 // simulates the room and a WebRTC data channel carries each guest's inputs.
 import {Match} from 'match';
@@ -24,6 +24,7 @@ const num=x=>Number.isFinite(x)?x:0;
 export function apply(room,p,m,bufferSize=5){
   if(m.type==='customize'||m.type==='standby')return room.customize(p,m);
   if(m.type==='difficulty')return room.changeDifficulty(p,m.difficulty);
+  if(m.type==='swarm')return room.changeSwarm(p,m.swarm);
   if(m.type==='hordeSize')return room.changeHordeSize(p,m.hordeSize);
   if(m.type==='emote')room.emote(p,m.emote);
   if(m.type==='mark')room.mark(p);
@@ -101,9 +102,12 @@ export function createLink(){
         room.step();if(++tick%2===0)broadcast=true;
       }
       if(!broadcast)return;
-      const raw=JSON.stringify(room.state());
+      const s=room.state();
+      // A thousand named rows exceed the direct channel's packet budget.
+      // Use the same compact tuples as Cloudflare for dense groups.
+      const raw=JSON.stringify(s.enemies.length>64?{...s,enemies:encodeHorde(s.enemies)}:s);
       for(const conn of connected.values())if(conn.open&&(conn.dataChannel?.bufferedAmount??0)<128000)conn.send(raw);
-      post(raw)
+      deliver(s)
     },DT*1000)
   }
   function enter(m){
@@ -153,7 +157,8 @@ export function createLink(){
           if(!['pier','blackwater','town','ashfield','vesper','fortress'].includes(state.map)||typeof state.hunt!=='boolean')return;
           const length=arenaFor(state.map).bars.length;
           if(![state.bars,state.repair].every(v=>Array.isArray(v)&&v.length===length&&v.every(Number.isFinite)))return;
-          if(!state.enemies.every(validInfected))return;
+          if(Array.isArray(state.enemies[0]))state.enemies=decodeHorde(state.enemies);
+          if(!state.enemies?.every(validInfected))return;
           if(![state.wave,state.age,state.left,state.timer].every(Number.isFinite)||!['lobby','break','wave','over','won'].includes(state.phase))return;
           if(!Array.isArray(state.events)||!Array.isArray(state.items)||state.items.length>120||state.events.length>350)return;
           for(const p of state.players){
@@ -193,7 +198,7 @@ export function createLink(){
       const changed=apply(room,self,m);
       // The solo frame clock stops in the pause menu. Confirm a changed
       // setting there immediately without advancing the simulation.
-      if(room.solo&&(m.type==='start'||changed&&(m.type==='difficulty'||m.type==='hordeSize')))deliver(room.state());
+      if(room.solo&&(m.type==='start'||changed&&['difficulty','hordeSize','swarm'].includes(m.type)))deliver(room.state());
     }
     else if(channel?.open)channel.send(raw)
   }};

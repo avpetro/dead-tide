@@ -154,3 +154,25 @@
  #shell.dt-front footer .text{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){#dt-grid button:before{transition:none!important}}
+
+/* Wave settings share a layout in the map picker, squad lobby and pause menu. */
+.dt-slider{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px;
+  margin:0;color:#ebf3ec;font:clamp(16px,1.13vw,21px)/1.15 Cond,sans-serif;text-transform:uppercase;letter-spacing:.6px}
+.dt-slider output{color:var(--teal);font:clamp(13px,.95vw,18px)/1.2 Mono,monospace;letter-spacing:0;text-transform:none}
+.dt-slider input[type=range]{grid-column:1/-1;width:100%;height:23px;cursor:pointer;padding:0;margin:0;
+  appearance:none;background:linear-gradient(to right,var(--orange) var(--fill),#405558 var(--fill)) center/100% 4px no-repeat;border:0}
+.dt-slider input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:15px;background:#ff9566;border:1px solid #ffd6bf;border-radius:2px}
+.dt-slider input[type=range]::-moz-range-thumb{width:13px;height:15px;background:#ff9566;border:1px solid #ffd6bf;border-radius:2px}
+.dt-slider input:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.dt-slider input:disabled{opacity:.62;cursor:default}
+#dt-wave-style{margin-left:auto;display:flex;align-items:center;gap:6px;cursor:pointer;letter-spacing:.6px}
+#dt-wave-style input{accent-color:var(--orange);margin:0}
+#dt-horde-preview{display:block;color:#ffd4bb}
+#dt-match-level .dt-slider{margin-top:5px}
+#dt-lobby-swarm{width:min(100%,340px);margin-top:6px}
+#dt-lobby-swarm .dt-slider{font-size:14px}
+#dt-lobby-swarm input{height:18px}
+#dt-tier .dt-slider>span{display:none}
+#dt-tier .dt-slider output{grid-column:2;justify-self:end}
+#dt-tier .dt-slider{margin-top:calc(-1em - clamp(6px,1vh,14px))}
+#dt-tier .dt-slider input{margin-top:3px}

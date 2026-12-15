@@ -22,7 +22,7 @@ for(const [id,data] of Object.entries(journal)){
 }
 export const records=(map,difficulty='survival',hunt=false,protect=true,size=1)=>journal[key(map,difficulty,hunt,protect,size)]||blank();
 const recordTier=s=>s.options?.recordDifficulty||s.options?.difficulty||'survival';
-const recordSize=s=>s.options?.recordHordeSize??s.options?.hordeSize??1;
+const recordSize=s=>s.options?.swarm?'swarm':s.options?.recordHordeSize??s.options?.hordeSize??1;
 const stamp=s=>key(s.map,recordTier(s),s.hunt,s.options?.protectGenerator,recordSize(s));
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -104,7 +104,7 @@ export function summary(s,id){
     samples.sort((a,b)=>a-b);
     recap='<div class="dt-result">'+
       (s.options?.recordDifficulty?'<p>Scored on '+escape(recordTier(s))+' · Easiest setting used</p>':'')+
-      (s.options?.recordHordeSize||recordSize(s)!==1?'<p>Horde record · '+escape(recordSize(s))+'×'+(s.options?.recordHordeSize?' · Lowest size used':'')+'</p>':'')+
+      (s.options?.swarm?'<p>Swarm record</p>':s.options?.recordHordeSize||recordSize(s)!==1?'<p>Horde record · '+escape(recordSize(s))+'×'+(s.options?.recordHordeSize?' · Lowest size used':'')+'</p>':'')+
       (s.map==='fortress'?'<p>'+(s.options?.protectGenerator===false?'Generator off':'Generator '+Math.ceil((s.core?.hp||0)/10)+'%')+' · '+s.players.filter(q=>q.hp>0).length+' of '+s.players.length+' standing</p>':'')+
       '<p>'+p.kills+' kills · '+(p.assists||0)+' assists · '+(p.rescues||0)+' rescues · '+(p.repairs||0)+' repairs</p>'+
       (gained.length?'<b>Patch unlocked &nbsp; '+gained.map(escape).join(' · ')+'</b>':'')+weekly+

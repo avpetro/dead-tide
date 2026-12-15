@@ -10,7 +10,8 @@ import {generatorTarget,maintain,attackCore,coreState} from 'tide/stronghold.js'
 import {reelTarget} from 'tide/reel.js';
 import {workPost,tickPosts,bankState,resetPosts} from 'tide/holdouts.js';
 import {operationAction,operationState,beginEvac,signal,initOperation,tickOperation,lateSpawn,protectedBar} from 'tide/operations.js';
-import {roomOptions,resupplySeconds,difficultyInfo,difficulties,hordeSizes} from 'tide/schedule.js';
+import {roomOptions,resupplySeconds,difficultyInfo,difficulties,hordeSizes,validSwarm} from 'tide/schedule.js';
+import {planSwarm,nextSwarm,releaseSwarm,indexCrowd,separate} from 'tide/swarm.js';
 import {atStore} from 'tide/stores.js';
 import {finishBy} from 'tide/finishes.js';
 import {resetRuins,tickRuins,chipStructure} from 'tide/ruins.js';
@@ -237,9 +238,34 @@ export class Match{
     this.emit('dispatch',{text:'Difficulty changed to '+difficultyInfo[difficulty][0]});
     return true;
   }
+  changeSwarm(p,swarm){
+    const last=this.options.swarm;
+    if(!last||!validSwarm(swarm)||p.id!==this.host||this.players.get(p.id)!==p||
+       this.options.weekly||this.hunt||this.extracting||!['lobby','wave','break'].includes(this.phase)||
+       last.amount===swarm.amount&&last.density===swarm.density)return false;
+    const {amount,density}=swarm;
+    this.options={...this.options,swarm:{amount,density}};
+    this.director=null;
+    if(this.phase==='wave'){
+      const run=this.run;
+      const target=waveBudget(this,this.wave);
+      // Never remove active actors, erase kills, or skip an unspawned boss.
+      const reserve=run.bossAt&&!run.bossSpawned?1:0;
+      const previous=this.left;
+      this.left=Math.max(reserve,target-this.spawned);
+      this.total+=this.left-previous;
+      run.base=this.left+this.spawned;
+      run.progress=this.spawned/run.base;
+      run.half=Math.ceil(run.base/2);
+      if(reserve)run.bossAt=Math.min(run.half,run.base-1);
+      run.topUp=Math.max(0,Math.min(this.left,Math.min(target,density)-this.spawned));
+    }
+    this.emit('dispatch',{text:'Swarm density · '+density+' at once'});
+    return true;
+  }
   changeHordeSize(p,hordeSize){
     const opts=this.options,current=opts.hordeSize??1;
-    if(p.id!==this.host||this.players.get(p.id)!==p||opts.weekly||this.hunt||this.extracting||
+    if(p.id!==this.host||this.players.get(p.id)!==p||opts.swarm||opts.weekly||this.hunt||this.extracting||
        !['lobby','wave','break'].includes(this.phase)||!hordeSizes.includes(hordeSize)||
        hordeSize===current)return false;
     this.options={...opts,hordeSize};
@@ -634,6 +660,7 @@ export class Match{
     this.run.bossAt=opening(this,this.wave,size);this.run.bossSpawned=false;
     this.run.size=size;this.run.cankers=0;this.run.warned=false;this.run.progress=0;
     this.run.base=this.total;this.run.half=Math.ceil(this.total/2);
+    this.run.lastBurst=this.run.topUp=0;
     this.bossDefeated=false;
     const card=waveCard(this,this.wave),twist=this.run.twists[this.wave];
     this.waveTitle=card.name;
@@ -649,14 +676,17 @@ export class Match{
     if(!d||d.count<=0||d.wave!==this.wave+(preview?1:0))return null;
     if(preview?this.timer>2.4:this.phase!=='wave'||(!this.extracting&&this.left<=0)||this.foes.length>=this.hordeLimit())return null;
     const {x,z,floor,name,kind}=d.site;
-    return {x,z,floor,name,kind,count:d.count,seconds:round(Math.max(0,preview?this.timer:this.extracting?this.op.next-this.age:this.next))};
+    const fronts=d.fronts&&[...d.fronts,...d.hatches].map(({x,z,floor})=>({x,z,floor}));
+    return {x,z,floor,name,kind,fronts,count:d.count,seconds:round(Math.max(0,preview?this.timer:this.extracting?this.op.next-this.age:this.next))};
   }
   plan(alive,wave=this.wave){
     const left=this.extracting?1:wave===this.wave?this.left:waveBudget(this,wave);
     const halfway=wave===this.wave?this.run.half-this.spawned:Math.ceil(left/2);
     const untilRush=wave>1&&!this.hunt&&halfway>0?halfway:left;
     const room=wave===this.wave?this.hordeLimit()-this.foes.length:left;
-    const d=this.director=planPack(this,alive,wave,Math.min(untilRush,Math.max(1,room)));
+    const d=this.director=this.options.swarm&&!this.extracting?
+      planSwarm(this,alive,wave,wave===this.wave?nextSwarm(this):Math.min(left,this.options.swarm.density)):
+      planPack(this,alive,wave,Math.min(untilRush,Math.max(1,room)));
     if(!d)return;
     const {x,z,floor,name,kind}=d.site;
     this.emit('breach',{x,z,floor,name,kind,count:d.count});
@@ -665,12 +695,27 @@ export class Match{
     if(this.director?.wave!==this.wave||!this.director.count)this.plan(alive);
     const pack=this.director;
     if(!pack){this.next=1.5;return}
+    if(pack.fronts){
+      if(releaseSwarm(this,alive,pack))this.director=null;
+      else this.plan(alive);
+      this.next=1.35;
+      return;
+    }
     // Protect players being revived too. Occupied doors cancel the file
     // and give the squad a new cue before any actor is created.
     if(!safeEntrance(pack.site,[...this.players.values()],this.foes)){
       this.plan(alive);this.next=1.5;return;
     }
-    const kind=roleAt(this,this.wave,this.spawned),boss=kind==='warden';
+    const boss=this.addInfected(packPosition(pack),pack.focus);
+    pack.count--;
+    if(this.spawned===this.run.half&&!this.hunt&&this.wave>1&&!this.extracting)pack.count=0;
+    if(!this.left)return;
+    if(this.foes.length>=this.hordeLimit()){pack.count=0;this.next=1.45;return}
+    this.next=spawnBeat(this,pack,boss);
+    if(!pack.count)this.plan(alive);
+  }
+  addInfected(position,focus,kind=roleAt(this,this.wave,this.spawned)){
+    const boss=kind==='warden';
     const quick=kind==='runner'||kind==='sprinter',brute=kind==='brute';
     const level=difficultyFor(this);
     // Impossible scales the entire baseline, including bosses and specials.
@@ -694,7 +739,7 @@ export class Match{
       this.run.specialWave=this.wave;
       this.run.lastSlot=mutationSlot(this,this.wave,this.spawned);
     }
-    const foe={id:++this.uid,...packPosition(pack),focus:pack.focus,order:this.spawned,
+    const foe={id:++this.uid,...position,focus,order:this.spawned,
       hp,max:hp,charge:0,rest:0,shock:2.5,stage:boss?1:0,kind,strain,pace,attack:0,speed:0,hurt:0,cool:0,repath:0};
     if(kind==='canker'){
       // In the late game alternate wider blasts with the original lob.
@@ -702,16 +747,13 @@ export class Match{
       this.run.cankers=(this.run.cankers||0)+1;
     }
     this.foes.push(foe);spawnCue(this,foe);
-    this.left--;this.spawned++;pack.count--;
+    this.left--;this.spawned++;
     if(!this.extracting)this.run.progress+=1/this.run.base;
     if(!this.extracting&&this.spawned===this.run.half&&!this.hunt&&this.wave>1){
-      this.rush=Math.min(this.left,3+this.players.size);pack.count=0;
+      this.rush=Math.min(this.left,3+this.players.size);
       this.emit('surge',{boss:this.run.bossAt===this.spawned});
     }else if(this.rush>0)this.rush--;
-    if(!this.left)return;
-    if(this.foes.length>=this.hordeLimit()){pack.count=0;this.next=1.45;return}
-    this.next=spawnBeat(this,pack,boss);
-    if(!pack.count)this.plan(alive);
+    return boss;
   }
   hit(p,e,amount){
     if(!p||p.hp<=0||p.grace>0)return;
@@ -899,7 +941,8 @@ export class Match{
     const limit=wire<1?6*wire:Infinity;
     e.speed=Math.min(e.speed,limit);
     let dx=Math.sin(e.yaw)*e.speed,dz=Math.cos(e.yaw)*e.speed;
-    for(const other of this.foes){
+    if(this.options.swarm&&!this.extracting)[dx,dz]=separate(this,e,dx,dz,wire);
+    else for(const other of this.foes){
       // Reject distant neighbors before reading their height and depth.
       const x=e.x-other.x;if(x*x>.86||e===other)continue;
       const z=e.z-other.z,s=x*x+z*z;if(s>.86||!sameLevel(e,other))continue;
@@ -1074,10 +1117,11 @@ export class Match{
       if(warning&&!this.run.warned&&this.run.progress>=.65-1e-7){
         this.run.warned=true;this.emit('forecast',{wave:this.wave+1,title:warning.name,hint:warning.hint});
       }
-      if(this.left>0&&this.foes.length<this.hordeLimit()){
+      if(this.left>0&&(this.options.swarm?nextSwarm(this):this.foes.length<this.hordeLimit())){
         if(!this.director?.count||this.director.wave!==this.wave)this.plan(alive);
         if((this.next-=DT)<=0)this.spawn(alive);
       }
+      if(this.options.swarm)indexCrowd(this);
       for(const e of this.foes){this.chase(e,alive);advanceEnemy(e,DT)}
       if(this.foes.some(e=>e.hp<=0))this.foes=this.foes.filter(e=>e.hp>0);
       if(this.keep&&this.stopDefense(all))return;

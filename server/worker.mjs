@@ -17,7 +17,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.6',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.7',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -188,7 +188,7 @@ export class SquadRoom extends DurableObject {
     const open=!remove&&g.players.size>this.absent.size&&g.players.size<g.capacity&&['wave','break','lobby'].includes(g.phase);
     const entry=open?{code,map:g.arena.id,phase:g.phase,wave:g.wave,capacity:g.capacity,
       names:[...g.players.values()].map(p=>p.name),created:this.created,hunt:g.hunt,
-      difficulty:g.options.difficulty,hordeSize:g.options.hordeSize??1,endless:g.options.endless,weekly:g.options.weekly,protectGenerator:g.options.protectGenerator}:null;
+      difficulty:g.options.difficulty,hordeSize:g.options.hordeSize??1,swarm:g.options.swarm,endless:g.options.endless,weekly:g.options.weekly,protectGenerator:g.options.protectGenerator}:null;
     const msg=JSON.stringify(entry);
     if(msg===this.lastAd&&(this.nextIndex>Date.now()||!open))return;
     this.lastAd=msg;this.nextIndex=Date.now()+18000;
@@ -342,7 +342,7 @@ export class SquadRoom extends DurableObject {
       this.startClock();
       return;
     }
-    if(m.type==='difficulty'||m.type==='hordeSize'){
+    if(m.type==='difficulty'||m.type==='hordeSize'||m.type==='swarm'){
       const lobby=this.game.phase==='lobby';
       if((!lobby||m.round!==undefined)&&m.round!==this.round)return;
       if(apply(this.game,link.p,m)){
@@ -491,6 +491,7 @@ export class SquadRoom extends DurableObject {
     const identity=[team,s.map,s.hunt,s.options.recordDifficulty||s.options.difficulty,s.options.endless,s.options.weekly];
     if(s.map==='fortress'&&s.options.protectGenerator===false)identity.push('no-generator');
     const size=s.options.recordHordeSize??s.options.hordeSize??1;
+    if(s.options.swarm)identity.push('swarm');
     if(size!==1)identity.push('horde-'+size);
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(identity)));
     const code=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');

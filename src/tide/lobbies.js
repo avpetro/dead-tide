@@ -15,7 +15,7 @@ function format(r){
   return '<button type="button" class="dt-room" data-room="'+r.code+'">'+
     '<span class="dt-tile" data-area="'+map.id+'">'+(image?.outerHTML||'')+'</span>'+
     '<span class="dt-host"><strong>'+title+'’s squad</strong><span>'+esc(map.name)+' &nbsp; / &nbsp; '+kind+' &nbsp; / &nbsp; '+(difficultyInfo[r.difficulty]?.[0]||'Survival')+
-    (r.hunt||r.weekly?'':' · '+esc(r.hordeSize??1)+'× horde')+'</span>'+
+    (r.hunt||r.weekly?'':r.swarm?' · '+esc(r.swarm.density)+' at once':' · '+esc(r.hordeSize??1)+'× horde')+'</span>'+
     (r.names.length>1?'<small>'+r.names.slice(1).map(esc).join(' · ')+'</small>':'')+'</span>'+
     '<span class="dt-tag '+(playing?'live':'')+'">'+badge+'</span>'+
     '<span class="dt-count">'+r.names.length+' / '+r.capacity+'<span>'+slots+'</span></span>'+

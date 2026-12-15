@@ -3,11 +3,12 @@ import {posts} from 'tide/holdouts.js';
 import {prepareBosses} from 'tide/warden.js';
 import {bindKeep,keepOpen,keepClick,keepKey,closeKeep} from 'tide/keep-ui.js';
 import {inputClock} from 'tide/input-clock.js';
+import {bindRanges,difficultySlider,swarmSliders,describeSwarm} from 'tide/wave-controls.js';
 import {front,hordeButtons} from 'tide/front.js';
 import {finishStudio} from 'tide/studio.js';
 import {setupEmotes} from 'tide/emotes.js';
 import {showGames} from 'tide/lobbies.js';
-import {weekly,difficulties,difficultyInfo,resupplySeconds,breakClock,hordeSizes} from 'tide/schedule.js';
+import {weekly,difficultyInfo,resupplySeconds,breakClock,hordeSizes} from 'tide/schedule.js';
 import {waveSize} from 'tide/campaign.js';
 import {records,summary,resultTitle,startLog,logStep,logAck,logRecovery,interrupted} from 'tide/ledger.js';
 import {resetView,overlay} from 'tide/compass.js';
@@ -92,7 +93,7 @@ const btn=(act,txt,prime=false)=>'<button type="button" data-do="'+act+'" class=
 const back='<button type="button" class="back" data-do="home">← &nbsp; Back</button>';
 const heading=(tag,txt)=>'<div class="eyebrow"><b class="slashes"></b>'+tag+'</div><h2>'+txt+'</h2>';
 function bestKey(options){
-  const size=options?.recordHordeSize??options?.hordeSize??1;
+  const size=options?.swarm?'swarm':options?.recordHordeSize??options?.hordeSize??1;
   return 'best-'+arena.id+(arena.id==='fortress'&&options?.protectGenerator===false?'-no-generator':'')+(size===1?'':'-horde-'+size);
 }
 function loadBest(options){
@@ -104,7 +105,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.6 • '+arena.name;
+  document.title='Dead Tide v1.7 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -361,7 +362,7 @@ function joinRoom(){
 }
 const share=()=>listed?'<button type="button" class="copy dt-link-copy" data-do="copy">Copy invite</button><input class="copybuffer" id="share" readonly aria-label="Invite link">':'<div class="code">'+code+'<button class="copy" data-do="copy">'+copyLabel+'</button></div><input id="share" readonly aria-label="Invite link">'+(fileOnly?'<p class="peer-note">Friends open their copy of Dead Tide, choose Join room and enter this code.</p>':'')+'';
 function lobby(){
-  const key=JSON.stringify([state.host,state.players.map(q=>[q.id,q.character,q.finish,q.kit]),state.ready,state.options.hordeSize]);if(key===prevLobby)return;prevLobby=key;
+  const key=JSON.stringify([state.host,state.players.map(q=>[q.id,q.character,q.finish,q.kit]),state.ready,state.options.hordeSize,state.options.swarm]);if(key===prevLobby)return;prevLobby=key;
   show('lobby',share()+
     (state.host===id?btn('start','Start match',true):btn('standby',state.ready?.includes(id)?'Ready ✓  ·  Undo':'Ready up',true))+
     '<button class="back" data-do="leave">← &nbsp; Leave room</button>');
@@ -375,6 +376,14 @@ function lobby(){
   }});
   if(state.host===id&&!hunt&&!state.options.weekly){
     const summary=panel.querySelector('.sq-summary');
+    if(state.options.swarm){
+      summary.insertAdjacentHTML('beforeend','<div id="dt-lobby-swarm">'+swarmSliders+'<span></span></div>');
+      const box=$('dt-lobby-swarm');
+      const preview=s=>box.lastElementChild.textContent=describeSwarm(s);
+      preview(state.options.swarm);
+      bindRanges(box,state.options.swarm,false,changeSwarm,preview);
+      return;
+    }
     summary.insertAdjacentHTML('beforeend','<label id="dt-lobby-horde">Horde size <select>'+
       hordeSizes.map(n=>'<option value="'+n+'">'+n+'×</option>').join('')+'</select> Wave 1 · '+
       waveSize(1,state.players.length,arena.id==='fortress',state.options.hordeSize)+' incoming</label>');
@@ -387,14 +396,14 @@ function changeHorde(hordeSize){
   if(!socket?.reconnecting&&state.host===id&&!hunt&&!state.options.weekly&&hordeSizes.includes(hordeSize)&&hordeSize!==(state.options.hordeSize??1))
     send({type:'hordeSize',hordeSize});
 }
+function changeSwarm(swarm){
+  if(!socket?.reconnecting&&state.host===id&&state.options.swarm)
+    send({type:'swarm',swarm});
+}
 function difficultyMenu(){
-  return '<section id="dt-match-level"><div class="dt-caption">Difficulty</div>'+
-    '<div class="dt-front-tabs" role="group" aria-label="Match difficulty">'+
-    difficulties.map(key=>'<button type="button" data-difficulty="'+key+'" title="'+difficultyInfo[key][1]+'">'+
-      difficultyInfo[key][0]+'</button>').join('')+
-    '</div><p role="status"></p>'+
-    '<div id="dt-match-horde"><div class="dt-caption">Horde size</div>'+hordeButtons('horde-size')+
-      '<p id="dt-horde-count"></p><p id="dt-horde-info" role="status"></p></div></section>';
+  const controls=state.options.swarm?swarmSliders:'<div class="dt-caption">Horde size</div>'+hordeButtons('horde-size');
+  return '<section id="dt-match-level"><div id="dt-level-range">'+difficultySlider+'</div><p role="status"></p>'+
+    '<div id="dt-match-horde">'+controls+'<p id="dt-horde-count"></p><p id="dt-horde-info" role="status"></p></div></section>';
 }
 function syncHordeCount(){
   const count=$('dt-horde-count');
@@ -407,15 +416,21 @@ function syncHordeCount(){
 function syncDifficulty(){
   const box=$('dt-match-level'),{difficulty,weekly,recordDifficulty,hordeSize=1,recordHordeSize}=state.options;
   const readOnly=weekly?'Weekly challenge · Fixed difficulty':state.host!==id?'Only the host can change difficulty':'';
-  for(const button of box.querySelectorAll('[data-difficulty]')){
-    button.disabled=!!readOnly;
-    button.setAttribute('aria-pressed',String(button.dataset.difficulty===difficulty));
-  }
+  bindRanges($('dt-level-range'),{difficulty},!!readOnly,values=>{
+    if(!socket?.reconnecting)send({type:'difficulty',difficulty:values.difficulty});
+  });
   const info=difficultyInfo[difficulty]||difficultyInfo.survival;
   const clock=hunt?'':' · Next break '+breakClock(resupplySeconds(arena.id,difficulty));
   const score=recordDifficulty?' · Scored on '+difficultyInfo[recordDifficulty][0]:'';
   box.querySelector('p').textContent=(readOnly||info[1])+clock+score;
   $('dt-match-horde').hidden=hunt||state.operation?.status==='evac';
+  if(state.options.swarm){
+    const group=$('dt-match-horde');
+    bindRanges(group,state.options.swarm,!!readOnly||group.hidden,changeSwarm);
+    $('dt-horde-info').textContent=readOnly?'Only the host can change waves.':'Changes apply to this wave. Active zombies stay.';
+    syncHordeCount();
+    return;
+  }
   for(const button of box.querySelectorAll('[data-horde-size]')){
     button.disabled=!!readOnly||$('dt-match-horde').hidden;
     button.setAttribute('aria-pressed',String(Number(button.dataset.hordeSize)===hordeSize));
@@ -596,6 +611,7 @@ function update(s,restored=false){
   if(s.found&&s.found!==state?.found){archive(s.map,s.found);updateJournal()}
   const rematch=state?.phase==='won'||state?.phase==='over';
   const refreshLevel=screen==='pause'&&(restored||state.host!==s.host||state.options.difficulty!==s.options.difficulty||
+    state.options.swarm?.amount!==s.options.swarm?.amount||state.options.swarm?.density!==s.options.swarm?.density||
     state.options.hordeSize!==s.options.hordeSize||state.operation?.status!==s.operation?.status);
   const refreshCount=screen==='pause'&&(state.phase!==s.phase||state.left!==s.left||
     state.enemies.length!==s.enemies.length||state.pressure?.incoming!==s.pressure?.incoming);
@@ -692,12 +708,6 @@ $('shell').addEventListener('click',async e=>{
     if(choice.dataset.map){arena=arenaFor(choice.dataset.map);if(arena.id==='fortress'){hunt=false;save('mode','survival')}save('map5',arena.id)}
     if(choice.dataset.mode){hunt=choice.dataset.mode==='hunt';save('mode',choice.dataset.mode)}
     showSelection();toggleAudio();sound('click');return;
-  }
-  const level=e.target.closest('[data-difficulty]');
-  if(level&&screen==='pause'){
-    if(!socket?.reconnecting&&!level.disabled&&level.dataset.difficulty!==state.options.difficulty)
-      send({type:'difficulty',difficulty:level.dataset.difficulty});
-    return;
   }
   const horde=e.target.closest('[data-horde-size]');
   if(horde&&screen==='pause'&&!horde.disabled){
