@@ -36,7 +36,9 @@ export function buildEffects(scene){
     }
   }
   function update(t,s,dt,label){
-    let index=0;
+    // The HUD caches labels by key. Bound the cache by simultaneous lures,
+    // even as the server assigns new IDs throughout an endless match.
+    let index=0,beacons=0;
     function show(p,beacon){
       const {shell,light,ripple,lamp}=objects[index++]||ball();
       const y=beacon?p.floor+.08:p.y;
@@ -51,7 +53,7 @@ export function buildEffects(scene){
       if(beacon){
         ripple.position.set(p.x,p.floor+.048,p.z);ripple.scale.setScalar(.08+pulse*1.32);
         ripple.material.opacity=.85*(1-pulse);
-        label('beacon'+p.id,p.x,y+.62,p.z,'LURE  '+Math.ceil(p.life)+'s','#ffbb6b')
+        label('beacon'+beacons++,p.x,y+.62,p.z,'LURE  '+Math.ceil(p.life)+'s','#ffbb6b')
       }
     }
     for(const p of s.flying||[])show(p,false);

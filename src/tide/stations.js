@@ -472,7 +472,7 @@ export function buildStations(scene,blocks,stations,alarm,dressProp){
     return {s,prop,obj}
   });
   const contacts=shadows.finish();root.add(contacts);
-  return (t,dt,state={},viewer,steady=false)=>{
+  const update=(t,dt,state={},viewer,steady=false)=>{
     const active=state.ruins?.length?district(state.map,state.ruins):null;
     contacts.visible=!active?.rubble.length;
     if(lamp)lamp.material.opacity=state.alarm>0?.5+.46*Math.sin(t*14):state.alarmUsed?.09:.31+.14*Math.sin(t*3);
@@ -500,4 +500,6 @@ export function buildStations(scene,blocks,stations,alarm,dressProp){
     }
     fragments.update(dt)
   };
+  if(walls.some(w=>w.update))update.decks=walls.map(w=>w.update?.deck);
+  return update;
 }

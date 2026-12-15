@@ -2,6 +2,7 @@
 // spawn coordinates and floor references appear in the full-size field atlas.
 import {arenaFor,LIMIT,starts} from 'tide/shared.js';
 import {fieldKits} from 'tide/field-kits.js';
+import {connectionReport} from 'tide/ledger.js';
 import {installGuide} from 'tide/bestiary.js';
 
 const $=id=>document.getElementById(id);
@@ -185,7 +186,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V25.2</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.0</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
@@ -261,6 +262,14 @@ function openStats(){
     '<div class="dt-front-tabs" role="group" aria-label="Record difficulty">'+buttons('levels',difficultyInfo,id=>difficultyInfo[id][0])+'</div>'+
     '<table><thead><tr><th>District</th><th>Runs</th><th>Wins</th><th>Best wave</th><th>Fastest win</th></tr></thead><tbody></tbody></table>'+
     '<div class="dt-caption">Mastery patches</div><div class="dt-patches"></div><p id="dt-record-goal"></p><p id="dt-record-mode"></p><button type="button" class="done">Done</button>';
+  const q=connectionReport();
+  if(q&&ids.includes(q.map)){
+    const detail=document.createElement('p'),time=new Date(q.at).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'});
+    detail.id='dt-connection-report';
+    detail.textContent=[q.recovered?'Reconnected':'Disconnected',arenaFor(q.map).name,
+      q.wave?'Wave '+q.wave:'Preparation',q.reason,time].join(' · ');
+    modal.querySelector('.done').before(detail);
+  }
   document.body.append(modal);
   const render=tier=>{
     const tbody=modal.querySelector('tbody'),badges=modal.querySelector('.dt-patches');

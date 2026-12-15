@@ -8,7 +8,7 @@ import {finishStudio} from 'tide/studio.js';
 import {setupEmotes} from 'tide/emotes.js';
 import {showGames} from 'tide/lobbies.js';
 import {weekly} from 'tide/schedule.js';
-import {records,summary,resultTitle,startLog,logStep,logAck,interrupted} from 'tide/ledger.js';
+import {records,summary,resultTitle,startLog,logStep,logAck,logRecovery,interrupted} from 'tide/ledger.js';
 import {resetView,overlay} from 'tide/compass.js';
 import {Spectator,spectatorLook,cycleKey,resetLifeControls} from 'tide/spectator.js';
 import {serverLink} from 'tide/connection.js';
@@ -95,7 +95,7 @@ function showSelection(){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v25.2 • '+arena.name;
+  document.title='Dead Tide v1.0 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -128,7 +128,7 @@ function titleWear(){
 titleWear();
 function status(text,on=false){$('status').textContent=text;$('status').classList.toggle('online',on)}
 function error(txt){$('error').textContent=txt||''}
-function toggleAudio(){if(!live||screen!=='play')updateFlyover();setAudio(volume,live&&screen==='play');$('sound').innerHTML=svg(volume?'speaker':'mute')}
+function toggleAudio(){const play=live&&screen==='play'&&!socket?.reconnecting;if(!play)updateFlyover();setAudio(volume,play);$('sound').innerHTML=svg(volume?'speaker':'mute')}
 $('sound').innerHTML=svg(volume?'speaker':'mute');
 front.setup({weekly,records,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
   arena=arenaFor(map);hunt=!!isHunt;save('map5',arena.id);save('mode',hunt?'hunt':'survival');showSelection();
@@ -262,23 +262,23 @@ function send(m){
   if(socket.sendPacket)socket.sendPacket(m);else socket.send(JSON.stringify(m));
 }
 const shop=startShop(item=>send({type:'buy',item}),closeShop);
-function resumeBuild(){
-  if(!live||screen!=='play'||shop.active||keepOpen()||document.hidden)return;
+function resumeCapture(){
+  if(!live||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||document.hidden)return;
   // A number key can arrive before the browser finishes releasing the pointer.
-  if(document.pointerLockElement===world)document.addEventListener('pointerlockchange',resumeBuild,{once:true});
+  if(document.pointerLockElement===world)document.addEventListener('pointerlockchange',resumeCapture,{once:true});
   else lock();
 }
 bindKeep({
   open(){release();sound('click',.55);hudTime=.033},
-  resume:resumeBuild,
+  resume:resumeCapture,
   choose:choice=>keepClick(choice,state,p,collisions,send)
 });
-const emotes=setupEmotes({send,friendly:()=>polite,enabled:()=>live&&screen==='play'&&!shop.active&&!keepOpen()&&!dialog.open&&p?.hp>0});
+const emotes=setupEmotes({send,friendly:()=>polite,enabled:()=>live&&screen==='play'&&!socket?.reconnecting&&!shop.active&&!keepOpen()&&!dialog.open&&p?.hp>0});
 function closeShop(){
   if(solo)send({type:'shop',open:false});
   if(shop.active&&state?.keep)sound('radioClose',1);
   shop.close();
-  if(live&&screen==='play'){lock();notice('',0)}
+  if(live&&screen==='play'){resumeCapture();notice('',0)}
 }
 function lock(){
   if(document.pointerLockElement===world){locked=true;return}
@@ -445,7 +445,7 @@ async function connect(mode,c,capacity,discover=false){
   socket=ws;
   const failed=message=>{
     if(socket!==ws)return;
-    if(live)interrupted(state);
+    if(live)interrupted(state,ws.lastIssue);
     if(live||state||id){leave(message);return}
     socket=null;ws.close();waiting(false);release();
     if(mode==='shared'&&discover&&/full|closed|ended/i.test(message))return connect('host',undefined,4,true);
@@ -453,6 +453,7 @@ async function connect(mode,c,capacity,discover=false){
   };
   connectionTimer=setTimeout(()=>failed('The game server did not respond. Try again.'),22000);
   ws.onopen=()=>send({type:'enter',mode,map:arena.id,hunt,name:name||'Survivor',code:c,capacity,character:Number(saved('character',-1)),finish:studio.current,listed:discover&&mode==='host',publicOnly:discover&&mode==='join',...front.selection()});
+  let restored=false;
   const receive=m=>{
     if(socket!==ws)return;
     if(m.type==='error'){failed(m.text);return}
@@ -469,14 +470,37 @@ async function connect(mode,c,capacity,discover=false){
         if(!m.players.some(q=>q.id===id))return;
         waiting(false);
       }
-      update(m)
+      update(m,restored);restored=false
     }
   };
-  if(dedicated)ws.onpacket=receive;
+  if(dedicated){
+    ws.onpacket=receive;
+    ws.onreconnecting=({attempt})=>{
+      if(socket!==ws)return;
+      if(attempt===1){
+        // Keep the session and look direction, but freeze local prediction and
+        // discard queued actions and open menus until a fresh snapshot arrives.
+        networkClock.stop();acc=0;pending=[];earlyMotion=null;
+        shop.close();closeKeep();emotes.cancel();drawAtlas(false);$('board').hidden=true;
+        keys.clear();shortTaps.clear();lastForward=-Infinity;crouchToggle=runLatch=false;
+        if(p)resetLifeControls(ctrl,p);
+        toggleAudio();
+      }
+      status('Reconnecting');
+      notice('Rejoining your squad  ·  Attempt '+attempt,21000);
+      $('notices').hidden=false;
+    };
+    ws.onresumed=info=>{
+      if(socket!==ws)return;
+      logRecovery(ws.lastIssue);
+      seq=info.seq;restored=true;
+      status('Cloudflare connected',true);
+    };
+  }
   else ws.onmessage=evt=>receive(JSON.parse(evt.data));
-  ws.onclose=()=>{if(socket===ws){if(live)interrupted(state);leave(dedicated?'Lost the server connection. Rejoin through Search for game or your invite.':'Connection lost. Check the game server, then try again.');status('Offline')}};
+  ws.onclose=()=>{if(socket===ws){if(live)interrupted(state,ws.lastIssue);leave(dedicated?'Lost the server connection. Rejoin through Search for game or your invite.':'Connection lost. Check the game server, then try again.');status('Offline')}};
 }
-function update(s){
+function update(s,restored=false){
   if(!state||arena.id!==s.map||hunt!==!!s.hunt){
     hunt=!!s.hunt;arena=arenaFor(s.map);showSelection();
   }
@@ -500,7 +524,15 @@ function update(s){
   }
   if(s.phase==='over'||s.phase==='won'){over();return}
   const mine=s.players.find(q=>q.id===id);if(!mine)return;
-  const before=live?p:null;
+  const before=live&&!restored?p:null;
+  if(restored){
+    // Synchronize to the seat we already own. Keep logs, wave warnings and
+    // score history, and never replay a tap made while the link was down.
+    resetLifeControls(ctrl,mine);firstLook=true;actions.reset();cameraCorrection.reset();
+    spectator.reset();engine.reset();inputDelay=frames=fpsTime=0;hudTime=.033;
+    last=performance.now();toggleAudio();
+    notice('Back online'+(locked||manual?'':'  ·  Click to capture the mouse'),2600);
+  }
   if(!live){
     firstLook=true;crouchToggle=false;resetView();spectator.reset();startLog(s,rematch);cameraCorrection.reset();actions.reset();
     live=true;pending=[];inputDelay=0;frames=fpsTime=0;acc=0;engine.reset();Object.assign(ctrl,{lookScale:1,slot:0,yaw:mine.yaw,pitch:mine.pitch,fire:false,aim:false,tap:false,load:false,loadAfterTap:false});
@@ -592,7 +624,7 @@ $('shell').addEventListener('click',async e=>{
 });
 document.addEventListener('pointerlockchange',()=>{
   const had=locked;locked=document.pointerLockElement===world;
-  if(locked&&keepOpen()){locked=false;document.exitPointerLock();return}
+  if(locked&&(keepOpen()||shop.active||screen==='pause'||screen==='home'&&!opening)){locked=false;document.exitPointerLock();return}
   if(locked){manual=false;firstLook=true}
   if(had&&!locked&&live&&screen==='play'&&!shop.active&&!keepOpen())pause();
 });
@@ -604,7 +636,7 @@ function cycleCamera(direction){
   if(spectator.id!==prior){hudTime=.033;sound('click',.4)}
 }
 world.addEventListener('mousedown',e=>{
-  if(!live||screen!=='play'||shop.active||keepOpen()||emotes.active)return;
+  if(!live||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||emotes.active)return;
   if(!p?.hp){
     e.preventDefault();
     if(e.button===1)send({type:'mark'});
@@ -620,7 +652,7 @@ world.addEventListener('mousedown',e=>{
 });
 addEventListener('mouseup',e=>{if(e.button===0)ctrl.fire=false;if(e.button===2)ctrl.aim=false});
 addEventListener('mousemove',e=>{
-  if(!live||screen!=='play'||shop.active||keepOpen()||emotes.active||!p?.hp||(!locked&&!manual))return;
+  if(!live||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||emotes.active||!p?.hp||(!locked&&!manual))return;
   // A fresh pointer lock can emit a synthetic jump from the menu click.
   if(firstLook){firstLook=false;if(Math.hypot(e.movementX,e.movementY)>110)return}
   const s=.0022*sensitivity*(ctrl.lookScale||1);
@@ -629,6 +661,7 @@ addEventListener('mousemove',e=>{
 });
 addEventListener('keydown',e=>{
   if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
+  if(socket?.reconnecting&&e.code!=='Escape')return;
   if(opening&&e.code==='Escape'){e.preventDefault();leave();return}
   if(shop.active){
     if((['Escape','KeyB'].includes(e.code)||state.keep&&e.code==='KeyE')&&!e.repeat){e.preventDefault();closeShop()}
@@ -730,7 +763,7 @@ const wheel={last:-Infinity};
 // With pointer lock, wheel events can land on the document or HUD.
 // Listen once above them all and leave menu scrolling and pinch zoom alone.
 addEventListener('wheel',e=>{
-  if(!live||!p?.hp||screen!=='play'||shop.active||keepOpen()||emotes.active||dialog.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
+  if(!live||!p?.hp||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||emotes.active||dialog.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
   e.preventDefault();
   if(wheelSlot(wheel,performance.now(),Math.sign(e.deltaY),e.deltaMode===1||Math.abs(e.deltaY)>=90))swap(Math.sign(e.deltaY));
 },{capture:true,passive:false});
@@ -760,7 +793,7 @@ function step(early=false){
 }
 const networkClock=inputClock(DT,step);
 document.addEventListener('visibilitychange',()=>{
-  if(!hostedPage||solo||!live)return;
+  if(!hostedPage||solo||!live||socket?.reconnecting)return;
   if(document.hidden){networkClock.stop();updateFlyover()}
   else {networkClock.start();last=performance.now()}
   acc=0;
@@ -769,7 +802,7 @@ let hudTime=0,frames=0,fpsTime=0,inputDelay=0;
 function frame(now){
   requestAnimationFrame(frame);
   const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.15,elapsed);last=now;
-  if(!live||!p||(screen==='pause'&&solo))return;
+  if(!live||!p||socket?.reconnecting||(screen==='pause'&&solo))return;
   if(hostedPage&&!solo)acc=networkClock.pump();
   else {acc+=dt;while(acc>=DT&&live){acc-=DT;step()}}
   if(screen==='play'){

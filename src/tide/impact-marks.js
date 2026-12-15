@@ -1,6 +1,7 @@
 // Cosmetic damage follows the host's confirmed contact point, never a local
 // prediction. Look up the face in the same split district the actors walk in.
 import * as T from 'three';
+import {placeDeckMark} from 'tide/drawbridge-art.js';
 import {roofHeight,platformHeight} from 'tide/roofs.js';
 
 const metal=new Set(['bin','machine','alarm','girder','grille','service','equipment','vat','subRail','subBoiler','subCabinet','subPump']);
@@ -40,6 +41,15 @@ export function impactFace(point,arena,bars){
   normal[dims[axis]]=sign;
   const material=wood.has(kind)?'wood':metal.has(kind)?'metal':'stone';
   let paint=continuous.has(kind)||!kind,lip=.009;
+  if(index>=0&&b.openInitially){
+    // A full drawbridge stays intact across its entire height until it falls.
+    const broad=normal.x*b.dx+normal.z*b.dz;
+    const across=Math.abs((x-b.x)*b.dz-(z-b.z)*b.dx);
+    paint=!!broad&&y>.1&&y<b.h-.1&&across<Math.max(b.w,b.d)*.5-.2;
+    const face={center,normal,block,material,paint,index};
+    if(broad)placeDeckMark(face,point);
+    return face;
+  }
   // Collision covers supports as well as boards. Only paint the surviving
   // planks, at their rendered depth. Opening the gate clears them for good.
   let row=0;
@@ -127,7 +137,7 @@ export function createImpacts(onMaterial){
   }),limit);
   const chips=batch(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({flatShading:true}),maxPieces);
   root.add(marks,chips);
-  const pending=[],records=[],pieces=Array.from({length:maxPieces},()=>({
+  const angles=[],pending=[],records=[],pieces=Array.from({length:maxPieces},()=>({
     p:new T.Vector3(),v:new T.Vector3(),size:new T.Vector3(),color:new T.Color(),life:0
   }));
   const pose=new T.Object3D(),tint=new T.Color();
@@ -136,7 +146,7 @@ export function createImpacts(onMaterial){
     marks.visible=chips.visible=false;
     marks.count=chips.count=records.length=pending.length=next=cursor=0;
     for(const c of pieces)c.life=0;
-    previous=null;levels=0;
+    previous=null;levels=angles.length=0;
   }
   function confirm(event,viewer){
     if(event.preview||!event.surface&&event.hit||!Array.isArray(event.point)||pending.length>=48)return;
@@ -161,28 +171,40 @@ export function createImpacts(onMaterial){
       if(material==='metal'&&i<3){c.color.setRGB(3.4,1.18,.19);c.size.set(r*.38,r*.38,r*1.67);c.life*=.45}
     }
   }
-  function refresh(){
+  function refresh(moving){
+    let changed=false;
     marks.count=records.length;marks.visible=!!marks.count;
     for(let i=0;i<records.length;i++){
-      const {face,angle,size}=records[i];
+      const {face,point,angle,size}=records[i];
+      if(moving&&(face.index<0||!(moving&(1<<face.index))))continue;
+      if(face.block.openInitially)placeDeckMark(face,point,angles[face.index]);
+      changed=true;
       pose.position.copy(face.center);
       pose.quaternion.setFromUnitVectors(forward,face.normal);
       pose.rotateZ(angle);
       pose.scale.set(size,size*(face.material==='wood'?1.3:.91),1);pose.updateMatrix();
       marks.setMatrixAt(i,pose.matrix);marks.setColorAt(i,tint.setHex(hue[face.material]));
     }
-    if(marks.count){marks.instanceMatrix.needsUpdate=marks.instanceColor.needsUpdate=true}
+    if(changed){
+      marks.instanceMatrix.needsUpdate=true;
+      if(!moving)marks.instanceColor.needsUpdate=true;
+    }
   }
-  function update(dt,arena,state){
+  function update(dt,arena,state,decks){
     // Only re-evaluate marks on actual topology changes, not each snapshot.
-    let mask=0;
-    for(let i=0;i<arena.bars.length;i++)mask=mask*5+Math.ceil((state.bars?.[i]??100)/25);
+    let mask=0,moving=0;
+    for(let i=0;i<arena.bars.length;i++){
+      const hp=state.bars?.[i]??100;
+      mask=mask*5+(arena.bars[i].openInitially?Number(hp>0):Math.ceil(hp/25));
+      const angle=decks?.[i]?.rotation.x;
+      if(angles[i]!==angle){angles[i]=angle;moving|=1<<i}
+    }
     let dirty=false;
     if(previous!==arena||mask!==levels){
       const cut=previous!==arena;
       for(let i=records.length-1;i>=0;i--){
         const m=records[i],f=m.face;
-        if(!cut&&f.index<0)continue;
+        if(!cut&&(f.index<0||f.block.openInitially&&state.bars?.[f.index]))continue;
         if(cut&&f.index<0&&(arena.fixed.includes(f.block)||arena.floors.includes(f.block)))continue;
         const now=impactFace(m.point,arena,state.bars);
         // An intact strip above a breach changes from wall to lintel. Keep
@@ -196,6 +218,7 @@ export function createImpacts(onMaterial){
     for(const m of pending){
       const face=impactFace(m.point,arena,state.bars);
       if(!face)continue;
+      if(face.paint&&face.block.openInitially)placeDeckMark(face,m.point,angles[face.index]);
       onMaterial?.(face.material,face.center);
       if(m.near)scatter(face);
       if(!face.paint)continue;
@@ -206,7 +229,7 @@ export function createImpacts(onMaterial){
       dirty=true;
     }
     pending.length=0;
-    if(dirty)refresh();
+    if(dirty||moving)refresh(dirty?0:moving);
     let count=0;
     for(const c of pieces){
       if(c.life<=0||(c.life-=dt)<=0)continue;

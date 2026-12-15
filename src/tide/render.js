@@ -68,6 +68,17 @@ function createStatusEffects(){
   }
   return {pool,add,finish};
 }
+// Retain the prepared architecture across visits, but only the active map
+// needs GPU shadow targets. At Ultra each sun alone covers 16M texels.
+export function releaseShadows(scene){
+  scene?.traverse(o=>{
+    const shadow=o.shadow;
+    if(!shadow?.map)return;
+    shadow.map.dispose();shadow.map=null;
+    shadow.mapPass?.dispose();shadow.mapPass=null;
+    shadow.needsUpdate=true;
+  });
+}
 export async function graphics(){
   await document.fonts.load('44px Anton');
   await prepareActors();
@@ -114,7 +125,7 @@ export async function graphics(){
   }
   function select(map){
     if(arena&&arena.id===map)return;
-    if(scene)reset();
+    if(scene){reset();releaseShadows(scene)}
     arena=arenaFor(map);
     if(!levels.has(arena.id)){
       const area=new T.Scene();
@@ -173,11 +184,7 @@ export async function graphics(){
     scale=1;fast=frames=windowTime=0;renderer.shadowMap.enabled=mode>0;
     if(previous!==mode){
       pass.reset(mode===0);
-      // Release shadow targets for previously visited maps on a tier change.
-      for(const [level] of levels.values())level.traverse(o=>{
-        if(!o.shadow?.map)return;
-        o.shadow.map.dispose();o.shadow.map=null;
-      });
+      releaseShadows(scene);
       bakeShadows();
     }
     resize()
@@ -282,7 +289,6 @@ export async function graphics(){
     visibility(p,ctrl,elapsed);
     pace(dt);const t=elapsed+=dt;
     const arena=district(state.map||'pier',state.ruins);
-    impacts.update(dt,arena,state);
     const {stations}=arena;
     updateVendor(t,p);updateWire(t,state);
     shake=Math.max(shake,updateDamage(t,state,p,renderer)||0);
@@ -480,7 +486,10 @@ export async function graphics(){
     }
     fxMotion=reduced?.matches?0:body.motion;
     postArt(t,state,p,ctrl,label,arena,solid,cam);
-    yard.update(t,dt,mode,cam,p,state,ctrl,renderer);updateStations(t,dt,state,p,!!ctrl.steady||!fxMotion);gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
+    yard.update(t,dt,mode,cam,p,state,ctrl,renderer);
+    updateStations(t,dt,state,p,!!ctrl.steady||!fxMotion);
+    impacts.update(dt,arena,state,updateStations.decks);
+    gear.setWeapon(p.gun,load.level||0,load.sight,load.magType,activeFinish(p).id);
     const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);
     gear.update(dt,{time:t,player:p,stateAge:state.age,flip,inside,map:state.map,floor:p.floor||0,
       bob:body.bob,motion:body.motion,crouch:body.crouch,landing:body.landing,

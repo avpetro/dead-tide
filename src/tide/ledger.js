@@ -1,21 +1,50 @@
-// All diagnostics are private to this browser. Keep aggregate counters only.
+// Device-local counters and one bounded, non-identifying connection report.
+// Never save socket messages, roster details, room codes or recovery tokens.
 // A network interruption is distinct from a lost run and a deliberate exit.
 const storage='tide-records-13';
 let journal={};
 try{const o=JSON.parse(localStorage.getItem(storage));if(o&&typeof o==='object'&&!Array.isArray(o))journal=o}catch{}
-for(const row of Object.values(journal))if(Array.isArray(row?.badges)&&row.badges.includes('Warden hunter')){
-  row.badges=[...new Set(row.badges.map(b=>b==='Warden hunter'?'Boss hunter':b))];
-}
 const save=()=>{try{localStorage.setItem(storage,JSON.stringify(journal))}catch{}};
 const key=(map,difficulty,hunt)=>[map,difficulty,hunt?'hunt':'survival'].join('/');
 const blank=()=>({runs:0,wins:0,wave:0,time:0,badges:[],safe:0,buys:0,rematch:0,wipes:{},disconnect:0});
-export const records=(map,difficulty,hunt)=>journal[key(map,difficulty,hunt)]||blank();
+// An incomplete older save should not block the menu or a match recap.
+for(const [id,data] of Object.entries(journal)){
+  if(!data||typeof data!=='object'||Array.isArray(data)){delete journal[id];continue}
+  const row=journal[id]=blank();
+  for(const k of Object.keys(row))if(typeof row[k]==='number'&&Number.isFinite(data[k])&&data[k]>=0)row[k]=data[k];
+  if(data.wipes&&typeof data.wipes==='object')row.wipes=Object.fromEntries(
+    Object.entries(data.wipes).filter(([wave,n])=>/^\d+$/.test(wave)&&Number.isSafeInteger(n)&&n>0));
+  if(Array.isArray(data.badges))row.badges=[...new Set(data.badges.filter(q=>typeof q==='string')
+    .map(q=>q==='Warden hunter'?'Boss hunter':q))];
+}
+export const records=(map,difficulty='survival',hunt=false)=>journal[key(map,difficulty,hunt)]||blank();
 const stamp=s=>key(s.map,s.options?.difficulty||'survival',s.hunt);
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const patches={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 let recap='',samples=[],firstDown=0,peak=0,marked=false;
+const issueKey='tide-last-interruption';
+const categories=new Set(['offline','timeout','socket error','too many controls','invalid packet','server','session expired']);
+const category=value=>categories.has(value)||typeof value==='string'&&/^close [1-4]\d{3}$/.test(value)?value:'connection lost';
+let lastIssue,activeMap,currentWave,recoveries=0;
+try{lastIssue=JSON.parse(localStorage.getItem(issueKey))}catch{}
+export function connectionReport(){
+  const q=lastIssue;
+  if(!q||typeof q.map!=='string'||!Object.hasOwn(patches,q.map)||!Number.isSafeInteger(q.wave)||q.wave<0||
+    !Number.isSafeInteger(q.at)||q.at<=0||!Number.isFinite(new Date(q.at).getTime()))return;
+  return {at:q.at,map:q.map,wave:q.wave,recovered:q.recovered===true,reason:category(q.reason)};
+}
+function reportIssue(map,wave,recovered,reason){
+  lastIssue={at:Date.now(),map,wave,recovered,reason:category(reason)};
+  try{localStorage.setItem(issueKey,JSON.stringify(lastIssue))}catch{}
+}
+export function logRecovery(reason){
+  if(marked||!activeMap)return;
+  recoveries++;
+  reportIssue(activeMap,currentWave,true,reason);
+}
 export function startLog(s,again){
+  activeMap=s.map;currentWave=s.wave;recoveries=0;
   recap='';samples=[];firstDown=0;peak=0;marked=false;
   if(again){
     const r=journal[stamp(s)]??=blank();r.rematch++;save();
@@ -23,11 +52,13 @@ export function startLog(s,again){
 }
 export function logAck(ms){if(samples.length<1500)samples.push(Math.round(ms))}
 export function logStep(s){
+  currentWave=s.wave;
   peak=Math.max(peak,s.enemies.length);
   if(!firstDown&&s.players.some(q=>!q.hp))firstDown=s.age;
 }
-export function interrupted(s){
+export function interrupted(s,reason){
   if(!s||marked)return;
+  reportIssue(s.map,s.wave,false,reason);
   const r=journal[stamp(s)]??=blank();r.disconnect++;save();marked=true;
 }
 export function resultTitle(s){
@@ -75,6 +106,7 @@ export function summary(s,id){
       '<p>Peak crowd '+peak+(firstDown?' · First down '+clock(firstDown):' · No downs')+'</p>'+
       '<p>On this device · '+r.runs+' runs · '+Math.round(100*r.buys/r.runs)+'% with purchases · '+r.rematch+' rematches</p>'+
       '<p>'+(wipes?failure+wipes[0]+' ('+wipes[1]+') · ':'')+r.disconnect+' disconnects</p>'+
+      (recoveries?'<p>Connection restored '+recoveries+(recoveries===1?' time':' times')+' this run</p>':'')+
       (samples.length?'<p>Input confirmation · median '+samples[Math.floor(samples.length/2)]+' ms · p95 '+samples[Math.floor(.95*samples.length)]+' ms</p>':'')+
       '</details></div>';
   }

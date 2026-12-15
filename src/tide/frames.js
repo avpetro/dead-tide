@@ -37,26 +37,35 @@ function same(a,b){
   for(const k in b)size--;
   return !size;
 }
-function changes(before,after){
+// Entity collections have their own delta formats. Skip their keys directly
+// instead of allocating two partial copies of the world every frame.
+const separate=k=>k==='players'||k==='enemies'||k==='events';
+function changes(before,after,world=false){
   const patch={};
   for(const k of Object.keys(after)){
+    if(world&&separate(k))continue;
     const v=after[k],old=before[k];
     if(same(v,old))continue;
     patch[k]=v;
   }
   // If a field vanished, send a fresh object rather than carrying stale data.
-  for(const k of Object.keys(before))if(!Object.hasOwn(after,k))return null;
+  for(const k of Object.keys(before))if(!Object.hasOwn(after,k)&&!(world&&separate(k)))return null;
   return patch;
 }
 
+function indexRows(rows){
+  const byId=new Map();
+  for(const row of rows)byId.set(row[0],row);
+  return byId;
+}
 export function directFrame(base,world,keyInterval=40){
   if(!base||base.round!==world.round||base.phase!==world.phase||
      base.players.length!==world.players.length||world.frame%keyInterval===0||
      world.frame<=base.frame||world.frame-base.frame>8)return world;
 
-  const {players,enemies,events,...rest}=world;
-  const {players:prev,enemies:foes,events:oldEvents,...prior}=base;
-  const update=changes(prior,rest);
+  const {players,enemies,events}=world;
+  const {players:prev,enemies:foes}=base;
+  const update=changes(base,world,true);
   if(!update)return world;
   const squad=[];
   for(let i=0;i<players.length;i++){
@@ -67,7 +76,7 @@ export function directFrame(base,world,keyInterval=40){
   }
   // Horde rows are compact tuples. Use the ID to handle despawns and
   // reordering. A negative first number describes the changed columns.
-  const byId=new Map(foes.map(a=>[a[0],a]));
+  const byId=indexRows(foes);
   const rows=enemies.map(a=>{
     const old=byId.get(a[0]);
     if(!old||old.length!==a.length||a.length>16)return a;
@@ -87,7 +96,7 @@ export function restoreFrame(base,msg){
     !Number.isSafeInteger(msg.update.frame)||msg.update.frame<=base.frame||
     !Array.isArray(msg.squad)||msg.squad.length!==base.players.length||
     !Array.isArray(msg.rows)||msg.rows.length>MAX_HORDE)return null;
-  const byId=new Map(base.enemies.map(a=>[a[0],a]));
+  const byId=indexRows(base.enemies);
   const enemies=[];
   for(const row of msg.rows){
     if(!Array.isArray(row)||row.length>16)return null;

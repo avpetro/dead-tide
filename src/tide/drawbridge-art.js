@@ -6,7 +6,18 @@ import {crankOffset} from 'tide/shared.js';
 import {pine} from 'tide/razor.js';
 
 const H=Math.PI/2,iron=0x505b60,black=0x252c31,zinc=0xacb5af,brass=0xc58847;
-const wheelHeight=1.34;
+const wheelHeight=1.34,hinge=.17,plankY=-.028,thickness=.14;
+
+// Shots hit a stationary collision box. Project both faces onto the actual
+// pivoting timber instead, including its brief recoil and final fall.
+export function placeDeckMark({block:b,center,normal},point,angle=-H){
+  const [x,y,z]=point;
+  const distance=(x-b.x)*b.dx+(z-b.z)*b.dz,side=Math.sign(distance);
+  const s=Math.sin(angle),c=Math.cos(angle),localY=plankY-side*(thickness/2+.005);
+  const shift=hinge+s*localY+c*y-distance;
+  center.set(x+b.dx*shift,c*localY-s*y,z+b.dz*shift);
+  normal.set(-side*s*b.dx,-side*c,-side*s*b.dz);
+}
 function hardware(Assembly,m,width,height){
   const jamb=new Assembly(m),wheel=new Assembly(m),x=-crankOffset;
   for(const side of [-1,1]){
@@ -79,11 +90,11 @@ function panel(Assembly,m,width,length){
   // Each timber receives a different UV phase, including the exposed
   // underside, which becomes the outside of the raised drawbridge.
   for(let i=0;i<rows;i++){
-    const plank=new T.BoxGeometry(width-.012,.14,gap-.008);
+    const plank=new T.BoxGeometry(width-.012,thickness,gap-.008);
     const {uv,position}=plank.attributes;
     for(let j=0;j<uv.count;j++)uv.setXY(j,.5+position.getX(j)/width*(i%2?1:-1),
       .36+.27*Math.sin(i*2)+position.getZ(j)/gap*.68);
-    deck.add(plank,0,-.028,(i+.5)*gap,[0xfce7c6,0xe7c8ae,0xfff5ed,0xefdfd1][i%4],'plank');
+    deck.add(plank,0,plankY,(i+.5)*gap,[0xfce7c6,0xe7c8ae,0xfff5ed,0xefdfd1][i%4],'plank');
   }
   deck.box(0,-.035,length/2,width,.074,length,black);
   for(const face of [-1,1]){
@@ -176,7 +187,7 @@ export function makeDrawbridges(root,Assembly,materials,dressProp){
     const frame=parts.frame.clone(),crank=parts.crank.clone(),deck=parts.deck.clone();
     const timber=deck.getObjectByName('Timber'),fittings=deck.getObjectByName('Reinforcement');
     frame.name='Drawbridge';deck.name='Deck';crank.name='Winch';
-    frame.position.set(b.x+.17*b.dx,0,b.z+.17*b.dz);
+    frame.position.set(b.x+hinge*b.dx,0,b.z+hinge*b.dz);
     frame.rotation.y=Math.atan2(b.dx,b.dz);
     crank.position.set(-crankOffset,wheelHeight,-.17);
     frame.add(crank,deck);root.add(frame);
@@ -204,6 +215,7 @@ export function makeDrawbridges(root,Assembly,materials,dressProp){
       }
       crank.rotation.z=Math.PI*4*(lift+(fall!=null?1-fall:0))+kick*2*Math.sin(since*63);
     }
+    update.deck=deck;
     update(0,0,{},0);
     return update;
   };
