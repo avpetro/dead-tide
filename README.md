@@ -1,10 +1,41 @@
-# Dead Tide v1.11
+# Dead Tide v2.0
 
-A first-person survival game for up to five players. Defend Blackpine Station, survive five districts, or hunt a boss.
+A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
-**New in v1.11** · Choose **Solo + bots**, pick a map, then set **Bot teammates** below the map cards. Choose **Off** to play alone. You can bring three bots to Blackpine Station or four to any other district.
+## Blackpine County
+
+[Enter the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) or select **Blackpine County** on the title screen. The 2 km × 2 km open world is a separate mode. Solo expeditions autosave locally every ten game seconds and when you pause. Each browser has one solo county slot. A public county stays open until the last human disconnects. Open and find these games inside the county menu. A public squad has up to five seats including bots and starts at Hollis Farm.
+
+Approach the radio table with three yellow stripes. Press **E** to claim a shelter, then return with supplies to add a sentry and fortify it. The farm is free. Each other shelter costs four supplies. A green crate gives four. Take all five and keep them standing as the herds move between them. Nights make the infected faster and storms cut visibility. Look for distress calls on the map to rescue survivors.
+
+| Location | Things to try |
+|---|---|
+| Hollis Farm | Claim the courtyard, climb the silo and drive the yellow pickup through the south gate. A tractor and a harvester are nearby. |
+| Millbrook | Find the two exterior stairs north of the main intersection and take the roof bridge. Pick up the rescue bus. |
+| County Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
+| Pine Ridge Lookout | Climb the fire tower for a view across the river. Ride the quad back down the ridge. |
+| Spillway Shelter | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |
+
+| Default input | County action |
+|---|---|
+| Mouse, WASD or arrows | Look and move. In a vehicle, steer with left and right. |
+| E | Use the closest prompt, board, disembark, collect supplies or follow the stairs |
+| M | Open the map, select a location, mark terrain or track a distress call |
+| T at a claimed radio | Switch between healing nearby allies, servicing vehicles and extending sentry range |
+| K at a claimed radio | Recruit an ally for four supplies if a seat is free |
+| H | Heal with one supply |
+| B | Repair and refuel for two supplies, or recall parked vehicles to their starting points from a claimed radio |
+| W, Space, C | Accelerate to take off in a plane, climb and descend. The helicopter can lift from rest. Land before getting out. |
+| Left click, right click, R | Fire, aim and reload. Aircraft have a cooldown-based arcade air burst. |
+| Esc | Field guide, resolution settings and exit. Public games continue while menus are open. |
+
+County controls follow the key bindings in the main menu. **Infected** sets the county population. **At once** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Start at 100 active infected and use **Performance** in the field guide on slower devices.
+
+## Arena modes
+
+Choose **Solo + bots**, pick a map, then set **Bot teammates** below the map cards. Choose **Off** to play alone. You can bring three bots to Blackpine Station or four to any other district.
 
 Bots follow the squad, fight infected, help pinned survivors and revive fallen teammates. They use their own ammo and refill between waves. They count toward squad size in Classic mode. The swarm sliders still set the total and density directly.
 

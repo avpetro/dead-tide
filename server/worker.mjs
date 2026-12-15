@@ -1,3 +1,4 @@
+import {countySocket,countyIndex} from './county.mjs';
 import {compactPacket,packFrame,unpackInput,roomSnapshot} from '../src/tide/wire.js';
 import {DurableObject} from 'cloudflare:workers';
 import {Match,apply,DT,directFrame} from './simulation.mjs';
@@ -17,11 +18,11 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.11',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'2.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
-        const rooms=await directory(env).browse();
+        const rooms=await (url.searchParams.has('county')?countyIndex(env):directory(env)).browse();
         return Response.json({rooms},{headers:indexHeaders});
       }catch{return Response.json({error:'Lobby search temporarily unavailable.'},{status:503,headers:indexHeaders})}
     }
@@ -30,6 +31,12 @@ export default {
       return new Response('WebSocket required',{status:426});
     if(req.headers.get('Origin')!==url.origin)return new Response('Open the game directly.',{status:403});
     const mode=url.searchParams.get('mode');
+    if(mode==='county'){
+      const code=url.searchParams.has('code')?url.searchParams.get('code'):key(6);
+      if(!validCode.test(code))return new Response('Invalid county',{status:400});
+      const headers=new Headers(req.headers);headers.set('X-Tide-Code',code);
+      return env.ROOMS.get(env.ROOMS.idFromName('county/v2/'+code)).fetch(new Request(req,{headers}));
+    }
     if(!['host','join','shared'].includes(mode))return new Response('Unknown lobby',{status:400});
     let code=mode==='shared'?shared:mode==='host'?key(6):url.searchParams.get('code')?.toUpperCase();
     if(mode==='host')while(code===shared)code=key(6);
@@ -199,6 +206,7 @@ export class SquadRoom extends DurableObject {
   }
   fetch(req){
     const mode=new URL(req.url).searchParams.get('mode'),code=req.headers.get('X-Tide-Code');
+    if(mode==='county')return countySocket(this,new URL(req.url),code);
     if(!this.game)this.restoreRoom(code);
     const [client,server]=Object.values(new WebSocketPair());
     const respond=()=>new Response(null,{status:101,webSocket:client});

@@ -55,7 +55,7 @@ def build():
     base = read(ROOT / "source.html")
     if base.count("__MODULES__") != 1:
         raise ValueError("Check the asset and module placeholders in source.html")
-    css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css", "launch.css", "squad-room.css"))
+    css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css", "launch.css", "squad-room.css", "county.css"))
     credits = read(ROOT / "CREDITS.md").replace("</", r"<\/")
     base = base.replace("</body>", f'<script type="text/plain" id="district-credits">\n{credits}\n</script>\n</body>')
     base = base.replace("</style>", css + "\n</style>", 1)
@@ -67,6 +67,8 @@ def build():
         html = base
         if folder == "hosted":
             (output.parent / "textures").mkdir(exist_ok=True)
+            (output.parent / "county.png").write_bytes((ASSETS / "menu/county.png").read_bytes())
+            html = html.replace("data:image/png;base64,{{assets/menu/county.png}}", "./county.png")
             def texture(match):
                 name = match.group(1)
                 blob = (ASSETS / "textures" / name).read_bytes()

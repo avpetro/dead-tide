@@ -40,14 +40,18 @@ test('the packaged client plays an active wave with four seats and one quiet con
   assert.ok(Buffer.byteLength(served)<25*1024*1024);
   const urls=new Set([...served.matchAll(/"(\.\/textures\/[\w.-]+\.jpg)"/g)].map(m=>m[1]));
   assert.ok(urls.size>0);
+  // The county title painting is a PNG, served beside the arena textures.
+  assert.ok(served.includes('./county.png'));
+  urls.add('./county.png');
   const inline=new Map();
   for(const url of urls){
     const response=await fetch(new URL(url,base));
     assert.equal(response.status,200);
-    assert.match(response.headers.get('content-type'),/^image\/jpeg/);
-    inline.set(url,'data:image/jpeg;base64,'+Buffer.from(await response.arrayBuffer()).toString('base64'));
+    const mime=url.endsWith('.png')?'image/png':'image/jpeg';
+    assert.equal(response.headers.get('content-type').split(';')[0],mime);
+    inline.set(url,'data:'+mime+';base64,'+Buffer.from(await response.arrayBuffer()).toString('base64'));
   }
-  assert.equal(served.replace(/\.\/textures\/[\w.-]+\.jpg/g,url=>inline.get(url)),page);
+  assert.equal(served.replace(/\.\/(?:textures\/[\w.-]+\.jpg|county\.png)/g,url=>inline.get(url)),page);
   const sessions=[];
   function connect(name,code){
     const link=serverLink();

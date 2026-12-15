@@ -1,0 +1,69 @@
+#shell .dt-play #dt-county{border-color:#eca76a;color:#ffd39b;background:linear-gradient(100deg,#261d18ec,#1b3334b8);font-size:clamp(18px,min(1.78vw,3.1vh),33px)}
+#shell .dt-play #dt-county:hover{background:#563724}
+#shell.dt-front[data-stage=title] h1{margin-bottom:2vh;font-size:clamp(68px,min(13.45vw,17vh),210px)}
+body.county{background:#0a1418;color:#fff4dd}
+#cv,#cHUD,.cScreen,#cMap{position:fixed;inset:0;width:100%;height:100%}
+#cv{outline:none;cursor:none}
+#cHUD{pointer-events:none;font:clamp(11px,1vw,15px) Mono;text-shadow:0 1px 3px #000;letter-spacing:.045em}
+#cHUD>*{position:absolute}
+.cScreen{display:flex;align-items:safe center;overflow:auto;padding:clamp(15px,3.25vh,70px) clamp(22px,5vw,89px);background:linear-gradient(90deg,#031218fa 2%,#021118d9 30%,#00151b40 66%,#0002),linear-gradient(0deg,#011316aa,transparent 43%),url(data:image/png;base64,{{assets/menu/county.png}}) 44% center/cover}
+.cScreen section{width:min(432px,100%);display:grid;gap:clamp(9px,1.8vh,24px)}
+.cScreen h1,.cScreen h2{font:clamp(54px,min(11vh,7vw),128px)/1 Anton,sans-serif;margin:0;letter-spacing:.006em;color:#fff1d4;text-transform:uppercase;transform:none}
+.cScreen h1 em{font:inherit;color:#ff8749}
+.cScreen h2{font-size:clamp(39px,6vh,76px)}
+.cScreen p{margin:0;line-height:1.35;font-size:clamp(15px,1.12vw,20px)}
+.cScreen .cKicker{font:13px Mono;letter-spacing:.14em;color:#ffd899}
+.cScreen .cKicker:before{content:'///';font-weight:bold;color:#ff803e;margin-right:12px}
+.cScreen button{background:#0b1b20d4;border:1px solid #ffffff55;padding:12px 15px;font:21px Cond;text-transform:uppercase;letter-spacing:.07em;text-align:left;min-height:43px}
+.cScreen button:hover,.cScreen button:focus-visible{border-color:#ffcb8e;color:#ffcb8e}
+.cScreen .cPrime{background:#ff7138;color:#0a1213;border-color:#ff8742;font-size:24px}
+.cScreen .cPrime:hover{background:#ff995c;color:black}
+.cScreen .cBack{width:max-content;padding:0;border:0;background:transparent;font-size:16px;min-height:24px}
+.cScreen label{margin:0;font:17px Cond;text-transform:uppercase;letter-spacing:.055em;display:grid;gap:6px;min-width:0}
+.cScreen select,.cScreen input[type=text]{min-width:0;background:#102022da;border:1px solid #91abb38a;color:#fcf7ed;font:17px Barlow;padding:8px}
+.cScreen input[type=range]{width:100%;accent-color:#fe8649;cursor:pointer;margin:0;height:16px;padding:0}
+.cScreen .cCols{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+.cScreen output{float:right;color:#ffb87e}
+.cScreen .cStats{font:13px Mono;color:#bcebd5;letter-spacing:.05em}
+.cScreen .cStack{display:grid;gap:9px}
+.cScreen small{font:13px Mono}
+#cPause{background:#030f15dc;backdrop-filter:blur(6px);justify-content:center}
+#cPause section{max-width:490px;width:100%}
+#cInfo,#cHealth,#cGear,#cSquad,#cPrompt,#cNote,#cCompass,#cHelp{background:#071417d9;padding:10px 15px;border-left:3px solid #ff8b46}
+#cInfo{top:24px;left:24px;line-height:1.5}
+#cInfo b,#cGear b,#cHealth b{font:clamp(19px,1.8vw,32px) Cond;letter-spacing:.05em;display:block;text-transform:uppercase}
+#cInfo span,#cSquad{color:#abf3d9}
+#cHealth{bottom:54px;left:25px}
+#cHealth i{display:block;margin-top:7px;height:5px;background:#88e4b1}
+#cGear{bottom:54px;right:25px;text-align:right}
+#cCompass,#cNote,#cPrompt,#cHelp{left:50%;transform:translateX(-50%);text-align:center;border:none}
+#cCompass{top:24px;color:#fff2c9}
+#cNote{top:21%;color:#baffdb}
+#cPrompt{bottom:20%;color:#ffc990;font:22px Cond;text-transform:uppercase}
+#cHelp{bottom:0;width:100%;font-size:clamp(10px,1vw,14px)}
+#cSquad{top:24px;right:24px;border:0;text-align:right;line-height:1.55;white-space:pre-line}
+#cCross{top:50%;left:50%;transform:translate(-50%,-50%);font:23px Mono;color:white}
+#cMini{right:24px;top:132px;width:clamp(118px,12vw,195px);border-radius:50%;border:2px solid #cedec7a6}
+#cMap{display:flex;align-items:safe center;justify-content:center;background:#020f15e6;overflow:auto;gap:24px;flex-wrap:wrap;padding:20px}
+#cAtlas{width:min(82vh,64vw);cursor:crosshair}
+#cMap aside{width:min(300px,95%);display:grid;gap:9px}
+#cMap h2{font:32px Anton;text-transform:uppercase;margin:0}
+#cMap p{margin:0 0 8px;line-height:1.35}
+#cMap button{background:#113036;border-left:3px solid #ffa569;padding:9px;text-align:left;font:19px Cond;letter-spacing:.04em}
+#cMap button:hover{background:#285960}
+#cMap button[aria-pressed=true]{background:#e97c39;color:black}
+#cMap #cReturn{text-align:center;border:1px solid #e8d1af}
+@media(max-width:820px){
+ #cInfo,#cHealth,#cGear,#cCompass,#cSquad{padding:5px 7px;max-width:40vw;overflow-wrap:anywhere}
+ #cInfo{top:8px;left:6px}
+ #cCompass{top:96px}
+ #cMini{display:none}
+ #cSquad{right:6px;top:8px}
+ #cAtlas{width:min(85vh,90vw)}
+ .cScreen{background-position:32% center}
+}
+@media(max-height:660px){
+ .cScreen section{gap:8px}
+ .cScreen h1{font-size:46px}
+ .cScreen button{padding:7px 11px}
+}

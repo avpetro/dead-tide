@@ -34,6 +34,7 @@ for(const [id,create] of Object.entries(factories)){
   .replaceAll('solid=pierSolids','solid=(pierSolids??=solids(arenas.pier))');
 
 const outputs={
+  'tide/county-sim.js':['county','join','drop','tick','countyPacket','cleanInput','idle'],
   match:['Match'],link:['apply'],'tide/shared.js':['DT'],'tide/controls.js':['actionEdge'],
   'tide/frames.js':['encodeHorde','decodeHorde','directFrame','restoreFrame']
 };
