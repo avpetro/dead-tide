@@ -1,4 +1,4 @@
-# Dead Tide v25.2
+# Dead Tide v1.0
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -151,9 +151,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v25.2 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.0 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **25.2** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.0** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -161,7 +161,13 @@ For an unlisted match choose **Host private**, create a lobby and copy its link.
 
 In the lobby, preview your squad and choose one of five survivors, a kit and a finish. Changes update everyone’s lineup and reset your ready status. Characters and finishes are cosmetic. Guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Copies opened directly from disk support offline solo and the separate peer-invite flow. They do not contact the Cloudflare lobby directory.
 
-Cloudflare runs the online simulation at 40 Hz. The room leader can leave without ending a match. When the last person leaves the room closes. A person who rejoins takes a new seat. Deployment or service restarts can interrupt active matches. Turn on **Show FPS, connection and co-op delay** in Settings to see the time from input to server confirmation.
+Cloudflare runs the online simulation at 40 Hz. Turn on **Show FPS, resolution and connection timing** in Settings to see the time from input to server confirmation.
+
+### When the connection drops
+
+Keep the same game tab open. During an active online match, the game retries for up to 20 seconds. The server reserves your survivor for 25 seconds after it detects a broken connection. Your equipment, cash and orders stay with that survivor. Your squad keeps playing, so your survivor can still take damage. If everyone loses connection, the simulation waits for a player to return during that short window.
+
+Leaving deliberately releases your place. A reload, a new tab or a server restart can also end recovery. Use your invite to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
 
 ## Graphics and responsiveness
 
