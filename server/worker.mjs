@@ -16,7 +16,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.1',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.2',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -253,7 +253,7 @@ export class SquadRoom extends DurableObject {
       return;
     }
     if(m.round!==this.round||!active(this.game))return;
-    if(m.type==='mark'||m.type==='interact'||m.type==='emote')apply(this.game,link.p,m);
+    if(m.type==='mark'||m.type==='interact'||m.type==='emote'||m.type==='ready')apply(this.game,link.p,m);
     if(input){
       const p=link.p;
       // Discard the backlog only when a real burst follows silence. A fresh
