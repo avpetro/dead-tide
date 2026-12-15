@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#061010">
-<title>Dead Tide v1.7 • Survival</title>
+<title>Dead Tide v1.8 • Survival</title>
 <link rel="icon" href="data:image/svg+xml;base64,{{assets/icon.svg}}">
 <style>@font-face{font-family:Anton;src:url(data:font/ttf;base64,{{assets/fonts/anton.ttf}})}
 @font-face{font-family:Barlow;src:url(data:font/ttf;base64,{{assets/fonts/barlow.ttf}})}
@@ -73,14 +73,11 @@ label{display:block;color:#c4d3d0;letter-spacing:1.4px;margin:15px 0 9px}
 input,select{font:19px Mono;background:#0b1b1ef7;width:100%;border:1px solid #66807e;padding:13px 14px;outline-offset:0;user-select:text}
 input:focus,select:focus{border-color:var(--orange);outline:none}
 form .action{margin-top:24px}
-#roomcode{text-transform:uppercase;letter-spacing:6px}
 .back{font:17px Cond;letter-spacing:1.2px;color:#ccdad8;text-transform:uppercase;display:flex;align-items:center;gap:7px;margin-top:21px}
 #error{position:absolute;top:100%;margin-top:9px;font:15px Barlow;color:#ffb499;max-width:min(430px,80vw);background:#160d07e0}
 #panel .action{font-size:21px;height:55px;margin-top:10px}
-.code{font:36px Mono;letter-spacing:5px;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:6px 0;color:var(--orange)}
-.copy,dialog button{font:16px Cond;letter-spacing:1.1px;text-transform:uppercase;background:#152529;padding:11px 15px;color:white;border:1px solid #81939377}
-.copy:hover,dialog button:hover{border-color:var(--orange)}
-#share{font:13px Mono;color:#cedcd9;padding:7px 0;width:100%;border:none;background:none}
+dialog button{font:16px Cond;letter-spacing:1.1px;text-transform:uppercase;background:#152529;padding:11px 15px;color:white;border:1px solid #81939377}
+dialog button:hover{border-color:var(--orange)}
 #list{margin:12px 0 20px;border-top:1px solid #ddebe738}
 .person{padding:11px 3px;display:flex;align-items:center;gap:10px;font:19px Cond;border-bottom:1px solid #ced5d838}
 .person span:first-of-type{flex:1}
@@ -148,8 +145,6 @@ dialog p{font-size:15px;margin-bottom:0}
 @media(max-width:560px){.best{display:none}#art{background-position:68% top}#shell:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#030909e8 20%,transparent 86%);z-index:-1}main{margin-top:18vh}#shell:has(#panel:not([hidden])) main{margin-top:2vh}h1{font-size:19vw}}
 @media(max-height:550px){header{top:12px}footer{bottom:12px}.action{height:41px}h1{font-size:14vh;margin-bottom:2vh}.eyebrow{font-size:13px}.tools button{height:34px;width:34px}}
 @media(prefers-reduced-motion:reduce){#dust{display:none}}
-.peer-note{font-size:14px;line-height:1.35;margin:12px 0;color:#b6c8c6}
-.copybuffer{position:absolute;opacity:0;pointer-events:none;max-width:1px}
 
 /* Blackwater edition */
 #shell.blackwater:not(.inplay) #art{background-image:linear-gradient(90deg,#03090b56,transparent 52%),linear-gradient(0deg,#020708de,transparent 21%,transparent 83%,#01060555),var(--art-blackwater)}
@@ -176,7 +171,6 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
 #prompt[data-kind=forge]{border-color:#cf84ff}
 #help{font:14px Barlow;letter-spacing:.3px}
 .switch button:focus-visible,.action:focus-visible{outline:2px solid #f8ede5;outline-offset:1px}
-#shell:has(#share) #panel{max-height:77vh}
 #panel .person{padding:8px 3px}
 @media(max-width:720px){.menu{width:min(354px,83vw)}.switch button{font-size:15px}.switch span{font-size:10px}#modehint{font-size:12px}#help{max-width:80vw;white-space:normal}}
 @media(max-height:680px){.switch button{height:29px;font-size:15px}.action{height:clamp(33px,6.2vh,46px)}h1{margin-bottom:2vh;font-size:13vh}.choices{margin-bottom:0}#modehint{margin-top:5px}#panel .person{padding:5px 3px}#list{margin:5px 0}#panel .action{height:41px;margin-top:6px}.back{margin-top:10px}#panel h2{margin:0 0 9px}}
@@ -239,7 +233,7 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
 #mission:not([hidden])~#team{top:calc(4vh + 153px)}
 @media(max-height:600px){#mission{font-size:13px}#objective{margin-top:5px}#mission:not([hidden])~#team{top:calc(4vh + 131px)}}
 
-/* Multiplayer entry and invitations */
+/* Multiplayer entry */
 #home h1{margin-bottom:clamp(14px,3.25vh,40px)}
 .menu{width:clamp(22rem,28vw,30rem);max-width:82vw;gap:clamp(7px,1.14vh,14px)}
 .menu .choices{margin-bottom:.4vh}
@@ -255,27 +249,18 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
 .menu .action b{margin-left:auto;font:16px Mono;letter-spacing:0;white-space:nowrap}
 .menu .action[data-do=solo]{font-size:clamp(18px,1.4vw,23px)}
 .menu .action[data-do=solo] svg{margin-left:0;width:23px}
-.party{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.party button{font:17px Cond;text-transform:uppercase;letter-spacing:1px;border:1px solid #9ec5c456;padding:10px 4px;background:#07191ae0}
-.party button:hover,.party button:focus-visible,.copy:hover{background:#1c3337;border-color:var(--orange)}
 #modehint{min-height:0;line-height:1.3;font-size:15px}
-#panel .peer-note{font-size:16px}
-#panel .peer-note strong{color:var(--teal)}
-#share{font:14px Mono;cursor:text}
-#roomcode{font:17px Mono;letter-spacing:2px}
-#roomcode::placeholder{font:16px Barlow;text-transform:none;letter-spacing:0}
-#entry label,.small,#panel .person small{font-size:14px;letter-spacing:1px}
+.small,#panel .person small{font-size:14px;letter-spacing:1px}
 #panel #list{margin:10px 0 16px}
-#entry .action,.action[data-do=start]{justify-content:center}
-#entry .action svg,.action[data-do=start] svg{display:none}
-#shell.busy .menu button,#shell.busy #entry button{pointer-events:none;opacity:.65}
+.action[data-do=start]{justify-content:center}
+.action[data-do=start] svg{display:none}
+#shell.busy .menu button{pointer-events:none;opacity:.65}
 #error:empty{display:none}
 #error{font-size:16px;line-height:1.35;padding:6px 10px;border-left:2px solid var(--orange)}
 @media(max-height:730px){
   #home h1{font-size:min(11vw,14vh);margin-bottom:1.6vh}
   .menu .choices{margin:0}
   .menu .action{height:39px}
-  .party button{padding:7px 4px}
   .callname input{padding:6px}
   #modehint{font-size:14px;margin-top:4px}
 }
@@ -284,12 +269,10 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
   .menu .action[data-do=shared]{height:52px}
   #shell main{max-height:74vh;overflow-y:auto;scrollbar-width:thin;padding-right:6px}
   #error{position:static}
-  #panel .peer-note{font-size:14px}
 }
 @media(max-width:550px){
   .menu .action{padding:0 12px;gap:8px}
   .menu .action span small{font-size:14px}
-  .party button{font-size:15px}
   .callname label{padding:0 9px}
   .callname input{font-size:15px}
 }
@@ -346,18 +329,28 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
   #home .eyebrow{margin-bottom:1vh}
 }
 #dialog h3:focus{outline:none}
+#dialog.settings{width:min(90vw,820px);padding:clamp(16px,3.3vh,32px);max-height:92vh}
+#dialog.settings h3{margin:0 0 16px}
+.dt-preferences{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5%}
+.dt-preferences h4{margin:0 0 10px;color:#ff996c;font:20px Cond;letter-spacing:1.5px;text-transform:uppercase}
+.dt-preferences #dt-network+h4{margin-top:20px}
+.dt-preferences label{margin:12px 0 5px;letter-spacing:1px}
+.dt-preferences input[type=range]{display:block;width:100%}
+.dt-preferences select{width:100%;font-size:15px}
+@media(max-width:700px){.dt-preferences{grid-template-columns:1fr;gap:22px}}
 #dialog.keys{width:min(924px,92vw);padding:clamp(18px,3vh,32px) clamp(18px,2.5vw,38px)}
 #dialog.keys h3{margin:0 0 .45em;font-size:clamp(29px,4vh,42px)}
-.bindings{display:grid;grid-template-columns:1fr 1fr;gap:20px 4%}
-.bindings h4{font:18px Cond;letter-spacing:1.4px;text-transform:uppercase;color:#ff9263;margin:0 0 4px}
-.bindings .row{gap:8px;font-size:16px;min-height:30px;padding:clamp(3px,.55vh,7px) 0}
-.bindings kbd{font-size:13px;letter-spacing:0;flex:none}
-#dialog.keys p{margin-top:18px;line-height:1.4}
-#dialog.keys p b{font:17px Cond;color:var(--teal);text-transform:uppercase;letter-spacing:1.2px}
-#dialog.keys button{margin-top:17px}
-@media(max-width:800px){.bindings{grid-template-columns:1fr}.bindings kbd{font-size:12px}}
-
-/* Floor plans. Keep the grid square so coordinates match the live map. */
+#dialog.keys .bind-tabs,.bindings{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#dialog.keys .bind-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#dialog.keys button:not(.done){margin:0;background:#162729;color:#ebeeeb;font:18px Cond;letter-spacing:.6px;min-height:42px;padding:8px 12px;border:1px solid #415556}
+#dialog.keys button[aria-pressed=true],#dialog.keys button:not(.done):hover{border-color:var(--orange);color:#ffab77;background:#372821}
+#dialog.keys .bindings button{display:flex;justify-content:space-between;align-items:center;text-transform:none;text-align:left;gap:8px}
+#dialog.keys .bindings kbd{font:14px Mono;letter-spacing:0;padding:4px 9px;color:#9cf3ce}
+#dialog.keys p{margin:14px 0;font:14px/1.45 system-ui,sans-serif;color:#c2cfcc}
+#dialog.keys #bind-tip{color:#9cf3ce}
+#dialog.keys #bind-reset,#dialog.keys .done{width:48%;margin:0;min-height:44px;vertical-align:middle}
+#dialog.keys .done{margin-left:4%}
+@media(max-width:640px){.bindings{grid-template-columns:1fr}#dialog.keys .bind-tabs{grid-template-columns:1fr 1fr}}
 #dialog.plans{padding:0;max-width:96vw;width:min(96vw,calc(90vh + 320px),1150px);max-height:94vh;background:#0c181b}
 .survey{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,26vw,320px);align-items:center}
 .survey canvas{display:block;width:100%;height:auto}
@@ -575,17 +568,6 @@ h1{margin-bottom:3.2vh;font-size:min(10.5vw,16.5vh)}
   #dt-armory:has(.dt-window) {align-items:safe center}
 }
 
-#dialog .sound-check{display:flex;align-items:stretch;gap:8px}
-#dialog .sound-check select{min-width:0;flex:1;padding:10px;font-size:16px}
-#dialog .sound-check button{margin:0;width:auto;min-width:96px;padding:8px 12px;background:var(--orange);color:#1c1009;border-color:transparent}
-#dialog .sound-check button:hover:not(:disabled){background:#ff986e}
-#dialog .sound-check button:disabled{background:#354244;color:#b7c7c6}
-@media(max-width:460px){
-  #dialog .sound-check{flex-wrap:wrap}
-  #dialog .sound-check select{flex:1 0 100%}
-  #dialog .sound-check button{width:100%;min-height:40px}
-}
-
 </style>
 
 <script>
@@ -641,7 +623,7 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
   </header>
   <main>
     <section id="home">
-      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V1.7  ·  CLOUDFLARE</div>
+      <div class="eyebrow"><b class="slashes"></b>ZOMBIE SURVIVAL  ·  V1.8  ·  CLOUDFLARE</div>
       <h1>DEAD<span>TIDE</span></h1>
       <div class="menu">
         <div class="choices">
@@ -658,12 +640,8 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
           <label for="nickname">Your name</label>
           <input type="text" autocomplete="nickname" id="nickname" placeholder="Enter a name" maxlength="16">
         </div>
-        <button class="action primary" data-do="shared"><svg><use href="#squad"/></svg><span>Play together<small>One shared room on Cloudflare</small></span><b>1–4</b></button>
+        <button class="action primary" data-do="shared"><svg><use href="#squad"/></svg><span>Search for a game</span><b>1–4</b></button>
         <button class="action" data-do="solo"><svg><use href="#solo"/></svg>Play solo</button>
-        <div class="party">
-          <button data-do="host">Host private</button>
-          <button data-do="join">Join with code</button>
-        </div>
       </div>
     </section>
     <section id="panel" hidden></section>

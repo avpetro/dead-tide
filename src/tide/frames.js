@@ -1,12 +1,12 @@
 // One ceiling for the host, direct guests and both relay snapshot formats.
-// A full 1,000 member burst may overlap the last 15% of the previous one.
-export const MAX_HORDE=1150;
+// A full 1,500 member burst may overlap the last 15% of the previous one.
+export const MAX_HORDE=1725;
 
 // Both guest paths receive the same named enemy fields, whether directly
 // from a PeerJS host or expanded from a compact horde tuple.
-const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel','canker']);
+const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel','quill','canker']);
 const bossStrains=new Set(['breaker','brood','maw']);
-const actions={canker:['spit'],wretch:['sleep','roam','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
+const actions={quill:['charge'],canker:['spit'],wretch:['sleep','roam','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
 export function validInfected(e){
   if(!e||!kinds.has(e.kind)||![e.id,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack].every(Number.isFinite))return false;
   if(e.bloom!=null&&(e.kind!=='canker'||typeof e.bloom!=='boolean'))return false;
@@ -60,7 +60,7 @@ function indexRows(rows){
   for(const row of rows)byId.set(row[0],row);
   return byId;
 }
-export function directFrame(base,world,keyInterval=40){
+export function directFrame(base,world,keyInterval=40,compact=false){
   if(!base||base.round!==world.round||base.phase!==world.phase||
      base.players.length!==world.players.length||world.frame%keyInterval===0||
      world.frame<=base.frame||world.frame-base.frame>8)return world;
@@ -78,6 +78,8 @@ export function directFrame(base,world,keyInterval=40){
   }
   // Horde rows are compact tuples. Use the ID to handle despawns and
   // reordering. A negative first number describes the changed columns.
+  // Binary motion is streamed straight from the two snapshots.
+  if(compact)return {type:'delta',base:base.frame,update,squad,events};
   const byId=indexRows(foes);
   const rows=enemies.map(a=>{
     const old=byId.get(a[0]);
@@ -98,12 +100,12 @@ export function restoreFrame(base,msg){
     !Number.isSafeInteger(msg.update.frame)||msg.update.frame<=base.frame||
     !Array.isArray(msg.squad)||msg.squad.length!==base.players.length||
     !Array.isArray(msg.rows)||msg.rows.length>MAX_HORDE)return null;
-  const byId=indexRows(base.enemies);
+  let byId;
   const enemies=[];
   for(const row of msg.rows){
     if(!Array.isArray(row)||row.length>16)return null;
     if(row[0]>=0){enemies.push(row);continue}
-    const old=byId.get(row[1]);
+    const old=(byId??=indexRows(base.enemies)).get(row[1]);
     if(!old)return null;
     const a=old.slice(),mask=~row[0];
     let n=2;
@@ -118,25 +120,26 @@ export function restoreFrame(base,msg){
 // Keys otherwise repeat once per zombie in every update. Tuple order only
 // applies in transit. The simulation and renderer continue to use named fields.
 export function encodeHorde(enemies){
-  return enemies.map(e=>{
-    const a=[e.id,e.kind,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack,e.gait,e.climb];
-    let flags=(e.burning?1:0)|(e.chilled?2:0);
-    if(e.kind==='canker'&&e.bloom)flags|=4;
-    if(e.kind==='warden'){
-      a.push(e.hp,e.max,e.charge,e.rest);
-      // Preserve the two effect bits and the old 16-column delta ceiling.
-      flags|=Math.max(0,strains.indexOf(e.strain))<<2;
-      flags|=(e.duck||0)<<4;
-    }
-    // Keep action columns stable through wind-up, contact and recovery.
-    // A delta can clear the target without resending a whole actor.
-    if(specialKinds.has(e.kind))a.push(flags,e.act,e.wind,e.prey,e.aimRange);
-    else if(flags)a.push(flags);
-    return a;
-  });
+  return enemies.map(encodeEnemy);
+}
+export function encodeEnemy(e){
+  const a=[e.id,e.kind,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack,e.gait,e.climb];
+  let flags=(e.burning?1:0)|(e.chilled?2:0);
+  if(e.kind==='canker'&&e.bloom)flags|=4;
+  if(e.kind==='warden'){
+    a.push(e.hp,e.max,e.charge,e.rest);
+    // Preserve the two effect bits and the old 16-column delta ceiling.
+    flags|=Math.max(0,strains.indexOf(e.strain))<<2;
+    flags|=(e.duck||0)<<4;
+  }
+  // Keep action columns stable through wind-up, contact and recovery.
+  // A delta can clear the target without resending a whole actor.
+  if(specialKinds.has(e.kind))a.push(flags,e.act,e.wind,e.prey,e.aimRange);
+  else if(flags)a.push(flags);
+  return a;
 }
 const strains=[undefined,'breaker','brood','maw'];
-const specialKinds=new Set(['blister','wretch','reel','skitter','canker']);
+const specialKinds=new Set(['blister','wretch','reel','skitter','quill','canker']);
 export function decodeHorde(rows){
   if(!Array.isArray(rows)||rows.length>MAX_HORDE)return null;
   return rows.map(a=>{

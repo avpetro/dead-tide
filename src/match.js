@@ -1,3 +1,5 @@
+import {encodeEnemy} from 'tide/frames.js';
+import {quillStep,tickQuills} from 'tide/quill.js';
 import {cankerStep} from 'tide/canker.js';
 import {saveMatch,restoreMatch} from 'tide/checkpoint.js';
 import {swimDepth} from 'tide/moat.js';
@@ -57,6 +59,17 @@ function edges(arena,b){
   accessPoints.set(b,points);
   return points;
 }
+// Only nearby boards can intercept this step. Reject by the expanded
+// footprint before doing a distance calculation and a ray intersection.
+function blockingBar(game,e){
+  const bars=game.arena.bars;
+  for(let j=0;j<bars.length;j++){
+    const b=bars[j];
+    if(!game.bars[j]||e.x<b.x0-.86||e.x>b.x1+.86||e.z<b.z0-.86||e.z>b.z1+.86)continue;
+    if(toBox(e,b)<.86&&intersect(e.x,e.z,e.goal.x-e.x,e.goal.z-e.z,b,.315)<=1)return j;
+  }
+  return -1;
+}
 function deck(p,arena){
   // A survivor can still stand with their centre just over the lip.
   if(p.floor>=roofHeight)return arena.roofs.find(b=>toBox(p,b)<R);
@@ -108,6 +121,22 @@ function climbStep(e,dt){
   if(t>=1){Object.assign(e,c.up?high:low);e.crossing=null}
 }
 const round=n=>Math.round(n*1000)/1000;
+function enemyState(e,age,packed){
+  // Dedicated rooms only need scalar tuples. Avoid allocating a full named
+  // object for every ordinary actor just to immediately throw it away.
+  if(packed&&(e.kind==='walker'||e.kind==='runner'||e.kind==='sprinter'||e.kind==='brute')){
+    const a=[e.id,e.kind,round(e.x),round(e.z),round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),
+      round(e.yaw),round(e.speed),round(e.hurt),round(e.attack),e.pose?round(e.pose.cycle):undefined,
+      e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined];
+    const flags=(e.burn?1:0)|(e.chillUntil>age?2:0);
+    if(flags)a.push(flags);
+    return a;
+  }
+  const row={id:e.id,bloom:e.bloom,burning:e.burn?true:undefined,chilled:e.chillUntil>age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
+        floor:round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),x:round(e.x),z:round(e.z),yaw:round(e.yaw),kind:e.kind,gait:e.pose?round(e.pose.cycle):undefined,climb:e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined,...(e.kind==='warden'?{hp:Math.ceil(e.hp),max:e.max,duck:e.duck||undefined,charge:round(e.charge),rest:e.rest>0?round(e.rest):undefined}:{}),speed:round(e.speed),hurt:round(e.hurt),attack:round(e.attack)};
+  return packed?encodeEnemy(row):row;
+}
+
 export const idle={f:0,r:0,yaw:0,pitch:0,aim:false,fire:false,sprint:false,jump:false,seq:0};
 function gunState(id,finish,level=0){
   const {mag,stock}=stats({id,level});
@@ -179,7 +208,7 @@ export class Match{
     this.route=buildGraph(this.arena);this.restoreBars();
     this.emitAction=(type,fields)=>this.emit(type,fields);
     this.code=code;this.solo=solo;this.players=new Map;this.host=null;this.phase='lobby';this.wave=0;this.paused=false;
-    this.ruins=[];this.wires=[];this.flying=[];this.lures=[];this.supports=[];
+    this.ruins=[];this.wires=[];this.flying=[];this.quills=[];this.lures=[];this.supports=[];
     this.options=roomOptions({},this.arena.id,this.hunt,0);
     this.run=campaign(this);
     this.timer=0;this.left=0;this.age=0;this.uid=0;this.foes=[];this.items=[];this.events=[];this.buffs={surge:0,freeze:0};
@@ -368,7 +397,7 @@ export class Match{
     if(id!==this.host||!['lobby','over','won'].includes(this.phase))return;
     for(const p of this.players.values())init(p,this.hunt,this.arena);
     resetRuins(this);
-    this.wires=[];this.flying=[];this.lures=[];this.supports=[];this.director=null;
+    this.wires=[];this.flying=[];this.quills=[];this.lures=[];this.supports=[];this.director=null;
     // A rematch starts at the last selected setting with a fresh record.
     if(this.options.recordDifficulty||this.options.recordHordeSize){
       this.options={...this.options};
@@ -735,7 +764,7 @@ export class Match{
       (mutation?.pace??(quick?3.42:brute?1.37:1.46))+
       growth*(quick||kind==='skitter'?.78:1)+draw(this,8)*.23+(kind==='sprinter'?.48:0)+rank*.1;
     if(boss){this.run.bossSpawned=true;this.emit('warden',{strain})}
-    if(mutation){
+    if(mutation&&kind!=='quill'){
       this.run.specialWave=this.wave;
       this.run.lastSlot=mutationSlot(this,this.wave,this.spawned);
     }
@@ -844,6 +873,7 @@ export class Match{
       }
     }
     if(t.core&&attackCore(this,e,t))return;
+    if(e.kind==='quill'&&quillStep(this,e,t))return;
     if(e.kind==='canker'&&cankerStep(this,e))return;
     if(mutationStep(this,e,t,d,DT*pace))return;
     if(e.kind==='reel'&&!e.crossing){
@@ -908,7 +938,7 @@ export class Match{
       startClimb(e,e.over,true);climbStep(e,climbTime);return;
     }
     const reach=t.core?.82:e.kind==='warden'?2.7:(mutations[e.kind]?.reach??1.48);
-    const wall=home||Math.abs(e.floor)>1.25?-1:this.arena.bars.findIndex((b,j)=>this.bars[j]&&toBox(e,b)<.86&&intersect(e.x,e.z,e.goal.x-e.x,e.goal.z-e.z,b,.315)<=1);
+    const wall=home||Math.abs(e.floor)>1.25?-1:blockingBar(this,e);
     if(wall>=0&&!(d<reach&&clear(e,t,0,this.solid))){
       e.speed=0;e.yaw=Math.atan2(e.goal.x-e.x,e.goal.z-e.z);
       if(e.cool<=0){
@@ -1096,6 +1126,7 @@ export class Match{
     stepItems(this);
     this.tickBurns();
     if(this.supports.length)tickSupport(this,all);
+    if(this.quills.length)tickQuills(this);
     tickOperation(this,alive);
     if(this.phase==='won')for(const p of all)breakHold(this,p);
     this.foes=this.foes.filter(e=>e.hp>0);
@@ -1126,7 +1157,7 @@ export class Match{
       if(this.foes.some(e=>e.hp<=0))this.foes=this.foes.filter(e=>e.hp>0);
       if(this.keep&&this.stopDefense(all))return;
       if(!this.left&&!this.foes.length){
-        finishDefense(this);
+        this.quills=[];finishDefense(this);
         if(this.wave===8&&!this.keep&&!this.options.endless){
           this.director=null;this.rush=0;
           if(this.finishOperation)this.finishOperation(all);
@@ -1145,7 +1176,7 @@ export class Match{
       }
     }
   }
-  state(){
+  state(packed=false){
     return {type:'state',defeat:this.defeat,tapes:this.keep?this.tapes:undefined,
       breakReady:this.phase==='break'&&!this.solo&&!this.hunt?[...this.breakReady]:undefined,
       ready:this.phase==='lobby'?[...this.players.values()].filter(q=>q.ready).map(q=>q.id):undefined,keep:keepState(this),core:coreState(this),options:this.options,operation:operationState(this),signals:this.signals||[],
@@ -1153,14 +1184,14 @@ export class Match{
       echoAt:this.age-this.echoAt<4.8?round(this.echoAt):undefined,
       banks:bankState(this),storms:this.storms?.map(q=>({...q}))||[],
       breach:this.breachState(),ruins:this.ruins,wires:this.wires.map(w=>({...w})),
+      quills:this.quills.slice(),
       flying:this.flying.map(q=>({id:q.id,kind:q.kind,x:round(q.x),y:round(q.y),z:round(q.z),vx:round(q.vx),vy:round(q.vy),vz:round(q.vz)})),
       lures:this.lures.map(q=>({id:q.id,x:round(q.x),z:round(q.z),floor:q.floor,life:round(q.life)})),
       supports:this.supports.map(s=>({...s,life:round(s.life),arrive:round(s.arrive)})),
       title:this.waveTitle,total:this.total,relay:null,pressure:pressureState(this),
       left:this.foes.length+this.left,age:round(this.age),buffs:{...this.buffs},items:this.items,
       players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,cashAtRisk:p.cashAtRisk||0,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
-      enemies:this.foes.map(e=>({id:e.id,bloom:e.bloom,burning:e.burn?true:undefined,chilled:e.chillUntil>this.age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
-        floor:round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),x:round(e.x),z:round(e.z),yaw:round(e.yaw),kind:e.kind,gait:e.pose?round(e.pose.cycle):undefined,climb:e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined,...(e.kind==='warden'?{hp:Math.ceil(e.hp),max:e.max,duck:e.duck||undefined,charge:round(e.charge),rest:e.rest>0?round(e.rest):undefined}:{}),speed:round(e.speed),hurt:round(e.hurt),attack:round(e.attack)})),
+      enemies:this.foes.map(e=>enemyState(e,this.age,packed)),
       events:this.events.splice(0)};
   }
 }

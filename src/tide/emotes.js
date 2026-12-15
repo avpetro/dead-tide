@@ -1,3 +1,4 @@
+import {bindings,keyLabel} from 'tide/bindings.js';
 import {Scene,Color,HemisphereLight,DirectionalLight,PerspectiveCamera,Vector4,Vector2} from 'three';
 import {finishBy} from 'tide/finishes.js';
 import {createActor} from 'tide/actors.js';
@@ -73,10 +74,10 @@ export function setupEmotes({send,enabled,friendly}){
     wheel.innerHTML='<nav><svg viewBox="0 0 360 360" aria-hidden="true">'+entries.map((_,i)=>wedge(i,entries.length)).join('')+'</svg>'+
       entries.map((id,i)=>{
         const a=tau*i/entries.length;
-        return '<div class="entry" style="left:'+(50+36*Math.sin(a))+'%;top:'+(50-36*Math.cos(a))+'%" aria-label="'+names[id]+'">'+sticker(id)+'<kbd>'+(i+1)+'</kbd></div>';
+        return '<div class="entry" style="left:'+(50+36*Math.sin(a))+'%;top:'+(50-36*Math.cos(a))+'%" aria-label="'+names[id]+'">'+sticker(id)+'<kbd>'+keyLabel(String(i+1))+'</kbd></div>';
       }).join('')+
       '<div class="hub"><small>Squad</small><strong aria-live="polite"></strong><small></small></div><i class="needle"></i></nav>'+
-      '<footer>Hold U &nbsp; / &nbsp; Choose &amp; release &nbsp; · &nbsp; Right click to cancel</footer>';
+      '<footer>Hold '+keyLabel('U')+' &nbsp; / &nbsp; Choose &amp; release &nbsp; · &nbsp; Right click to cancel</footer>';
     slices=wheel.querySelectorAll('.wedge');tiles=wheel.querySelectorAll('.entry');
     label=wheel.querySelector('.hub strong');action=label.nextElementSibling;
     cursor=wheel.querySelector('.needle');
@@ -97,22 +98,23 @@ export function setupEmotes({send,enabled,friendly}){
   }
   const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
   window.addEventListener('keydown',e=>{
-    if(e.code==='KeyU'&&enabled()&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    const code=bindings.resolve(e.code)||(e.code==='Enter'?'Enter':'');
+    if(code==='KeyU'&&enabled()&&!e.metaKey){
       stop(e);if(!e.repeat&&!active)open();return;
     }
     if(!active)return;
     if(!enabled()){cancel();return}
-    if(e.code==='Escape'){stop(e);cancel();return}
-    if(e.code==='Enter'){stop(e);commit(index);return}
-    if(e.code==='ArrowLeft'||e.code==='ArrowRight'){
-      stop(e);step(e.code==='ArrowLeft'?-1:1);return;
+    if(code==='Escape'){stop(e);cancel();return}
+    if(code==='Enter'){stop(e);commit(index);return}
+    if(code==='ArrowLeft'||code==='ArrowRight'){
+      stop(e);step(code==='ArrowLeft'?-1:1);return;
     }
-    const n=/^(Digit|Numpad)([1-8])$/.exec(e.code);
+    const n=/^(Digit|Numpad)([1-8])$/.exec(code);
     if(n){stop(e);if(!e.repeat)commit(+n[2]-1);return}
-    if(!['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'].includes(e.code))stop(e);
+    if(!['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'].includes(code))stop(e);
   },true);
   window.addEventListener('keyup',e=>{
-    if(active&&e.code==='KeyU'){stop(e);commit(index)}
+    if(active&&bindings.resolve(e.code)==='KeyU'){stop(e);commit(index)}
   },true);
   window.addEventListener('mousemove',e=>{
     if(!active)return;

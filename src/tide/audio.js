@@ -1167,6 +1167,10 @@ function infectedVoice(kind,act,level,stereo,distance){
       sample('growl',bus,.29,pitch*1.39,distance);
       air(0,.44,.42*tail,360,2960,.63,.071);
     }
+  }else if(kind==='quill'){
+    if(idle)sample('growl',bus,.58,pitch*1.48,distance);
+    else if(act==='release')air(0,.26,.78*tail,4600,680,.94);
+    else cry(.01,1.08,310,920,555,1820,.45,15);
   }else if(kind==='canker'){
     if(idle){
       sample('growl',bus,.68,pitch*.83,distance);

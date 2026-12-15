@@ -6,6 +6,13 @@ export function driveMutation(kind,a,b,s,upper,lower,palm,thigh,shin,boot,t,movi
   const {hunch,brace,fury,air,latch}=a;
   const sway=step*s*moving,twist=sin(t*4.3+s),attack=strike*(s===1?1:.62);
   let pitch,yaw,spread,bend,curl,grip;
+  if(kind==='quill'){
+    // The Quill uses the walker's hands. Brace both arms for a spine shot.
+    upper.rotation.x-=.73*brace*live;
+    upper.rotation.z+=s*.47*brace*live;
+    lower.rotation.x-=.52*brace*live;
+    return;
+  }
   if(kind==='wretch'){
     const {roam,inhale,shriek}=a;
     pitch=-.22+.38*sway-.36*fury-.57*hunch+.19*draw-1.42*attack;

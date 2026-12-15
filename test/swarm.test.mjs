@@ -137,6 +137,25 @@ test('distant walkers share animated batches and reset cleanly without changing 
       assert.ok(m.morphTexture.image.data.every(Number.isFinite));
       assert.ok(m.geometry.morphAttributes.position.every(a=>a.array.every(Number.isFinite)));
     }
+    assert.ok(meshes.every(m=>m.morphTexture.image.height>=m.count));
     crowd.reset();assert.ok(meshes.every(m=>!m.visible&&m.count===0));
+    for(let i=0;i<11;i++)crowd.begin(true);
+    for(let i=0;i<1500;i++){
+      const e={id:i+1,kind:'walker',x:i%20,z:-21,floor:0,yaw:0,gait:i/1500,speed:3,swim:1};
+      assert.ok(crowd.swimmer(e));
+      crowd.add(e,state,DT);
+      assert.equal(crowd.root(e.id).position.z,-21);
+    }
+    crowd.finish();
+    const strokes=scene.children[0].children.filter(m=>m.visible);
+    assert.equal(strokes.length,4);
+    assert.equal(strokes.reduce((n,m)=>n+m.count,0),1500);
+    for(const m of strokes){
+      assert.ok(m.morphTexture.image.height>=m.count);
+      assert.equal(m.instanceMatrix.updateRanges[0].count,m.count*16);
+      assert.ok(m.morphTexture.image.data.every(Number.isFinite));
+      assert.notDeepEqual(m.geometry.morphAttributes.position[0].array,m.geometry.morphAttributes.position[4].array);
+    }
+    crowd.reset();assert.equal(crowd.root(1),undefined);
   }finally{hook.deregister()}
 });

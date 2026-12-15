@@ -1,3 +1,4 @@
+import {bindings,keyHints,keyLabel} from 'tide/bindings.js';
 import {showHit,resetHurt,updateHurt} from 'tide/hurt.js';
 import {breakClock} from 'tide/schedule.js';
 import {moatDepth} from 'tide/moat.js';
@@ -25,12 +26,14 @@ import {parts} from 'tide/attachments.js';
 import {arenaFor,colors,drops,dist,nearby,nearRescue,guns,clamp,stats,tiers,benefits,slamRadius,blisterRadius,clear,toBox,armorReduction,speedBoost,inside,houseAt,bridgeAt,linkedRooms,sameLevel,traversalPlan,forgeCosts} from 'tide/shared.js';
 import {sound,setEnvironment,warnWave} from 'tide/audio.js';
 const $=id=>document.getElementById(id),cache=new Map;
+let revision;
 function set(i,v){
+  if(revision!==bindings.revision){revision=bindings.revision;cache.clear()}
   if(cache.get(i)===v)return;
-  cache.set(i,v);$(i).innerHTML=v
+  cache.set(i,v);$(i).innerHTML=typeof v==='string'&&v.includes('<kbd>')?keyHints(v):v
 }
 const bossName=id=>id==='brood'?'Broodmother':id==='maw'?'The Maw':'The Breaker';
-const pigment={canker:'#c7ff42',reel:'#98ecff',blister:'#ffd246',skitter:'#ff8671',wretch:'#e5bae8'};
+const pigment={quill:'#e9a3ff',canker:'#c7ff42',reel:'#98ecff',blister:'#ffd246',skitter:'#ff8671',wretch:'#e5bae8'};
 const dots=$('map').getContext('2d'),tau=2*Math.PI;
 let rumbleCycle=-1,noticeUntil=0,bannerUntil=0,step=0;
 let reloadKey=null,reloadFill=0,heel=1;
@@ -211,7 +214,7 @@ function danger(s,p,yaw,solid){
     bar.hidden=false;
     bar.firstElementChild.textContent=p.pinned?'Pinned':'Snared';
     bar.children[1].textContent=help?'Being rescued  ·  '+Math.round(help*100)+'%':
-      (p.pinned?'Click fast or tap Space':'Tap Space')+'  ·  '+taps+' / '+total;
+      (p.pinned?'Click fast or tap ':'Tap ')+keyLabel('Space')+'  ·  '+taps+' / '+total;
     bar.style.setProperty('--left',Math.round(100*(help||(total?taps/total:p.hp/100)))+'%');
     return;
   }
@@ -225,6 +228,7 @@ function danger(s,p,yaw,solid){
     if(e.act==='prime'&&sameLevel(p,e)&&dist(p,e)<blisterRadius+.8&&clear(p,e,0,solid))
       choose(e,4,'Blister','Get back');
     if(e.prey!==p.id)continue;
+    if(e.act==='charge'&&e.kind==='quill')choose(e,4,'Quill','Sidestep');
     if(e.act==='cast')choose(e,3,'Reel','Find cover');
     if(e.act==='crouch'||e.act==='leap')choose(e,3,'Skitter','Dodge sideways');
     if(e.act==='rage')choose(e,2,'Wretch',e.wind<1?'Run':'Hunting you');
@@ -426,7 +430,7 @@ export function feedback(e,p,s,me=p){
     sound('down');
     const recall=me.hp>0&&e.id!==me.id&&me.points>=recallCost&&me.recallWave!==s.wave;
     if(s.keep&&me.hp>0&&s.players.filter(q=>q.hp>0).length===1)
-      notice('Last survivor  ·  Hold E near a teammate to revive',3100);
+      notice('Last survivor  ·  Hold '+keyLabel('E')+' near a teammate to revive',3100);
     else notice(e.name+' is down'+(recall?(s.keep?' · Revive or call the radio for $':' · Revive or recall at trader for $')+recallCost:''));
   }
   if(e.type==='revived'){
@@ -509,7 +513,7 @@ export function stepMaterial(a,p,house,span,roof,wing,atHall){
   }
   return groundType[a.id]||'stone';
 }
-export function hud(dt,s,p,i,solo,code,collisions){
+export function hud(dt,s,p,i,solo,collisions){
   const me=i.observer||p;
   const now=performance.now(),clip=p.loadout.find(g=>g.id===p.gun);
   radar(p,s,i.yaw,i.locate>now);
@@ -526,7 +530,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const wing=!below&&a.fixed.wings.find(w=>inside(p,w));
   const roomName=house?.rooms?.find(q=>q.floor===p.floor&&inside(p,q))?.name;
   const place=wing?wing.name+(p.floor>=wing.h?'  /  ROOF':'  /  1F'):span?span.name+'  /  2F':roof?roof.name+'  /  ROOF':below?'B1  /  '+(room?.name||'Tunnels'):house?(roomName||house.name)+'  /  '+(p.floor>=3.79?'2F':p.floor>.01?'STAIRS':'1F'):above?'High ground':atHall?a.hall.name:a.name;
-  $('maptext').textContent=place.toUpperCase()+(solo?'':'  •  '+code);
+  $('maptext').textContent=place.toUpperCase();
   danger(s,p,i.yaw,collisions);
   $('boss').hidden=!boss;
   if(boss){
@@ -575,10 +579,10 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const exit=evac&&a.mission?.exit;
   let shortcut='';
   if(preview&&!s.hunt){
-    if(solo)shortcut='N Skip';
+    if(solo)shortcut=keyLabel('N')+' Skip';
     else if(s.breakReady&&s.timer>3){
       const mine=s.breakReady.includes(p.id);
-      shortcut=(mine?'N Undo':'N Ready')+'  '+s.breakReady.length+'/'+s.players.length;
+      shortcut=keyLabel('N')+(mine?' Undo':' Ready')+'  '+s.breakReady.length+'/'+s.players.length;
     }
   }
   $('hint').textContent=preview?(s.hunt?bossName(dir?.boss)+' arrives in '+Math.ceil(s.timer)+'s':
@@ -675,8 +679,8 @@ export function hud(dt,s,p,i,solo,code,collisions){
   set('gun',desc+'  /  '+(s.buffs.surge>0?'<span style="color:#ffad70">'+output+'</span>':output)+
     (kit?'<small class="fitted">'+kit+'</small>':''));
   const price=forgeCosts[clip.level];
-  set('upgrade',spec.special?'<span>SLOT 3  •  B  •  SUPPLIES</span>':forgeCosts.map((_,j)=>'<i class="'+(j<clip.level?'full':'')+'"></i>').join('')+
-    '<span>'+(price?'LV '+clip.level+'   •   $'+price.toLocaleString()+'   •   B  '+(s.keep?'Radio':'Trader'):'MAX LEVEL')+'</span>');
+  set('upgrade',spec.special?'<span>SLOT 3  •  '+keyLabel('B')+'  •  SUPPLIES</span>':forgeCosts.map((_,j)=>'<i class="'+(j<clip.level?'full':'')+'"></i>').join('')+
+    '<span>'+(price?'LV '+clip.level+'   •   $'+price.toLocaleString()+'   •   '+keyLabel('B')+'  '+(s.keep?'Radio':'Trader'):'MAX LEVEL')+'</span>');
   }
   $('stride').textContent=p.vault?.climb?'Climbing':p.vault?'Vaulting':p.speed>6.8&&p.hp?'» Sprint':'';
   const hop=p.y<.05&&traversalPlan(p,-Math.sin(i.yaw),-Math.cos(i.yaw),collisions);
@@ -711,7 +715,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
   else if(st?.id==='repair'){
     const percent=Math.floor(s.repair[st.bar]/1.6*100);
     const blocked=!st.hp&&[...s.players,...s.enemies].some(q=>sameLevel(q,a.bars[st.bar])&&toBox(q,a.bars[st.bar])<.47);
-    hint=blocked?'Clear the opening to repair':'<kbd>E</kbd>Hold to '+(st.hp?'repair  •  '+st.hp+'% intact':'rebuild')+(hop?'   /   Space to vault':'')+(percent?'<span class="progress" style="width:'+percent+'%"></span>':'');
+    hint=blocked?'Clear the opening to repair':'<kbd>E</kbd>Hold to '+(st.hp?'repair  •  '+st.hp+'% intact':'rebuild')+(hop?'   /   '+keyLabel('Space')+' to vault':'')+(percent?'<span class="progress" style="width:'+percent+'%"></span>':'');
   }
   else if(s.keep&&st?.id==='ammo'){
     hint=p.cacheWave===s.wave+Number(s.phase==='break')?'Emergency ammo  ·  Recharges next wave':
@@ -721,7 +725,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
     guns[st.id].name+'  /  '+(st.cost?'$'+st.cost:'Owned')+'<small>Replaces '+guns[p.loadout[(p.primarySlot||1)-1].id].name+' in slot '+(p.primarySlot||1)+'  ·  Q to switch slots</small>');
   else if(hop)hint='<kbd>Space</kbd>Vault barricade';
   else if(p.reload>0)hint='';
-  else if(!clip.mag&&!clip.stock)hint='<kbd>Q</kbd>Switch weapon'+(spec.special?'<small>Comet empty · B for supplies</small>':'');
+  else if(!clip.mag&&!clip.stock)hint='<kbd>Q</kbd>Switch weapon'+(spec.special?'<small>Comet empty · '+keyLabel('B')+' for supplies</small>':'');
   else if(clip.mag<spec.mag&&clip.mag<=Math.max(2,spec.mag*.2)&&clip.stock)hint='<kbd>R</kbd>Reload';
   const windowSlot=nearbyWindow(p,a,s.wires);
   if(st?.id==='gate')hint=bridgeHint(s,p,st.bar,a);
@@ -760,8 +764,8 @@ export function hud(dt,s,p,i,solo,code,collisions){
   if(construction!=null){hint=construction;$('prompt').dataset.kind='keep'}
   set('prompt',me.hp&&!p.held&&!p.vault&&(!trading||rescue||st?.id==='revive')?hint:'');
   const suppressHelp=construction!=null||mounted||p.held||post||rescue||s.keep&&(s.age<7||s.age>14||hint);
-  $('help').textContent=suppressHelp?'':s.age<15?'X  Melee   ·   B  '+(s.keep?'Radio':'Trader')+'   ·   E  Interact   ·   M  Map':
-    s.age<32?'Miniguns   ·   Hold M for windows and roofs   ·   P to mount':'';
+  $('help').textContent=suppressHelp?'':s.age<15?keyLabel('X')+'  Melee   ·   '+keyLabel('B')+'  '+(s.keep?'Radio':'Trader')+'   ·   '+keyLabel('E')+'  Interact   ·   '+keyLabel('M')+'  Map':
+    s.age<32?'Miniguns   ·   Hold '+keyLabel('M')+' for windows and roofs   ·   '+keyLabel('P')+' to mount':'';
   observerStrip(s,me,p,clip,i.board);
   const effects=[];
   if(s.alarm>0)effects.push(a.alarm.name+' '+Math.ceil(s.alarm)+'s');

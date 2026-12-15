@@ -1,3 +1,4 @@
+import {bindings,keyLabel} from 'tide/bindings.js';
 import {arenaFor,nearRescue,sameLevel,dist,clear} from 'tide/shared.js';
 import {nearPost} from 'tide/holdouts.js';
 import {nearKeep,keepChoices,keepCatalog,deliveryFor} from 'tide/keep-sites.js';
@@ -110,6 +111,8 @@ export function bindKeep({open,resume,choose}){
     else if(b?.dataset.choice)choose(b.dataset.choice);
   });
   layer.addEventListener('keydown',e=>{
+    const action=bindings.resolve(e.code);
+    if(action==='KeyE'||/^Digit[1-3]$/.test(action))return;
     const k=e.code;
     if(!menu||!['Tab','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Space','Enter','NumpadEnter'].includes(k))return;
     e.preventDefault();e.stopPropagation();
@@ -147,9 +150,9 @@ export function bindKeep({open,resume,choose}){
       layer.innerHTML='<div class="keep-menu"><div class="keep-title"><span id="keep-title">'+title(q)+
         '</span><span class="keep-balance"></span></div>'+
         choices.map((c,i)=>'<button type="button" class="keep-row" data-choice="'+c.id+'">'+
-          key(shortcut(c,i))+icon(c.id)+
+          key(keyLabel(String(shortcut(c,i))))+icon(c.id)+
           '<span>'+c.name+'<small>'+c.detail+'</small></span><span class="keep-price"><b></b><em></em></span></button>').join('')+
-        '<div class="keep-foot"><span></span><button data-close type="button">'+key('E')+'Close</button></div></div>';
+        '<div class="keep-foot"><span></span><button data-close type="button">'+key(keyLabel('E'))+'Close</button></div></div>';
       rows=layer.querySelectorAll('.keep-row');
       balance=layer.querySelector('.keep-balance');footer=layer.querySelector('.keep-foot span');
       update(p,u,choices);

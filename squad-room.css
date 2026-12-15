@@ -1,6 +1,6 @@
 /* Use the launcher art behind the whole team. The common baseline keeps
    survivor positions stable as players join, switch gear or ready up. */
-#shell.dt-squad #panel:has(#share){
+#shell.dt-squad #panel:not([hidden]){
   --gap:clamp(12px,1.95vh,26px);--seat-pad:clamp(12px,1.22vw,24px);
   display:grid;grid-template-rows:auto minmax(206px,1fr) auto auto;gap:var(--gap);
   width:100%;max-height:none;min-width:0;align-self:stretch;padding:1vh 0 2.3vh;overflow:visible
@@ -9,23 +9,16 @@
   background:linear-gradient(180deg,#020e14df 0%,#00111455 26%,#00111466 51%,#061114f5 76%),
     linear-gradient(90deg,#040d10a8,#06121644)
 }
-.sq-heading,.sq-invite,.sq-title,.sq-controls,.sq-badges,.sq-loadout,.sq-label{
+.sq-heading,.sq-title,.sq-controls,.sq-badges,.sq-loadout,.sq-label{
   display:flex;align-items:center
 }
 .sq-heading,.sq-badges,.sq-label{justify-content:space-between}
 .sq-title{gap:clamp(14px,1.7vw,28px)}
 .sq-title h2{margin:0;font:clamp(33px,min(4.1vw,6.2vh),78px)/1.12 Anton,Impact,sans-serif;letter-spacing:0}
-.sq-summary,.sq-invite small,.sq-label,.sq-count,.sq-badges,.sq-name small,.sq-empty{
+.sq-summary,.sq-label,.sq-count,.sq-badges,.sq-name small,.sq-empty{
   text-transform:uppercase;font:clamp(14px,1.13vw,20px)/1.12 Cond,sans-serif;letter-spacing:1.15px
 }
 .sq-summary{border-left:2px solid var(--lit);padding:2px 0 2px 1.25vw;color:#edc1a5}
-.sq-invite{gap:clamp(14px,1.6vw,30px);text-align:right}
-.sq-invite small{color:#b8ccc8;font-size:13px;letter-spacing:1.7px}
-.sq-invite strong{display:block;font:clamp(19px,1.6vw,28px)/1.2 Mono,monospace;letter-spacing:2px;user-select:all}
-#shell.dt-squad .sq-invite .copy{
-  padding:10px 15px;margin:0;min-height:40px;color:#cff6ec;background:#0c2024df;border:1px solid #80bbb582
-}
-#shell.dt-squad .sq-invite .copy:hover{background:#244847;border-color:#a1ffdb}
 #panel #list.sq-lineup{display:grid;grid-template-columns:repeat(var(--seats),minmax(0,1fr));gap:clamp(5px,.65vw,14px);margin:0;border:none}
 .sq-seat{
   isolation:isolate;overflow:hidden;position:relative;display:flex;flex-direction:column;justify-content:space-between;
@@ -91,7 +84,7 @@
   .sq-seat{padding:10px}
 }
 @media(max-width:760px){
-  #shell.dt-squad #panel:has(#share){grid-template-rows:auto;gap:18px;padding:12px 0 22px}
+  #shell.dt-squad #panel:not([hidden]){grid-template-rows:auto;gap:18px;padding:12px 0 22px}
   .sq-heading{gap:16px;flex-wrap:wrap}
   #panel #list.sq-lineup{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(192px,51vw,272px);gap:7px}
   .sq-summary{letter-spacing:1px}
@@ -106,5 +99,4 @@
   #panel .sq-controls .action{grid-row:2;grid-column:2;width:min(246px,100%);justify-self:end}
 }
 @media(max-width:585px){
-  .sq-invite{width:100%;justify-content:space-between;text-align:left}
 }

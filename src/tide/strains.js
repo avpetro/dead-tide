@@ -8,6 +8,7 @@ import {DT,LIMIT,clamp,clear,dist,inside,sameLevel,displace,slamRadius,toBox,bli
 import {roofHeight} from 'tide/roofs.js';
 
 export const mutations={
+  quill:{hp:2.15,pace:2.7,reach:1.46},
   canker:{hp:3.65,pace:2.65,reach:1.55},
   blister:{hp:3.65,pace:3.85,reach:1.6},
   wretch:{hp:8.5,pace:1.53,reach:2.36},
@@ -174,7 +175,7 @@ export function stalk(g,e,dt){
 }
 const moves={action,advance,grab,recover,vulnerable};
 export function mutationStep(g,e,t,d,dt){
-  if(e.crossing||!mutations[e.kind]||e.kind==='wretch'||e.kind==='canker')return false;
+  if(e.crossing||!mutations[e.kind]||e.kind==='wretch'||e.kind==='quill'||e.kind==='canker')return false;
   if(e.act==='rest'){
     if(advance(e,dt)){e.act=undefined;e.wind=0}
     return true;

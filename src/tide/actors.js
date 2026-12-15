@@ -104,13 +104,14 @@ function template(kind,seed,far=false,bloom=false){
     const near=template(kind,seed,false,bloom);
     body=kind==='player'?near:{rig:near.rig,geometry:distantSkin(near.geometry)};
   }else{
-    body=actorSculpt(canker?'brute':kind,variant,C(palette[variant]).toArray());
+    body=actorSculpt(canker?'brute':kind==='quill'?'walker':kind,variant,C(palette[variant]).toArray());
     if(canker){
       // Extend a private copy, never the brute rig shared by the other actors.
       const gland={name:'gland',parent:body.rig.findIndex(q=>q.name==='chest'),x:-.194,y:1.52,z:-.04};
       body.rig=[...body.rig,gland];
       attachProps(body.geometry,body.rig,variant,true);
     }
+    if(kind==='quill')attachProps(body.geometry,body.rig,variant,'quill');
     if(kind==='player')attachProps(body.geometry,body.rig,variant);
   }
   templates.set(key,body);
@@ -193,7 +194,17 @@ function attachProps(g,rig,variant,growth=false){
     const last=start+(rows.length-1)*N;
     for(let i=1;i<N-1;i++)triangles.push(start,start+i+1,start+i,last,last+i,last+i+1);
   }
-  if(growth){
+  if(growth==='quill'){
+    // A fan of bioluminescent spines above the shoulders. Its vertices use
+    // the existing chest bone and material, including on the distant mesh.
+    joint=rig.findIndex(b=>b.name==='chest');
+    for(const side of [-1,1])for(let i=0;i<4;i++){
+      const x=side*(.09+i*.052),y=1.38-i*.025,tip=side*(.1+i*.063);
+      ball('#592e59',x,y,-.09,.078,.085,.088);
+      shell('#e9a3ff',x,[[y,.052,.054,-.09,.38],[y+.19,.034,.039,-.15,1,tip*.3],
+        [y+.65-i*.064,.002,.002,-.29,1.18,tip]],7,.002,C('#bb44ff').multiplyScalar(.72));
+    }
+  }else if(growth){
     joint=rig.length-1;
     growCanker(ball,shell,variant===1);
   }else crewProps();

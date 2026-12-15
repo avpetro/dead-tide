@@ -161,30 +161,24 @@ function loadout(me,select){
   );
   return editor;
 }
-export function squadRoom(state,id,{select,summary,listed,code,fileOnly}){
+export function squadRoom(state,id,{select,summary}){
   const shell=document.getElementById('shell'),panel=document.getElementById('panel');
   const me=state.players.find(p=>p.id===id);
   if(!me)return;
   const find=q=>panel.querySelector(q);
-  const copy=find('[data-do=copy]'),link=find('#share'),back=find('[data-do=leave]');
+  const back=find('[data-do=leave]');
   const action=find('[data-do=start],[data-do=standby]');
   const n=Math.max(state.capacity||5,...state.players.map(p=>p.slot+1));
   const title=el('div','sq-title');
-  title.append(el('h2','','Squad lobby'),el('div','sq-summary',summary));
-  const invite=el('div','sq-invite');
-  const access=el('div');
-  access.append(el('small','',listed?'Public room':'Room code'),el('strong','',code));
-  link.classList.add('copybuffer');link.tabIndex=-1;
-  invite.append(access,copy,link);
-  const header=el('div','sq-heading');header.append(title,invite);
+  title.append(el('h2','','Public lobby'),el('div','sq-summary',summary));
+  const header=el('div','sq-heading');header.append(title);
   const list=el('div','sq-lineup');list.id='list';
   list.style.setProperty('--seats',n);
   list.setAttribute('aria-label','Squad members');
   for(let i=0;i<n;i++)list.append(seat(state.players.find(p=>p.slot===i),i,state,id));
   const controls=el('div','sq-controls');
   const count=el('span','sq-count',state.players.length+' / '+n+' in squad');
-  const note=state.host!==id?'Waiting for host':fileOnly?'Friends can join with the room code':
-    listed?'Open to other players':'Invite only';
+  const note=state.host!==id?'Waiting for host':'';
   controls.append(back,count,el('span','sq-note',note),action);
   shell.classList.add('dt-squad');
   panel.replaceChildren(header,list,loadout(me,select),controls);

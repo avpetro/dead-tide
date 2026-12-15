@@ -24,7 +24,7 @@ hooks.deregister();
 
 const host={type:'enter',mode:'host',name:'Host',wire:2,recovery:true,map:'fortress'};
 const join={...host,mode:'join',name:'Guest',code:'BAY123'};
-function setup(t,ctx={}){
+function setup(t,ctx={waitUntil(){}}){
   let room=new SquadRoom(ctx,{});
   const sockets=[],logs=[];
   function reset(){
@@ -222,7 +222,8 @@ async function play(t){
   link.onopen=()=>link.sendPacket({type:'enter',mode:'host',name:'Host',map:'fortress'});
   await Promise.resolve();
   const socket=env.sockets[0];
-  socket.open();link.sendPacket({type:'start'});env.advance(50);
+  socket.open();assert.equal(socket.welcome.listed,true);
+  link.sendPacket({type:'start'});env.advance(50);
   assert.equal(messages.at(-1).phase,'break');
   return {...env,socket,link,messages,resumes,attempts};
 }

@@ -3,8 +3,8 @@
 import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import assert from 'node:assert/strict';
-import {Match,apply,encodeHorde,directFrame,DT} from '../server/simulation.mjs';
-import {packFrame,roomSnapshot} from '../src/tide/wire.js';
+import {Match,apply,directFrame,DT} from '../server/simulation.mjs';
+import {compactPacket,roomSnapshot} from '../src/tide/wire.js';
 
 const modules=JSON.parse(readFileSync('public/index.html','utf8').match(/const modules=(.+);/)[1]);
 const hook=registerHooks({
@@ -14,7 +14,7 @@ const hook=registerHooks({
 const {keepSites}=await import('tide/keep-sites.js');
 hook.deregister();
 
-for(const amount of [500,1000]){
+for(const amount of [500,1000,1500]){
   const g=new Match('FOREST',false,'fortress',false,4);
   g.dedicated=true;g.configure({swarm:{amount,density:amount}});g.options.seed=52023;
   const players=Array.from({length:4},(_,i)=>g.add('p'+i,'Player '+i));
@@ -29,22 +29,31 @@ for(const amount of [500,1000]){
   assert.equal(g.keep.units.filter(q=>q?.kind==='sentry').length,4);
   g.wave=6;g.startWave(4);g.next=0;
   const delay=[],bursts=new Map();
-  let base,bytes=0,spawnMs;
+  let base,bytes=0,spawnMs,slowBase,slowBytes=0;
+  const backlog=[];
   for(let frame=1;frame<=18/DT;frame++){
     g.core.hp=1000;
     for(const q of players)q.grace=100;
     const t=performance.now();
     g.step();
-    const s=g.state();
+    const s=g.state(true);
     s.dedicated=true;s.round=1;s.frame=frame;
-    const world=roomSnapshot(s,encodeHorde(s.enemies));
-    const packet=JSON.stringify(packFrame(directFrame(base,world,200)));
+    const world=roomSnapshot(s,s.enemies);
+    const packet=compactPacket(directFrame(base,world,200,true),base,world);
     const ms=performance.now()-t;
     if(frame===1){
       assert.equal(s.enemies.length,amount);
       assert.equal(g.left,0);
       spawnMs=+ms.toFixed(2);
     }
+    // Measure the bandwidth option outside the timed default path. It
+    // sends once every four simulation ticks, including intervening events.
+    if(!slowBase||frame-slowBase.frame>=4){
+      const slow=directFrame(slowBase,world,200,true);
+      const payload=compactPacket({...slow,events:backlog.concat(s.events)},slowBase,world);
+      if(frame*DT>=2&&frame*DT<=9)slowBytes+=Buffer.byteLength(payload);
+      slowBase=world;backlog.length=0;
+    }else backlog.push(...s.events);
     base=world;
     // The four posts have continuous line of sight across the forest
     // approach. After nine seconds, the front ranks pass under the roof.
@@ -57,5 +66,6 @@ for(const amount of [500,1000]){
   delay.sort((a,b)=>a-b);
   console.log({amount,spawnMs,remaining:g.foes.length,bursts:Object.fromEntries(bursts),
     meanMs:+(delay.reduce((a,b)=>a+b)/delay.length).toFixed(2),p95Ms:+delay[Math.floor(.95*delay.length)].toFixed(2),
-    late:delay.filter(ms=>ms>DT*1000).length,ticks:delay.length,bytesPerPeerPerTick:Math.round(bytes/delay.length)});
+    late:delay.filter(ms=>ms>DT*1000).length,ticks:delay.length,bytesPerPeerPerTick:Math.round(bytes/delay.length),
+    lowDataBytesPerTick:Math.round(slowBytes/delay.length)});
 }

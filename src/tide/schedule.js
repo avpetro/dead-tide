@@ -12,7 +12,7 @@ export const hordeSizes=[0.5,1,1.5,2,3];
 // Legacy rooms, including persisted v1.6 games, retain their original director.
 // New rooms opt in with both settings. Zero total means progressive waves.
 export const swarmDefaults={amount:0,density:600};
-export const maxAmount=2000,maxDensity=1000;
+export const maxAmount=2000,maxDensity=1500;
 export function validSwarm(s){
   return !!s&&Number.isInteger(s.amount)&&s.amount>=0&&s.amount<=maxAmount&&s.amount%50===0&&
     Number.isInteger(s.density)&&s.density>=25&&s.density<=maxDensity&&s.density%25===0;

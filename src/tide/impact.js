@@ -4,7 +4,7 @@
 import {sound} from 'tide/audio.js';
 
 const white='#fffcf2',red='#ff563b',gold='#ffc052',mint='#9ff6dc';
-const names={canker:'Canker',wretch:'Wretch',skitter:'Skitter',reel:'Reel',blister:'Blister',brute:'Brute',
+const names={quill:'Quill',canker:'Canker',wretch:'Wretch',skitter:'Skitter',reel:'Reel',blister:'Blister',brute:'Brute',
   breaker:'Breaker',brood:'Broodmother',maw:'Maw',warden:'Boss'};
 const causes={drone:'Drone',wire:'Wire',sentry:'Sentry',burst:'Burst',collapse:'Collapse',melee:'Melee',storm:'Storm'};
 const css=`

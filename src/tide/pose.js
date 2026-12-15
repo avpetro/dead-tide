@@ -8,7 +8,7 @@ function smooth(a,b,t){const x=unit((t-a)/(b-a));return x*x*(3-2*x)}
 // Enemy geometry, gait and authoritative hit volumes share the same scale.
 const shapes={
   wretch:[1.11,1.307,1.14], blister:[1.46,1.25,1.41],
-  skitter:[1.04,.96,1.07], reel:[1.06,1.148,1.13]
+  quill:[.97,1.1,1.05], skitter:[1.04,.96,1.07], reel:[1.06,1.148,1.13]
 };
 export function makePose(kind,seed=0){
   const player=kind==='player',brute=kind==='brute'||kind==='canker',sprinter=kind==='sprinter',runner=kind==='runner'||sprinter||kind==='skitter';
@@ -37,7 +37,7 @@ export function stepPose(r,dt,speed,hurt,cycle,state){
     const a=state.act,b=r.stance,u=unit(state.wind||0);
     const k=b.ready?1-exp(-20*dt):1;
     b.hunch=mix(b.hunch,a==='sleep'?1:a==='crouch'?.55+.45*u:0,k);
-    b.brace=mix(b.brace,a==='prime'||a==='cast'?.33+.67*u:0,k);
+    b.brace=mix(b.brace,a==='prime'||a==='charge'||a==='cast'?.33+.67*u:0,k);
     b.air=mix(b.air,a==='leap'?1:0,k);
     b.latch=mix(b.latch,a==='pin'||a==='pull'?1:0,k);
     b.fury=mix(b.fury,a==='rage'?1:0,k);
@@ -229,6 +229,9 @@ export function actorPose(r,time,attack,climb,dead=0){
       head[1]-=k*latch*.29*rake;
       chest[2]+=k*(.115*lead*(1-air)*(1-latch)+.068*latch*rake);
       position[2]-=k*(.144*hunch+.061*air);
+    }else if(r.kind==='quill'){
+      sink=.18*brace;lean=.12+.38*brace;
+      chest[2]+=k*.04*brace*sin(t*26);
     }else if(r.kind==='reel'){
       sink=.12*brace+.064*latch;
       lean=-.114-.233*brace+.102*latch;

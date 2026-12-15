@@ -1,11 +1,11 @@
 import {restoreFrame} from 'tide/frames.js';
-import {packInput,unpackFrame} from 'tide/wire.js';
+import {packInput,readPacket} from 'tide/wire.js';
 import {decodeHorde} from 'relay';
 
 // Cloudflare runs the game. Keep its baseline separate from decoded actors.
 // The game consumes packets directly; serialized socket adapters remain usable.
 const retryWindow=75000;
-export function serverLink(){
+export function serverLink(lowData=false){
   let ws,base,heartbeat,closed=false,seen=0,acknowledged=0,round=0,nonce=0,sentAt=0,wire=1;
   let token,room,retry,deadline,handshake,lastFrame,attempt=0,expires=0;
   const active=()=>base?.phase==='wave'||base?.phase==='break';
@@ -48,10 +48,10 @@ export function serverLink(){
     if(!link.reconnecting){
       link.lastIssue=globalThis.navigator?.onLine===false?'offline':reason;
       if(!token||!room||!active())
-        return fail('The game server disconnected. Use Search for game or your invite to rejoin.');
+        return fail('The game server disconnected. Search for the squad to rejoin.');
       link.reconnecting=true;attempt=0;
       expires=Date.now()+retryWindow;
-      deadline=setTimeout(()=>fail('Could not reach the room in 75 seconds. Rejoin with the invite if it is still open.'),retryWindow);
+      deadline=setTimeout(()=>fail('Could not reach the room in 75 seconds. Search for the squad to rejoin.'),retryWindow);
     }
     // Retire a half-open connection first. No controls survive a transport change.
     retire(4001);
@@ -72,7 +72,7 @@ export function serverLink(){
     url.searchParams.set('mode',m.mode);
     if(m.mode==='join')url.searchParams.set('code',m.code);
     try{ws=new WebSocket(url)}catch{return reconnect('socket error')}
-    const channel=ws;
+    const channel=ws;channel.binaryType='arraybuffer';
     let admitted=false,resumeSeq,lastPong,probe=0,requested=-Infinity;
     function refresh(){
       if(Date.now()-requested<550)return;
@@ -90,7 +90,10 @@ export function serverLink(){
         clearTimeout(handshake);
         handshake=setTimeout(()=>{if(channel===ws)reconnect('timeout')},Math.min(9000,3000+attempt*1000));
       }
-      send({...m,wire:2,recovery:true,canker:true});
+      // Apply public matchmaking at the transport boundary, including on
+      // reconnection and when a client opens the socket outside the menu.
+      send({...m,wire:2,recovery:true,canker:true,compact:true,lowData,
+        listed:m.mode==='host',publicOnly:m.mode==='join'});
     };
     channel.onerror=()=>{if(channel===ws)reconnect('socket error')};
     channel.onclose=({code}={})=>{
@@ -102,7 +105,7 @@ export function serverLink(){
     channel.onmessage=({data})=>{
       if(channel!==ws)return;
       let msg;
-      try{msg=unpackFrame(JSON.parse(data))}catch{return fail('Invalid server update. Rejoin the squad.','invalid packet')}
+      try{msg=readPacket(data,base)}catch{return fail('Invalid server update. Rejoin the squad.','invalid packet')}
       if(msg?.type==='error'){
         if(link.reconnecting&&['Room busy. Try again shortly.','Connection timed out.'].includes(msg.text))
           return reconnect('timeout');
@@ -170,6 +173,7 @@ export function serverLink(){
   const link={readyState:0,transport:'Cloudflare',close,reconnecting:false,
     send(raw){link.sendPacket(JSON.parse(raw))},
     sendPacket(m){
+      if(m.type==='bandwidth')lowData=!!m.lowData;
       if(closed||link.reconnecting)return;
       if(!ws&&m.type==='enter')open(m);else send(m);
     }

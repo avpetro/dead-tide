@@ -69,25 +69,30 @@ export function releaseSwarm(g,alive,plan){
 const grids=new WeakMap();
 export function indexCrowd(game){
   let grid=grids.get(game);
-  if(!grid){grid=new Map();grids.set(game,grid)}
-  grid.clear();
-  for(const e of game.foes){
-    const key=Math.floor(e.x)+512*Math.floor(e.z);
-    const row=grid.get(key);
-    if(row)row.push(e);else grid.set(key,[e]);
+  // Reuse the bucket heads and links. The 128 m period spans the play
+  // area. Off-map actors sharing a bucket still face the distance test.
+  if(!grid){
+    grid={head:new Int32Array(128*128),next:new Int32Array(MAX_HORDE)};
+    grids.set(game,grid);
+  }
+  const {head,next}=grid;
+  head.fill(-1);
+  for(let i=game.foes.length-1;i>=0;i--){
+    const e=game.foes[i],cell=(Math.floor(e.x)&127)+((Math.floor(e.z)&127)<<7);
+    next[i]=head[cell];head[cell]=i;
   }
 }
 export function separate(game,e,dx,dz,wire){
-  const grid=grids.get(game);
+  const {head,next}=grids.get(game);
   let xForce=0,zForce=0,brake=0;
-  const id=Math.floor(e.x)+512*Math.floor(e.z);
-  for(let j=-512;j<=512;j+=512)for(let i=-1;i<=1;i++){
-    const row=grid.get(id+i+j);
-    if(!row)continue;
-    for(const q of row){
-      if(e===q||!sameLevel(e,q))continue;
+  const cx=Math.floor(e.x),cz=Math.floor(e.z);
+  for(let j=cz-1;j<=cz+1;j++)for(let i=cx-1;i<=cx+1;i++){
+    const cell=(i&127)+((j&127)<<7);
+    for(let k=head[cell];k>=0;k=next[k]){
+      const q=game.foes[k];
+      if(e===q)continue;
       const x=e.x-q.x,z=e.z-q.z,s=x*x+z*z;
-      if(s>.86)continue;
+      if(s>.86||!sameLevel(e,q))continue;
       const d=Math.sqrt(s)||.001,force=(.93-d)*3.3*wire/d;
       xForce+=x*force;zForce+=z*force;
       if(d<.72&&x*dx+z*dz<-.5*d*e.speed)brake=Math.max(brake,(.72-d)*3.5);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {readPacket} from '../src/tide/wire.js';
 import {DT,restoreFrame,decodeHorde} from '../server/simulation.mjs';
 
 const origin='http://127.0.0.1:8787';
@@ -12,7 +13,8 @@ function connect(t,mode,name,code,listed=true,settings={}){
   url.searchParams.set('mode',mode);
   if(code)url.searchParams.set('code',code);
   const socket=new WebSocket(url,{headers:{Origin:origin}});
-  const c={name,socket,
+  socket.binaryType='arraybuffer';
+  const c={name,socket,binary:0,
     send:m=>socket.send(JSON.stringify(m))};
   t.after(()=>socket.close());
   socket.onopen=()=>c.send({type:'enter',mode,name,map:'town',...settings,capacity:4,code,listed,publicOnly:listed,finish:mode==='host'?'royal':name==='Third'?'bad':'ion'});
@@ -20,7 +22,8 @@ function connect(t,mode,name,code,listed=true,settings={}){
   socket.onerror=e=>{c.failure=e.error||new Error('Could not connect. Run npm run dev first.')};
   socket.onmessage=({data})=>{
     try{
-      const m=JSON.parse(data);
+      if(data instanceof ArrayBuffer)c.binary++;
+      const m=readPacket(data,c.world);
       if(m.type==='welcome'){c.ticket=m;return}
       if(m.type==='error'){c.error=m.text;return}
       if(m.type!=='delta'&&m.type!=='state')return;
@@ -147,9 +150,9 @@ test('A squad can see and undo each break vote before a unanimous early start',a
 });
 
 test('Blackpine host and guest receive the same full swarm and only the host can resize it',async t=>{
-  const host=connect(t,'host','Lookout',undefined,false,{map:'fortress',swarm:{amount:500,density:500}});
-  await waitFor([host],()=>host.world,'private swarm lobby');
-  const guest=connect(t,'join','Scout',host.ticket.code,false);
+  const host=connect(t,'host','Lookout',undefined,true,{map:'fortress',wire:2,canker:true,compact:true,swarm:{amount:500,density:500}});
+  await waitFor([host],()=>host.world,'public swarm lobby');
+  const guest=connect(t,'join','Scout',host.ticket.code,true,{wire:2,compact:true,canker:true,lowData:true});
   const team=[host,guest];
   await waitFor(team,()=>team.every(c=>c.world?.players.length===2),'both seats');
   host.send({type:'swarm',swarm:{amount:1000,density:1000}});
@@ -164,6 +167,8 @@ test('Blackpine host and guest receive the same full swarm and only the host can
     assert.equal(c.world.left,1000);
     assert.equal(new Set(decodeHorde(c.world.enemies).map(q=>q.id)).size,1000);
   }
+  await waitFor(team,()=>team.every(c=>c.binary>=2),'binary motion for both peers');
+  guest.send({type:'bandwidth',lowData:false,seen:guest.world.frame});
   host.send({type:'swarm',round:host.world.round,swarm:{amount:500,density:250}});
   await waitFor(team,()=>team.every(c=>c.world.options.swarm?.density===250),'live edit');
   assert.ok(team.every(c=>c.world.enemies.length===1000));

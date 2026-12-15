@@ -16,22 +16,22 @@ function format(r){
     '<span class="dt-tile" data-area="'+map.id+'">'+(image?.outerHTML||'')+'</span>'+
     '<span class="dt-host"><strong>'+title+'’s squad</strong><span>'+esc(map.name)+' &nbsp; / &nbsp; '+kind+' &nbsp; / &nbsp; '+(difficultyInfo[r.difficulty]?.[0]||'Survival')+
     (r.hunt||r.weekly?'':r.swarm?' · '+esc(r.swarm.density)+' at once':' · '+esc(r.hordeSize??1)+'× horde')+'</span>'+
-    (r.names.length>1?'<small>'+r.names.slice(1).map(esc).join(' · ')+'</small>':'')+'</span>'+
+    '</span>'+
     '<span class="dt-tag '+(playing?'live':'')+'">'+badge+'</span>'+
     '<span class="dt-count">'+r.names.length+' / '+r.capacity+'<span>'+slots+'</span></span>'+
     '<span class="dt-room-go">Join <b>→</b></span></button>';
 }
 export function showGames({show,enter,arena,name,blocked}){
   let full=[],visible=[],last='',stopped=false,loading=false,request=null,poll,ok=false;
-  show('games','<div id="dt-search"><div class="eyebrow"><b class="slashes"></b>Public multiplayer</div>'+
-    '<div class="dt-search-head"><h2>Search for game</h2><span id="dt-state" role="status">Searching…</span></div>'+
+  show('games','<div id="dt-search"><div class="eyebrow"><b class="slashes"></b>Co-op</div>'+
+    '<div class="dt-search-head"><h2>Public games</h2><span id="dt-state" role="status">Searching…</span></div>'+
     '<div class="dt-search-tools"><input type="search" id="dt-query" placeholder="Find a friend or district" aria-label="Find a friend or district" autocomplete="off" maxlength="48">'+
     '<label class="dt-filter"><input type="checkbox" id="dt-waiting">Lobby only</label>'+
     '<button type="button" id="dt-reload" aria-label="Refresh open rooms">↻ Refresh</button></div>'+
     '<div id="dt-rooms" aria-label="Available squads"></div>'+
     '<div class="dt-personal"><span>Playing as <b>'+esc(name)+'</b></span><label>Kit <select id="dt-kit" aria-label="Support kit"></select></label></div>'+
-    '<div class="dt-search-actions"><button type="button" id="dt-quick" disabled>Quick play</button><button type="button" id="dt-open">Host a game →</button></div>'+
-    '<div class="dt-directory-bottom"><button type="button" data-do="home">← &nbsp; Back</button><button type="button" data-do="join">Use a private invite</button></div></div>');
+    '<div class="dt-search-actions"><button type="button" id="dt-quick" disabled>Quick play</button><button type="button" id="dt-open">Open public lobby →</button></div>'+
+    '<div class="dt-directory-bottom"><button type="button" data-do="home">← &nbsp; Back</button></div></div>');
   const box=$('dt-rooms'),query=$('dt-query'),refresh=$('dt-reload'),tag=$('dt-state'),quick=$('dt-quick');
   const picker=$('dt-kit');
   for(const [key,k] of Object.entries(fieldKits))picker.append(new Option(k.name,key));
@@ -52,7 +52,7 @@ export function showGames({show,enter,arena,name,blocked}){
     if(visible.length)box.innerHTML=visible.map(format).join('');
     else {
       const title=!ok?'Couldn’t refresh the list':full.length||q?'No matching squads':'No open squads yet';
-      const help=!ok?'Retry in a moment, or open your own lobby.':full.length||q?'Try a different name or clear the filter.':'Choose Open lobby. Friends can find you here by name.';
+      const help=!ok?'Retry in a moment, or open your own lobby.':full.length||q?'Try a different name or clear the filter.':'Open a lobby to play with friends.';
       box.innerHTML='<div class="dt-empty"><b>'+title+'</b><span>'+help+'</span></div>';
     }
     if(focused)box.querySelector('[data-room="'+focused+'"]')?.focus({preventScroll:true});

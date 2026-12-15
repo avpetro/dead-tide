@@ -7,7 +7,7 @@ import {halo} from 'tide/yard.js';
 import {createBile} from 'tide/bile.js';
 
 const {PI,sin,cos,min,max,sqrt}=Math,TAU=2*PI;
-const tint={canker:0xc7ff42,bloom:0xff793d,breaker:0xff6522,brood:0xc1e64d,maw:0xff2354,wretch:0xc2faff,blister:0xe9fc56,reel:0xe98eff,skitter:0xff5239};
+const tint={quill:0xdf76ff,canker:0xc7ff42,bloom:0xff793d,breaker:0xff6522,brood:0xc1e64d,maw:0xff2354,wretch:0xc2faff,blister:0xe9fc56,reel:0xe98eff,skitter:0xff5239};
 export function ruptureColor(strain){return tint[strain]||tint.breaker}
 
 // All the moving marks on the pavement share one vertex buffer and draw.
@@ -244,13 +244,22 @@ export function createInfectedFX(){
     nextGlow=cells.count=0;
     chorus.update(dt,state,p);listen(t,state,p);
     bile.update(dt,p,motion);
+    for(const q of state.quills||[]){
+      const u=max(0,min(1,(t-q.release)/(q.impact-q.release)));
+      const dx=q.tx-q.x,dy=q.ty-q.y,dz=q.tz-q.z;
+      const x=q.x+dx*u,y=q.y+dy*u,z=q.z+dz*u;
+      cell(x,y,z,.075,.075,.54,tint.quill,dx,dy,dz);
+      glow(x,y,z,1.52,tint.quill,.85);
+    }
     if(state.keep?.acid)for(const q of state.keep.acid)volley(q,t,actors.get(q.id),motion);
     for(const e of state.enemies){
       const color=tint[e.strain||e.kind];if(!color)continue;
       const dx=e.x-p.x,dz=e.z-p.z,d=sqrt(dx*dx+dz*dz);
       if(d>48)continue;
       const y=(e.floor||0)+.056,wind=min(1,max(0,e.wind||0));
-      if(e.act==='pull'){
+      if(e.kind==='quill'&&e.act==='charge'){
+        glow(e.x,y+1.6,e.z,.72+wind*1.45,tint.quill,.55+.42*wind);
+      }else if(e.act==='pull'){
         const prey=e.prey===p.id?p:state.players.find(q=>q.id===e.prey);
         const pos=locate(e,actors.get(e.id));
         if(prey)tether(prey,t,pos.x,pos.y,pos.z);

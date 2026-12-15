@@ -1,5 +1,6 @@
 // The guide uses the same skinned models and calls the same audio cues as a
 // match. Its renderer is created on first inspection and idle outside the guide.
+import {keyHints} from 'tide/bindings.js';
 import * as T from 'three';
 import {createActor,prepareActors} from 'tide/actors.js';
 import {createWarden} from 'tide/warden.js';
@@ -44,9 +45,12 @@ const files=[
     'Hit the head or the swelling sac to interrupt the spit. Once the acid is airborne, get clear of the green ring.'],
   ['bloom','Bloom Canker','Wave 7+  /  Acid splash',
     'Orange spines crown its swollen shoulder. Its acid splashes everyone within 3.4 m of impact, almost twice the reach of a regular Canker.',
-    'Spread out around your defenses. The orange ring stays where it first appears, so move out before you start repairs.']
+    'Spread out around your defenses. The orange ring stays where it first appears, so move out before you start repairs.'],
+  ['quill','Quill','Wave 2+  /  Spine shot',
+    'Violet spines glow as it lines up a shot from up to 38 m away.',
+    'Sidestep when it glows. Hit it during the wind-up or get behind cover.']
 ];
-const groups=[['Special infected',0,4],['Bosses',4,7],['The horde',7,11],['Ranged infected',11,13]];
+const groups=[['Special infected',0,4],['Bosses',4,7],['The horde',7,11],['Ranged infected',11,14]];
 const species=id=>id==='bloom'?'canker':id;
 const serial=i=>String(i+1).padStart(2,'0');
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
@@ -245,7 +249,7 @@ function turntable(canvas,ruler){
       clear();
       const kind=species(id),bloom=id==='bloom';
       model=boss?createWarden(id):createActor(kind,seed,bloom);
-      pose=boss?{kind:'warden',strain:id}:{kind,bloom,act:({wretch:'rage',blister:'prime',reel:'cast',canker:'spit'})[kind]||'',wind:id==='blister'?.63:id==='wretch'?.51:.7};
+      pose=boss?{kind:'warden',strain:id}:{kind,bloom,act:({wretch:'rage',blister:'prime',reel:'cast',quill:'charge',canker:'spit'})[kind]||'',wind:id==='blister'?.63:id==='wretch'?.51:.7};
       cryAt=-Infinity;
       time=1.5;angle=yaw=turn=-.28;close=false;dirty=true;
       scene.add(model.root);animate(0);model.root.updateMatrixWorld(true);
@@ -352,7 +356,7 @@ export function installGuide({audio,volume}){
     q('.ig-head span').textContent=serial(index)+' / '+files.length;
     q('h2').textContent=name;q('h2').classList.toggle('ig-long',name.length>=10);
     q('.ig-attack').textContent=(boss?'Wave '+[3,5,8][index-4]+' boss  /  ':'')+attack;
-    q('.ig-description').textContent=description;q('.ig-tip').innerHTML=tip;
+    q('.ig-description').textContent=description;q('.ig-tip').innerHTML=keyHints(tip);
     canvas.setAttribute('aria-label',name+' model. Drag or use left and right arrow keys to rotate. Home resets the view.');
     picks.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===index)));
     previewInfected();resetCue();magnify(false);

@@ -66,3 +66,18 @@ test('Rooftop acid marks use the target floor. Late observers see the arc in fli
   fx.reset();
   assert.ok(fx.root.children.every(q=>!q.visible));
 });
+
+test('Quill spines share the actor mesh and the violet projectile follows its live path',t=>{
+  const q=createActor('quill',0),w=createActor('walker',0);
+  t.after(()=>{q.dispose();w.dispose()});
+  const vertices=a=>a.root.children[0].geometry.attributes.position.count;
+  assert.ok(vertices(q)>vertices(w));
+  q.update(.025,.25,0,0,0,0,0,0,.5,0,{kind:'quill',act:'charge',wind:.65});
+  q.setFar(true);assert.ok(vertices(q)>0);
+  const fx=createInfectedFX(),p={x:0,z:0,floor:0,hp:100};
+  const state={age:1.5,enemies:[],players:[p],quills:[{x:-10,y:1.55,z:0,tx:0,ty:1,tz:0,release:1,impact:2}]};
+  fx.update(.025,state,p,new Map(),true);
+  const cells=fx.root.children.find(o=>o.isInstancedMesh),m=new Matrix4();
+  assert.equal(cells.count,1);cells.getMatrixAt(0,m);assert.equal(m.elements[12],-5);
+  fx.reset();
+});

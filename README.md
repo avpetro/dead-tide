@@ -1,12 +1,14 @@
-# Dead Tide v1.7
+# Dead Tide v1.8
 
-A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
+A first-person survival game for up to five players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
+**New in v1.8** · Quills can appear from wave two. Their violet spines glow for 1.15 seconds before they shoot at your last position. Sidestep, take cover or interrupt the charge. Find the Quill in the infected guide.
+
 ## Blackpine Station
 
-Choose **Play solo → Blackpine Station**, set the three wave sliders and choose **Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
+Choose **Play solo → Blackpine Station**, set the three wave sliders and choose **Start solo**. To defend with friends, choose **Play co-op → Open public lobby → Blackpine Station → Open public lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
@@ -107,13 +109,13 @@ On the map screen, or with **Esc** while playing, use the three sliders in solo 
 
 - **Difficulty** selects Easy through Impossible. It leaves your chosen counts alone.
 - **Zombies per wave** sets an exact total for the entire squad, from 50 to 2,000. Auto starts at 50, then 100, 200, 300, 400, 500, 600 and another 100 each wave.
-- **Swarm density** releases 25 to 1,000 infected together from multiple directions. The default is 600. The opening group is limited to the size of the wave.
+- **Swarm density** releases 25 to 1,500 infected together from multiple directions. The default is 600. The opening group is limited to the size of the wave.
 
 For two groups of 500, choose 1,000 per wave and 500 at once. To release the entire thousand together, set both to 1,000. The radar shows the entrances before each group arrives. The next group can enter when at most 15% of the prior group remains. A final partial group completes the total. Changes during a wave preserve live enemies, earned kills and any pending boss.
 
 **Classic** retains the original 0.5×, 1×, 1.5×, 2× and 3× multipliers and small groups. A live Classic change rescales only the unreleased portion. Saved rooms from v1.6 continue under these rules. Swarm and Classic scores are separate. Records use the easiest difficulty played and, in Classic, the lowest multiplier. Weekly and Boss Hunt keep fixed counts.
 
-Run `node test/profile-swarms.mjs` after a build to time Blackpine with four players, four rooftop sentries and simultaneous groups of 500 and 1,000. The test measures simulation and packet preparation during seconds 2–9, while all four posts have targets. It excludes graphics and network latency.
+Run `node test/profile-swarms.mjs` after a build to time Blackpine with four players, four rooftop sentries and simultaneous groups of 500, 1,000 and 1,500. The test measures simulation and packet preparation during seconds 2–9, while all four posts have targets. It excludes graphics and network latency.
 
 ## Between waves
 
@@ -223,17 +225,11 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.7 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options. Friends choose **Search for a game** and find the squad by name or map. The list refreshes every four seconds and includes matches in progress with an open seat. Select **Lobby only** to hide those matches. Blackpine holds four survivors. Districts support four or five.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.7** before joining.
+In the lobby, preview your squad and choose one of five survivors, a kit and a finish. Changes update everyone’s lineup and reset your ready status. Characters and finishes are cosmetic. Guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Opening the download from disk supports offline solo play and takes you to the hosted game for co-op.
 
-Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
-
-For an unlisted match choose **Host private**, create a lobby and copy its link. Anyone with the link can enter. Use **Join by invite** to enter a code.
-
-In the lobby, preview your squad and choose one of five survivors, a kit and a finish. Changes update everyone’s lineup and reset your ready status. Characters and finishes are cosmetic. Guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Copies opened directly from disk support offline solo and the separate peer-invite flow. They do not contact the Cloudflare lobby directory.
-
-Cloudflare runs the online simulation at 40 Hz. Turn on **Show FPS, resolution and connection timing** in Settings to see the time from input to server confirmation.
+Cloudflare runs online matches at 40 Hz. The client receives compressed motion updates at the original precision. **Settings → Low bandwidth for co-op** groups server updates at 10 Hz while keeping the simulation and input at 40 Hz. This cuts data use on congested connections but can add up to 75 ms to confirmation of an action. Toggle it any time during a match.
 
 ### When the connection drops
 
@@ -241,7 +237,7 @@ Keep the same game tab open. During an active online match, the game retries for
 
 During an active match the server keeps a private recovery checkpoint about every five seconds and at wave changes. If the room restarts, the same tab can reconnect to that checkpoint. The last few seconds of progress may roll back. Ordinary reconnects use the live match. Expired seats cannot reclaim a run.
 
-Leaving deliberately releases your place. A reload or a new tab can end recovery. Use your invite to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
+Leaving deliberately releases your place. A reload or a new tab can end recovery. Search for the squad to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
 
 ## Graphics and responsiveness
 
@@ -249,7 +245,7 @@ Blackpine uses [Poly Haven surfaces](CREDITS.md), a moonlit sky, local lamps and
 
 Under **Settings → Graphics**, choose **Ultra · cinematic** for fine surface relief, higher resolution shadows, depth-aware contact shading and highlight bloom. The extra detail runs on each player's graphics hardware. The game caps the render buffer at about 8.3 million pixels. Enable **Adjust resolution to keep gameplay smooth** on High or Ultra for a steadier frame rate during a rush. Adaptive remains the default.
 
-Enable **Show FPS, resolution and connection timing** to check a match. FPS and resolution describe your own screen. Ping measures a round trip to your room. Confirmed measures the interval from sending a control to receiving the server's updated state. Pending shows how long an outstanding control has waited. A sustained queue in the simulation adds a separate time labeled “in room.” Try Adaptive if FPS drops while ping stays stable. If one person's ping spikes while FPS stays steady, check that person's network and try a fresh room.
+Enable **Show FPS and ping** to check a match. FPS and resolution describe your own screen. Ping measures a round trip to your room. Confirmed measures the interval from sending a control to receiving the server's updated state. Pending shows how long an outstanding control has waited. A sustained queue in the simulation adds a separate time labeled “in room.” Try Adaptive if FPS drops while ping stays stable. If one person's ping spikes while FPS stays steady, check that person's network and try a fresh room.
 
 Online controls use a 25 ms timer shared with the render loop. A click, reload or jump can claim the next available input slot immediately. Movement still covers the same distance, and the regular timer skips that slot. The server can catch up a missed input during sustained fire or reloading and independently validates the action clock. Nearby players and infected move smoothly between updates, with collision checks and a limit on how far the client can predict. A compact update format reduces traffic. Clients with the prior protocol can still use named messages.
 
@@ -284,6 +280,10 @@ Open **Locker** to inspect your survivor or equipment. The default **Field Issue
 The trader has Core and Specialist racks with 12 primary choices, six sight configurations and six magazine configurations including standard. Look for Scout, Bison, Kestrel and Watchman on the Specialist rack. The Comet is a separate third slot in Supplies. Each purchase adds one charge and you can carry two.
 
 ## Field controls
+
+Open **Controls** from the main or pause menu. Choose an action and press a key. Assigning an occupied key swaps the bindings. Escape cancels an edit. Changes persist on this device. **Restore defaults** brings back the keys below.
+
+Move the mouse to look without holding a button. If the browser requires a click for capture, that first click only captures the mouse. You can also use the arrow keys. Left click or F fires and right click or O aims.
 
 | Keys | Action |
 | --- | --- |

@@ -73,14 +73,6 @@
 #shell.dt-front .menu>.action small{font-size:clamp(13px,1vw,17px);white-space:nowrap}
 #shell.dt-front .menu>.action b{display:flex;align-items:center;gap:8px;font-size:14px}
 #shell.dt-front .menu>.action b svg{width:16px;height:16px;stroke-width:3}
-#shell.dt-front .party{gap:6px}
-#shell.dt-front .party:has([data-do=solo]){grid-template-columns:.83fr 1fr 1fr}
-#shell.dt-front .party button{
-  text-align:center;display:block;height:auto;min-height:clamp(36px,4.8vh,58px);padding:5px 2px;
-  font:clamp(15px,1.2vw,21px) Cond,sans-serif;letter-spacing:.7px;white-space:nowrap;
-  border:1px solid #aec3c46b;background:#061317d9;
-}
-#shell.dt-front .party button:hover{background:#223439;border-color:var(--lit);transform:none}
 .dt-front button:focus-visible,#dt-records button:focus-visible,.dt-front select:focus-visible{
   outline:2px solid #ffe1b3;outline-offset:2px;
 }
@@ -189,17 +181,6 @@
 }
 .dt-front #panel{padding:10px 12px 12px 2px;width:min(480px,100%)}
 .dt-front #panel .eyebrow{font-size:17px;letter-spacing:1.5px;margin-bottom:12px}
-.dt-front #panel .dt-kit-picker p{font-size:15px;margin:8px 0 0;color:#bfdddb}
-.dt-front #panel .dt-kit-name{font:14px Cond;text-transform:uppercase;color:var(--lit);letter-spacing:1px}
-.dt-front #panel #entry :is(input,select){font-size:17px;padding:10px 12px}
-#shell.dt-front #panel:has(#entry),#shell.dt-front #panel:has(#share){max-height:calc(100dvh - var(--nav) - var(--bottom) - 10px)}
-#shell.dt-front #panel:has(#entry) h2{margin-bottom:10px}
-#shell.dt-front #panel:has(#entry) .back{margin-top:15px}
-@media(max-height:780px){
-  #shell.dt-front #panel:has(#entry) p{margin-bottom:6px;font-size:16px}
-  #shell.dt-front #panel:has(#entry) label{margin:10px 0 6px}
-  #shell.dt-front #panel #entry :is(input,select){padding:8px 10px}
-}
 #dt-records{
   --box:42px;--input-bg:#12262a;--line:#536564;--muted:#bccdcb;
   width:600px;padding:clamp(16px,3vw,36px);max-width:94vw;background:#081517;
@@ -302,7 +283,6 @@
   #shell.dt-front .menu>.action{padding:0 9px;gap:7px}
   #shell.dt-front .menu>.action small{font-size:12px}
   #shell.dt-front .menu>.action b svg,.dt-front-tabs button svg{display:none}
-  #shell.dt-front .party button{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){.dt-maps .dt-plan,.dt-maps button{transition:none}}
 
@@ -356,7 +336,6 @@
 #dt-search .dt-directory-bottom{margin-top:20px}
 #dt-search .dt-directory-bottom button{color:#b3c1c2}
 #shell.dt-front #panel .dt-public-note{margin:8px 0 12px;line-height:1.32;font-size:17px}
-#shell.dt-front .copy.dt-link-copy{display:block;width:auto;padding:8px 13px;font-size:15px;background:#12292b;border:1px solid #365457;color:#94ebcc;margin:8px 0}
 #shell.dt-front #panel .dt-private-switch{display:block;margin:14px 0;color:#ff9a63;font:17px Cond;text-transform:uppercase}
 @media(max-width:635px){
  #dt-search .dt-search-head{display:block}

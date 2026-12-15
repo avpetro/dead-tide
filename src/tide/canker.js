@@ -4,7 +4,7 @@ import {damageCore} from 'tide/stronghold.js';
 // Intersect the flight's horizontal path with each solid's footprint. Over
 // that interval the low point is at an end and the high point may be the
 // apex. Require sight of the target too, even if the arc clears a low wall.
-function clearArc(g,{x,y,z,tx,ty,tz,arc}){
+export function clearArc(g,{x,y,z,tx,ty,tz,arc}){
   const u=1/(tx-x||1e-9),v=1/(tz-z||1e-9),dy=ty-y;
   const apex=arc?clamp(.5+dy/(8*arc),0,1):0;
   const height=t=>y+dy*t+4*arc*t*(1-t);

@@ -1,6 +1,6 @@
-import {packFrame,unpackInput,roomSnapshot} from '../src/tide/wire.js';
+import {compactPacket,packFrame,unpackInput,roomSnapshot} from '../src/tide/wire.js';
 import {DurableObject} from 'cloudflare:workers';
-import {Match,apply,DT,encodeHorde,directFrame} from './simulation.mjs';
+import {Match,apply,DT,directFrame} from './simulation.mjs';
 
 const shared='SQUAD2',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const key=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b&31]).join('');
@@ -17,7 +17,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.7',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.8',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -255,11 +255,14 @@ export class SquadRoom extends DurableObject {
   enter(link,m){
     const {code,mode,socket}=link;
     if(m.type!=='enter'||mode!==m.mode)return this.drop(link,'Invalid room request.');
-    if(mode==='join'&&!this.game)return this.drop(link,'Room not found. Check the code and try again.');
+    if(mode==='join'&&!this.game)return this.drop(link,'Room not found. Refresh the list and try again.');
+    // Older tabs may still be recovering an unlisted room. Never publish
+    // their names automatically. The current client only opens public games.
+    if(mode==='host'&&m.compact===true&&m.listed!==true)return this.drop(link,'Choose Open public lobby.');
     const resume=Object.hasOwn(m,'resume');
     const old=resume&&mode==='join'&&this.reclaim(m.resume);
-    if(resume&&!old)return this.drop(link,'Your reconnect window expired. Rejoin with your room code.');
-    if(!resume&&mode==='join'&&m.publicOnly===true&&(!this.listed||this.absent.size===this.game.players.size||
+    if(resume&&!old)return this.drop(link,'Reconnect expired. Search for the squad to rejoin.');
+    if(!resume&&mode==='join'&&(m.publicOnly===true||m.compact===true)&&(!this.listed||this.absent.size===this.game.players.size||
       (!active(this.game)&&this.game.phase!=='lobby')))return this.drop(link,'Lobby closed. Refresh to see open squads.');
     if(mode==='host'&&this.game)return this.drop(link,'Room code in use. Please create another room.');
     if(!this.game){
@@ -274,6 +277,8 @@ export class SquadRoom extends DurableObject {
     if(!p)return this.drop(link,'This room is full.');
     link.wire=m.wire===2?2:1;
     link.canker=m.canker===true;
+    link.compact=link.wire===2&&link.canker&&m.compact===true;
+    link.lowData=link.compact&&m.lowData===true;
     link.p=p;clearTimeout(link.deadline);
     link.recovery=resume||m.recovery===true;
     if(link.recovery)link.token=key(32);
@@ -312,6 +317,7 @@ export class SquadRoom extends DurableObject {
       return this.drop(link,'Too many controls.');
     }
     if(!link.p)return this.enter(link,m);
+    if(m.type==='bandwidth'){link.lowData=link.compact&&m.lowData===true;return}
     if(m.type==='leave')return this.drop(link);
     if(link.prior&&(m.type==='ping'||input)){
       link.prior=null;
@@ -419,7 +425,7 @@ export class SquadRoom extends DurableObject {
       this.absent.clear();
       if(!this.game.players.size)return this.shutdown();
     }
-    const s=this.game.state();
+    const s=this.game.state(true);
     if(this.listed&&(s.phase!==this.adPhase||s.wave!==this.adWave||s.host!==this.adHost||s.players.length!==this.adCount)){
       this.listRoom();
       this.adPhase=s.phase;this.adWave=s.wave;this.adHost=s.host;this.adCount=s.players.length;
@@ -435,8 +441,8 @@ export class SquadRoom extends DurableObject {
     s.dedicated=true;
     s.round=this.round;
     s.frame=++this.frame;
-    const current=roomSnapshot(s,encodeHorde(s.enemies));
-    let legacy;
+    const current=roomSnapshot(s,s.enemies);
+    let legacy,classic;
     const packets=new Map();
     for(const link of this.links.values()){
       if(!link.p)continue;
@@ -450,8 +456,9 @@ export class SquadRoom extends DurableObject {
       }
       // Slow screens do not block other players. Keep distinct events while
       // coalescing old positions until this guest acknowledges another frame.
-      if(active(this.game)&&link.base&&link.base.frame-link.seen>=16&&
-         link.base.round===this.round&&this.frame-link.base.frame<8){
+      const gap=this.frame-link.base?.frame;
+      if(active(this.game)&&link.base?.round===this.round&&link.base.phase===s.phase&&
+         ((link.base.frame-link.seen>=16&&gap<8)||(link.lowData&&gap<4))){
         link.backlog.push(...current.events);
         if(link.backlog.length>350)link.backlog.splice(0,link.backlog.length-350);
         continue;
@@ -461,18 +468,25 @@ export class SquadRoom extends DurableObject {
       // A tab opened on v1.4 cannot decode the Bloom flag. Keep its
       // baseline separate until the player reloads for the new models.
       let world=current;
-      if(!link.canker){
-        legacy??=s.enemies.some(e=>e.kind==='canker')?
-          {...current,enemies:encodeHorde(s.enemies.map(e=>e.kind==='canker'?{...e,kind:'brute'}:e))}:current;
-        world=legacy;
+      if(!link.compact){
+        // Cached clients do not have a Quill rig.
+        classic??=current.enemies.some(a=>a[1]==='quill')?
+          {...current,enemies:current.enemies.map(a=>a[1]==='quill'?[a[0],'walker',...a.slice(2,11)]:a)}:current;
+        world=classic;
+        if(!link.canker){
+          legacy??=classic.enemies.some(a=>a[1]==='canker')?
+            {...classic,enemies:classic.enemies.map(a=>a[1]==='canker'?[a[0],'brute',...a.slice(2,11)]:a)}:classic;
+          world=legacy;
+        }
       }
       let group=packets.get(link.base);
       if(!group){group={};packets.set(link.base,group)}
-      const format=link.wire+(world===current?0:2);
+      const motion=link.compact&&world.enemies.length>=24;
+      const format=link.compact?0:link.wire+(link.canker?0:2);
       let packet=group[format];
-      const encode=msg=>JSON.stringify(link.wire===2?packFrame(msg):msg);
+      const encode=msg=>motion?compactPacket(msg,link.base,world):JSON.stringify(link.wire===2?packFrame(msg):msg);
       if(!packet){
-        const msg=directFrame(link.base,world,link.wire===2?200:40);
+        const msg=directFrame(link.base,world,link.wire===2?200:40,motion);
         packet=group[format]={msg,raw:encode(msg)};
       }
       try{

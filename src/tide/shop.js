@@ -1,3 +1,4 @@
+import {bindings,keyLabel,keyHints} from 'tide/bindings.js';
 import {storeFor,atStore} from 'tide/stores.js';
 import {finishBy} from 'tide/finishes.js';
 import {stockOrder,supplies} from 'tide/stock.js';
@@ -614,12 +615,14 @@ export function startShop(sendBuy,onClose){
   function available(){
     return !!snapshot&&['wave','break'].includes(snapshot.phase)&&atStore(player,snapshot.map);
   }
+  let revision;
   function update(state,p){
     const changed=snapshot?.phase!==state.phase;
     snapshot=state;player=p;
     const show=available();
-    if(show===prompt.hidden){
-      if(show)prompt.innerHTML=state.keep?'<kbd>E</kbd> Supply radio':'<kbd>E</kbd> Trade with '+storeFor(state.map).name;
+    if(show===prompt.hidden||revision!==bindings.revision){
+      revision=bindings.revision;
+      if(show)prompt.innerHTML=keyHints(state.keep?'<kbd>E</kbd> Supply radio':'<kbd>E</kbd> Trade with '+storeFor(state.map).name);
       prompt.hidden=!show;hud.classList.toggle('dt-armory-live',show);
     }
     if(!backdrop.hidden){
@@ -634,6 +637,11 @@ export function startShop(sendBuy,onClose){
        snapshot.phase==='wave'&&snapshot.players.some(q=>!q.hp))tab=5;
     benchSlot=(player.primarySlot||1)-1;
     rack=rackFor(player.loadout[benchSlot].id);
+    for(const b of backdrop.querySelectorAll('[aria-keyshortcuts]')){
+      const k=b.querySelector('kbd');if(!k)continue;
+      k.dataset.original??=k.textContent;
+      k.textContent=keyLabel(k.dataset.original);b.setAttribute('aria-keyshortcuts',k.textContent);
+    }
     backdrop.hidden=false;hud.classList.add('dt-armory-open');lastKey='';lastSecond=-1;
     message(normal);render();
     if(snapshot.keep){backdrop.scrollTop=0;extra.scrollTop=0;find('.dt-cols').scrollTop=0}
@@ -731,20 +739,21 @@ export function startShop(sendBuy,onClose){
     if(button)choose(button.dataset.buy);
   });
   window.addEventListener('keydown',e=>{
-    if(backdrop.hidden||e.altKey||e.ctrlKey||e.metaKey)return;
-    if(e.code==='Digit3'||e.code==='Numpad3'){
+    if(backdrop.hidden||e.metaKey)return;
+    const code=bindings.resolve(e.code);
+    if(code==='Digit3'||code==='Numpad3'){
       e.preventDefault();e.stopPropagation();
       if(!e.repeat)selectComet();
       return
     }
-    if(tab===4&&Object.hasOwn(slotKeys,e.code)){
+    if(tab===4&&Object.hasOwn(slotKeys,code)){
       e.preventDefault();e.stopPropagation();
-      if(!pending){benchSlot=slotKeys[e.code];message(normal);render()}
+      if(!pending){benchSlot=slotKeys[code];message(normal);render()}
       return
     }
     if(tab)return;
-    const item=Object.hasOwn(slotKeys,e.code)?player.loadout[slotKeys[e.code]].id:
-      e.code==='KeyQ'?(player.gun==='rocket'?player.loadout[(player.primarySlot||1)-1].id:player.loadout.find(c=>c.id!==player.gun)?.id):shortcuts[e.code];
+    const item=Object.hasOwn(slotKeys,code)?player.loadout[slotKeys[code]].id:
+      code==='KeyQ'?(player.gun==='rocket'?player.loadout[(player.primarySlot||1)-1].id:player.loadout.find(c=>c.id!==player.gun)?.id):shortcuts[code];
     if(!item)return;
     e.preventDefault();e.stopPropagation();
     if(!e.repeat)choose(item);

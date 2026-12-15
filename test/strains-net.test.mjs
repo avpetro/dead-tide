@@ -66,7 +66,7 @@ test('compressed horde deltas preserve and release victims across a reordered sq
 });
 
 test('a full overlapping swarm survives both codecs and the delta guard rejects an extra row',()=>{
-  assert.equal(MAX_HORDE,1150);
+  assert.equal(MAX_HORDE,1725);
   const mob=Array.from({length:MAX_HORDE},(_,i)=>foe(i+1,'walker',{x:i%64-32}));
   const state=(frame,actors)=>travel({type:'state',map:'fortress',round:1,phase:'wave',frame,players:[],
     enemies:encodeHorde(actors),events:[]});

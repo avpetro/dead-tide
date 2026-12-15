@@ -174,7 +174,7 @@ export function makeSwimFX(scene){
       }
     }
   }
-  function update(dt,state,actors,cam,mode,motion=1){
+  function update(dt,state,actors,cam,mode,motion=1,crowd){
     if(state.map!=='fortress'){
       if(clock>=0)reset();
       return;
@@ -186,7 +186,7 @@ export function makeSwimFX(scene){
     const limit=mode===0?0:mode===1?21**2:32**2;
     for(const e of state.enemies){
       if(!(e.swim>0))continue;
-      const root=actors.get(e.id)?.root;
+      const root=actors.get(e.id)?.root??crowd?.root(e.id);
       if(!root?.visible)continue;
       const d=(root.position.x-cam.position.x)**2+(root.position.z-cam.position.z)**2;
       wake(e,root,d<limit,motion);

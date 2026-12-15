@@ -40,7 +40,7 @@ const twists=[
   {name:'Second wind',hint:'Wounded walkers briefly sprint'},
   {name:'Whiteout',hint:'Snow closes in on the streets'}
 ];
-const threat={walker:1,runner:1,sprinter:2,brute:3,canker:2,warden:6,skitter:2,reel:3,wretch:3,blister:2};
+const threat={walker:1,runner:1,sprinter:2,brute:3,quill:2,canker:2,warden:6,skitter:2,reel:3,wretch:3,blister:2};
 // Reserve counts are scalars. Even a very long run allocates actors only
 // when the director has space for them, never an entire future wave.
 const stationWaves=[38,58,82,112,146,182,222,266];
@@ -219,6 +219,9 @@ export function roleAt(game,n,spawned,a=budget(game,n)){
   const rank=difficultyFor(game).rank,card=waveCard(game,n);
   if(game.extracting)return spawned%3===1?'walker':'runner';
   const room=!a.respite&&a.special<a.emergencies;
+  // Use a regular slot after the opening special. Keep the original
+  // mutation rotation intact, including the first Wretch and Reel.
+  if(room&&a.free>=2&&n>=2&&!game.hunt&&spawned===3)return 'quill';
   // Space the disabling attacks out. A blocked slot rolls over to the next
   // member of the pack, so neighboring roles don't starve out a mutation.
   const slot=mutationSlot(game,n,spawned);

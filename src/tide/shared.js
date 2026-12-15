@@ -78,7 +78,7 @@ export function extendBoost(buffs,kind,seconds=drops[kind].duration){
 export function boostedDamage(power,buffs){
   return buffs?.surge>0?power*2:power;
 }
-export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export const dist=(a,b)=>{const x=a.x-b.x,z=a.z-b.z;return Math.sqrt(x*x+z*z)};
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const storey=3.8;
 export const inside=(a,b)=>a.x>=b.x0&&a.x<=b.x1&&a.z>=b.z0&&a.z<=b.z1;

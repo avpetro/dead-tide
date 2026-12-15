@@ -400,7 +400,7 @@ export async function graphics(onGraphicsChange){
       crowd=createCrowd(contact(1.6));
       crowd.select(scene,yard);
     }
-    crowd?.begin();
+    crowd?.begin(!!state.keep);
     const active=new Set;
     function actor(e,player){
       active.add(e.id);
@@ -413,8 +413,8 @@ export async function graphics(onGraphicsChange){
       const visible=frustum.intersectsSphere(bounds);
       if(!a&&!visible)return;
       // Keep full rigs for nearby actors, special attacks, climbing and
-      // swimming. Batch ordinary distant walkers using this release's rigs.
-      if(group&&!player&&!e.climb&&!e.swim&&!e.attack&&
+      // shallow water. Batch distant walking and open-water strokes.
+      if(group&&!player&&!e.climb&&(!e.swim||crowd.swimmer(e))&&!e.attack&&
         (e.kind==='walker'||e.kind==='runner'||e.kind==='sprinter'||e.kind==='brute')&&
         bounds.center.distanceToSquared(cam.position)>(a?144:100)*view.zoom*view.zoom){
         if(a){removeActor(a);actors.delete(e.id)}
@@ -475,7 +475,7 @@ export async function graphics(onGraphicsChange){
     for(const e of state.enemies)actor(e,false);
     crowd?.finish();
     if(state.keep&&!swims)swims=makeSwimFX(scene);
-    swims?.update(dt,state,actors,cam,mode,fxMotion);
+    swims?.update(dt,state,actors,cam,mode,fxMotion,crowd);
     status.finish();
     for(const q of state.players)if(q.id!==p.id)actor(q,true);
     infected.update(dt,state,p,actors,fxMotion);
