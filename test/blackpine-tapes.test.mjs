@@ -43,8 +43,9 @@ test('radio locator leads from the roof via the hatch and around each stair wall
   assert.equal(supplyWaypoint(arenaFor('ashfield'),p).name,'June');
 });
 
-function start(map='fortress'){
+function start(map='fortress',options){
   const g=new Match('TRAIL',false,map,false,4);
+  if(options)g.configure(options);
   const squad=['a','b','c','d'].map(id=>g.add(id,id));
   g.begin('a');return {g,squad};
 }
@@ -120,6 +121,18 @@ test('station guidance prioritizes emergencies, filters out other buyers and sho
   s.keep.deliveries=[{id:null,eta:0}];assert.ok(guide().markers.some(m=>m.title==='Spare order'));
   for(const r of a.hall.rooms)assert.equal(stationRoom(a,r),r.name);
 });
+test('survival without generator protection still guides players to supplies and damaged defenses',()=>{
+  const s=start('fortress',{protectGenerator:false}).g.state(),p=s.players[0];
+  const guide=()=>stationGuide(s,p,a);
+  assert.match(s.pressure.hint,/Stay alive/);
+  assert.equal(guide().hp,null);
+  assert.equal(guide().urgent,false);
+  assert.match(guide().info,/Supply radio/);
+  s.keep.deliveries=[{id:p.id,eta:0}];
+  s.keep.units[2]={hp:20,max:100,attacked:true};
+  assert.equal(guide().active,1);
+  assert.deepEqual(guide().markers.map(m=>m.q.type),['roof','drop']);
+});
 test('the floor selector and tactical map show station rooms, four open bridges and the roof',()=>{
   const {g}=start(),s=g.state(),p=s.players[0],labels=[];
   const ctx=new Proxy({
@@ -137,6 +150,7 @@ test('the floor selector and tactical map show station rooms, four open bridges 
       labels.length=0;
       p.floor=[0,3.8,8.04][i];drawAtlas(true,s,p,0);
       assert.ok(labels.includes(level));
+      assert.ok(labels.includes('Generator · 1F')&&labels.includes('1000/1000'));
       for(const r of a.hall.rooms.filter(q=>q.floor===p.floor))assert.ok(labels.includes(r.name));
       for(const name of ['NORTH','EAST','SOUTH','WEST'])assert.ok(labels.includes(name+' OPEN'));
       if(level==='Roof')assert.ok(labels.includes('D')&&!labels.includes('$')&&!labels.includes('TRADER')&&labels.includes('H')&&labels.includes('DRONES  0/2'));
@@ -148,6 +162,12 @@ test('the floor selector and tactical map show station rooms, four open bridges 
         for(const q of tapes)assert.ok(labels.includes(q.time+' / '+q.name));
       }
     }
+    const survival=start('fortress',{protectGenerator:false}).g.state();
+    labels.length=0;
+    drawAtlas(true,survival,survival.players[0],0);
+    assert.ok(labels.includes('Stay alive')&&labels.includes('4/4 STANDING'));
+    assert.ok(labels.includes('Supply radio')&&labels.includes('R'));
+    assert.ok(!labels.includes('Generator · 1F')&&!labels.includes('1000/1000'));
   }finally{
     delete globalThis.document;delete globalThis.devicePixelRatio;
   }

@@ -6,7 +6,7 @@ import {DT,restoreFrame,decodeHorde} from '../server/simulation.mjs';
 
 const origin='http://127.0.0.1:8787';
 const tick=DT*1000;
-function connect(t,mode,name,code,listed=true){
+function connect(t,mode,name,code,listed=true,settings={}){
   const url=new URL('/live',origin);
   url.protocol='ws:';
   url.searchParams.set('mode',mode);
@@ -15,7 +15,7 @@ function connect(t,mode,name,code,listed=true){
   const c={name,socket,
     send:m=>socket.send(JSON.stringify(m))};
   t.after(()=>socket.close());
-  socket.onopen=()=>c.send({type:'enter',mode,name,map:'town',capacity:4,code,listed,publicOnly:listed,finish:mode==='host'?'royal':name==='Third'?'bad':'ion'});
+  socket.onopen=()=>c.send({type:'enter',mode,name,map:'town',...settings,capacity:4,code,listed,publicOnly:listed,finish:mode==='host'?'royal':name==='Third'?'bad':'ion'});
   socket.onclose=e=>{c.closed=e.reason||'closed ('+e.code+')'};
   socket.onerror=e=>{c.failure=e.error||new Error('Could not connect. Run npm run dev first.')};
   socket.onmessage=({data})=>{
@@ -98,4 +98,27 @@ test('search, public seats, privacy, standby, session handoff, cleanup',async t=
   await list(rooms=>byCode(rooms)?.names[0]==='Guest two'&&byCode(rooms).phase==='break','active handoff');
   for(const c of team.slice(1))c.socket.close();
   await list(rooms=>!byCode(rooms),'remove empty');
+});
+
+
+test('Blackpine publishes the host rule and guests cannot change it',async t=>{
+  for(const protectGenerator of [false,true]){
+    const host=connect(t,'host','Lookout',undefined,true,{map:'fortress',protectGenerator});
+    await waitFor([host],()=>host.world,'Blackpine lobby');
+    const code=host.ticket.code;
+    const byCode=rooms=>rooms.find(r=>r.code===code);
+    await list(rooms=>byCode(rooms)?.protectGenerator===protectGenerator,'match rule');
+    const guest=connect(t,'join','Keeper',code,true,{map:'fortress',protectGenerator:!protectGenerator});
+    const team=[host,guest];
+    await waitFor(team,()=>team.every(c=>c.world?.players.length===2),'second survivor');
+    host.send({type:'start'});
+    await waitFor(team,()=>team.every(c=>c.world.phase==='break'),'station preparation');
+    for(const c of team){
+      assert.equal(c.world.options.protectGenerator,protectGenerator);
+      assert.ok(c.world.keep);
+      assert.equal(!!c.world.core,protectGenerator);
+    }
+    host.socket.close();guest.socket.close();
+    await list(rooms=>!byCode(rooms),'closed station');
+  }
 });
