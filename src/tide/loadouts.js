@@ -12,7 +12,7 @@ export const perks={
   chance:{name:'Second wind',cost:1050,desc:'Survive one fatal hit per wave with 35 health and brief protection.'}
 };
 export const devices={
-  sentry:{name:'Minigun sentry',cost:510,life:20,reach:14,desc:'5s of overdrive at first contact, then sustained cover. Battery resets overdrive once.'},
+  sentry:{name:'Minigun sentry',cost:510,life:20,reach:14,desc:'Unlimited ammo. First contact starts 5s of overdrive. Battery resets it once.'},
   rescue:{name:'Rescue drone',cost:350,life:24,reach:5,desc:'Flies in, heals the squad and revives downed allies nearby.'},
   cache:{name:'Supply cache',cost:200,life:28,reach:4,desc:'Replenishes both ammo reserves for nearby allies every 4s.'}
 };

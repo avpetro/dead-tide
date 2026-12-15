@@ -260,8 +260,8 @@ export function keepAction(g,p,choice){
     if([...g.players.values()].some(a=>a.post===q.index))return tell(g,p,'Post occupied');
     action='upgrade';
     const level=unit.level+1,next=defenseStats(unit.kind,level);
-    // Only grant the extra capacity. Spent charges and cooldowns persist.
-    if(q.type==='roof')g.banks[q.index].left+=next.limit-unit.limit;
+    // Only manual posts have charges. Never reset spent rounds or cooldowns.
+    if(next.limit)g.banks[q.index].left+=next.limit-unit.limit;
     Object.assign(unit,next,{level,hp:next.max});
   }else{
     action='place';
@@ -286,8 +286,7 @@ export function keepTarget(g,e,t,d){
   let target,best=Infinity;
   for(const q of g.keep.pads){
     const unit=g.keep.units[q.index];
-    const active=g.banks[q.index].left>0;
-    const weight=!active?1.35:unit.kind==='sentry'?.68:1;
+    const weight=unit.kind==='sentry'?.68:g.banks[q.index].left>0?1:1.35;
     const r=((q.x-e.x)**2+(q.z-e.z)**2)*weight;
     if(r<best){target=q;best=r}
   }
@@ -301,7 +300,8 @@ function dormant(e){
 }
 function pulse(g,q,u){
   const bank=g.banks[q.index];
-  if(!bank.left||bank.ready>g.age)return;
+  // Automatic sentries share the station cooldown clock but spend no charges.
+  if(bank.ready>g.age)return;
   let target,best=31*31;
   for(const e of g.foes){
     if(dormant(e))continue;
@@ -313,7 +313,7 @@ function pulse(g,q,u){
   }
   const owner=credit(g,u);
   if(!target||!owner)return;
-  bank.left--;bank.ready=g.age+.29;
+  bank.ready=g.age+.29;
   g.emit('assist',{device:'pad'+q.index,post:q.index,x:q.x,z:q.z,floor:q.floor,
     point:[target.x,aimHeight(target)+(target.floor||0)+(target.air||0),target.z]});
   g.damage(owner,target,Math.round((27+Math.min(25,g.wave*2))*u.power),false,true,'sentry');

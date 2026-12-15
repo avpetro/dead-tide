@@ -4,9 +4,10 @@ import {decodeHorde} from 'relay';
 
 // Cloudflare runs the game. Keep its baseline separate from decoded actors.
 // The game consumes packets directly; serialized socket adapters remain usable.
+const retryWindow=75000;
 export function serverLink(){
   let ws,base,heartbeat,closed=false,seen=0,acknowledged=0,round=0,nonce=0,sentAt=0,wire=1;
-  let token,room,retry,deadline,handshake,lastFrame,attempt=0;
+  let token,room,retry,deadline,handshake,lastFrame,attempt=0,expires=0;
   const active=()=>base?.phase==='wave'||base?.phase==='break';
   const emit=message=>{
     if(closed)return;
@@ -24,7 +25,7 @@ export function serverLink(){
     send({type:'ping',nonce:++nonce});
   }
   function retire(code){
-    clearInterval(heartbeat);clearTimeout(handshake);
+    clearInterval(heartbeat);clearTimeout(handshake);clearTimeout(retry);
     const old=ws;ws=null;
     if(old&&old.readyState<2)old.close(code);
   }
@@ -33,6 +34,7 @@ export function serverLink(){
     closed=true;link.readyState=3;link.reconnecting=false;
     clearTimeout(retry);clearTimeout(deadline);
     window.removeEventListener('pagehide',close);
+    window.removeEventListener('online',online);
     if(token)send({type:'leave'});
     token=null;retire(1000);link.onclose?.();
   }
@@ -48,13 +50,20 @@ export function serverLink(){
       if(!token||!room||!active())
         return fail('The game server disconnected. Use Search for game or your invite to rejoin.');
       link.reconnecting=true;attempt=0;
-      deadline=setTimeout(()=>fail('Could not reconnect in 20 seconds. Check your connection and rejoin the squad.'),20000);
+      expires=Date.now()+retryWindow;
+      deadline=setTimeout(()=>fail('Could not reach the room in 75 seconds. Rejoin with the invite if it is still open.'),retryWindow);
     }
     // Retire a half-open connection first. No controls survive a transport change.
     retire(4001);
     const delay=Math.min(2500,250*2**attempt++);
     retry=setTimeout(()=>open({type:'enter',mode:'join',code:room,resume:token}),delay);
-    link.onreconnecting?.({attempt,reason:link.lastIssue});
+    link.onreconnecting?.({attempt,reason:link.lastIssue,seconds:Math.max(0,Math.ceil((expires-Date.now())/1000))});
+  }
+  function online(){
+    // Wi-Fi has returned. Don't wait out the backoff on a dead connection.
+    if(closed||!link.reconnecting||ws?.readyState===1)return;
+    retire(4001);
+    open({type:'enter',mode:'join',code:room,resume:token});
   }
   function open(m){
     if(closed)return;
@@ -64,17 +73,30 @@ export function serverLink(){
     if(m.mode==='join')url.searchParams.set('code',m.code);
     try{ws=new WebSocket(url)}catch{return reconnect('socket error')}
     const channel=ws;
-    let admitted=false,resumeSeq,lastPong;
-    if(link.reconnecting)handshake=setTimeout(()=>reconnect('timeout'),4000);
+    let admitted=false,resumeSeq,lastPong,probe=0,requested=-Infinity;
+    function refresh(){
+      if(Date.now()-requested<550)return;
+      requested=Date.now();
+      send({type:'refresh'});
+    }
+    // Give a busy room time to wake and return its first complete frame.
+    // A live socket with a missing welcome can still be retried quickly.
+    if(link.reconnecting)handshake=setTimeout(()=>{
+      if(channel===ws)reconnect('timeout');
+    },Math.min(15000,6000+attempt*2000));
     channel.onopen=()=>{
       if(channel!==ws)return;
+      if(link.reconnecting){
+        clearTimeout(handshake);
+        handshake=setTimeout(()=>{if(channel===ws)reconnect('timeout')},Math.min(9000,3000+attempt*1000));
+      }
       send({...m,wire:2,recovery:true});
     };
     channel.onerror=()=>{if(channel===ws)reconnect('socket error')};
     channel.onclose=({code}={})=>{
       if(closed||channel!==ws)return;
       const reason=Number.isInteger(code)?'close '+code:'socket error';
-      if(code===1000||code===1001){link.lastIssue=reason;close()}
+      if((code===1000||code===1001)&&!link.reconnecting&&!active()){link.lastIssue=reason;close()}
       else reconnect(reason);
     };
     channel.onmessage=({data})=>{
@@ -82,6 +104,8 @@ export function serverLink(){
       let msg;
       try{msg=unpackFrame(JSON.parse(data))}catch{return fail('Invalid server update. Rejoin the squad.','invalid packet')}
       if(msg?.type==='error'){
+        if(link.reconnecting&&['Room busy. Try again shortly.','Connection timed out.'].includes(msg.text))
+          return reconnect('timeout');
         const reason=msg.text==='Too many controls.'?'too many controls':
           msg.text==='Connection timed out.'?'timeout':link.reconnecting?'session expired':'server';
         return fail(msg.text,reason);
@@ -112,8 +136,13 @@ export function serverLink(){
         lastPong=Date.now();
         heartbeat=setInterval(()=>{
           const now=Date.now();
-          if(!link.reconnecting&&active()&&(now-lastFrame>=5000||now-lastPong>=7500))
-            return reconnect('timeout');
+          // A long render or a sleeping desktop can delay the JS timer
+          // and BOTH listeners. Ask for a fresh baseline before retiring
+          // a socket that may already have healthy packets in its queue.
+          if(!link.reconnecting&&active()&&(now-lastFrame>=4500||now-lastPong>=7500)){
+            if(probe&&now-probe>=2200)return reconnect('timeout');
+            if(!probe){probe=now;refresh()}
+          }else probe=0;
           ping();
         },2500);
         ping();
@@ -122,9 +151,9 @@ export function serverLink(){
       }
       if(!admitted||!msg)return;
       const next=restoreFrame(base,msg);
-      if(!next){send({type:'refresh'});return}
+      if(!next){refresh();return}
       const me=next.players.find(p=>p.id===link.playerId);
-      base=next;lastFrame=Date.now();
+      base=next;lastFrame=Date.now();probe=0;
       round=next.round;seen=next.frame;
       if(link.reconnecting){
         if(!me)return fail('Your seat is no longer available. Rejoin the squad.','session expired');
@@ -146,6 +175,7 @@ export function serverLink(){
     }
   };
   window.addEventListener('pagehide',close);
+  window.addEventListener('online',online);
   queueMicrotask(()=>{if(!closed){link.readyState=1;link.onopen?.()}});
   return link;
 }

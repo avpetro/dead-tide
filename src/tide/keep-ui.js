@@ -195,10 +195,9 @@ export function keepHint(s,p,solid,blocked){
   if(busy)return (choices.length?key('E')+'Repair  ·  ':'')+status(u)+'  /  In use';
   const upgrade=keepCatalog[u.kind].upgrades[u.level||0];
   const manage=choices.length?key('E')+(u.hp<u.max?'Repair / manage':upgrade?'Upgrade':'Manage'):'Max tier';
-  const left=s.banks?.[q.index]?.[0]||0;
-  if(u.kind==='sentry')return manage+'  /  '+status(u)+'<small>'+
-    (left?left+(left===1?' round left':' rounds left'):'Recharges next wave')+'</small>';
+  if(u.kind==='sentry')return manage+'  /  '+status(u)+'<small>'+keepCatalog.sentry.detail+'</small>';
   if(q.type==='field')return manage+'  /  '+status(u);
+  const left=s.banks?.[q.index]?.[0]||0;
   const mount=left?nearPost(p,arenaFor(s.map),solid,s.keep)?.index===q.index?
     key('P')+'Mount':'Move closer to mount':'Recharges next wave';
   return mount+'  ·  '+manage+'<small>'+status(u)+'  ·  '+left+(left===1?' charge':' charges')+'</small>';

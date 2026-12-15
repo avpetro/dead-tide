@@ -642,14 +642,13 @@ export function makeKeepFX(scene){
       if(low)danger.scale.setScalar(view.steady?1:1+.03*Math.sin(t*6));
       if(kind==='sentry'){
         m.flash=Math.max(0,m.flash-dt);
-        const head=m.model.head,on=!!state.banks?.[q.index]?.[0];
-        head.lights.visible=on||m.flash>0;
+        const head=m.model.head;
         m.model.spark.visible=!view.steady&&m.flash>.364;
         if(!m.flash){
-          const idle=on&&!view.steady?Math.sin(clock*.79+q.index)*.68:0;
+          const idle=view.steady?0:Math.sin(clock*.79+q.index)*.68;
           const k=view.steady?1:1-Math.exp(-dt*4);
           head.rotation.y+=k*Math.atan2(Math.sin(idle-head.rotation.y),Math.cos(idle-head.rotation.y));
-          head.rotation.x+=k*((on?.14:.45)-head.rotation.x);
+          head.rotation.x+=k*(.14-head.rotation.x);
         }
       }
       if(!near||!low||d>(u.attacked?16:7))continue;

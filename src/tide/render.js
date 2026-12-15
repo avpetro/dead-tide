@@ -79,7 +79,25 @@ export function releaseShadows(scene){
     shadow.needsUpdate=true;
   });
 }
-export async function graphics(){
+// Three restores its own context first. Suspend the entire draw pass
+// (including the offscreen targets) until that restoration is complete.
+export function watchGraphics(canvas,restore,changed){
+  let lost=false;
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    if(lost)return;
+    lost=true;
+    changed?.(true);
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    if(!lost)return;
+    lost=false;
+    restore();
+    changed?.(false);
+  });
+  return ()=>lost;
+}
+export async function graphics(onGraphicsChange){
   await document.fonts.load('44px Anton');
   await prepareActors();
   const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,powerPreference:'high-performance',alpha:false});
@@ -88,6 +106,18 @@ export async function graphics(){
   renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   const lens=createLens(),pass=createCameraPass(T,renderer);
+  const lost=watchGraphics(renderer.domElement,()=>{
+    // Recover at the smallest memory budget for this session.
+    renderer.setRenderTarget(null);
+    setQuality(0);
+  },suspended=>{
+    if(suspended){
+      // Retire these targets on the old context, before Three rebuilds it.
+      pass.reset(true);
+      releaseShadows(scene);
+    }
+    onGraphicsChange?.(suspended);
+  });
   const rig=new ChestRig();
   let curve=0,hall,pin=0;
   const cam=new T.PerspectiveCamera(baseFov,innerWidth/innerHeight,.052,290);
@@ -157,6 +187,7 @@ export async function graphics(){
     renderer.shadowMap.needsUpdate=true;
   }
   function resize(){
+    if(lost())return;
     // Cap the real pixel count as well as pixel ratio. A laptop on a
     // high-DPI monitor must not allocate a 6K HDR target by accident.
     const base=Math.min([.9,1.16,1.45,1.88][mode],Math.max(devicePixelRatio,[1,1,1.18,1.35][mode]),
@@ -281,6 +312,7 @@ export async function graphics(){
   }
   const frustum=new T.Frustum(),matrix=new T.Matrix4(),bounds=new T.Sphere();
   function draw(dt,state,p,ctrl,solid){
+    if(lost())return;
     select(state.map||'pier');
     if(rig.actor!==undefined&&rig.actor!==p.id){
       pin=ads=recoil=gesture=progress=shake=0;activeReload=null;activeGun=null;
@@ -527,5 +559,5 @@ export async function graphics(){
     const p={x,y:0,z,floor:0,id:'test',hp:100,speed:0,gun:'spark',loadout:[{id:'spark',mag:14}]};
     draw(.01,{map,age:0,players:[p],enemies:[{id:0,x:0,z:2,yaw:0,kind:'walker',burning:true},{id:1,x:1,z:-5,yaw:0,kind:'walker'}],items:[],wires:[],ruins:[],supports:[],flying:[],lures:[]},p,{pitch:0,yaw:0,aim:false});reset();
   }
-  return {draw,event,reset,setQuality,warm,select,camera:cam,get distortion(){return curve}}
+  return {draw,event,reset,setQuality,warm,select,camera:cam,get lost(){return lost()},get distortion(){return curve}}
 }

@@ -98,7 +98,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.2 • '+arena.name;
+  document.title='Dead Tide v1.3 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -422,7 +422,27 @@ function prepareDistrict(){
     return false;
   }
 }
-const loading=graphics().then(g=>{engine=g;engine.setQuality(quality,prioritize);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')});
+function clearGraphicsInput(){
+  keys.clear();shortTaps.clear();runLatch=crouchToggle=false;lastForward=-Infinity;
+  if(p)resetLifeControls(ctrl,p);
+}
+function graphicsChanged(lost){
+  if(!lost){
+    quality=0;
+    if($('quality')){
+      $('quality').value=quality;
+      $('autoPixels').hidden=true;
+      dialog.querySelector('.dt-quality-info').textContent='Graphics restored in Performance mode for this session.';
+    }
+  }
+  if(!live||socket?.reconnecting)return;
+  // Keep the squad socket and its heartbeats alive, with no stale controls.
+  clearGraphicsInput();
+  acc=0;last=performance.now();
+  notice(lost?'Restoring graphics…':'Graphics restored  ·  Performance mode',lost?Infinity:3500);
+  $('notices').hidden=false;
+}
+const loading=graphics(graphicsChanged).then(g=>{engine=g;engine.setQuality(quality,prioritize);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')});
 status('Loading arena');
 async function connect(mode,c,capacity,discover=false){
   if(opening||socket)return;
@@ -480,7 +500,7 @@ async function connect(mode,c,capacity,discover=false){
   };
   if(dedicated){
     ws.onpacket=receive;
-    ws.onreconnecting=({attempt})=>{
+    ws.onreconnecting=({attempt,seconds})=>{
       if(socket!==ws)return;
       if(attempt===1){
         // Keep the session and look direction, but freeze local prediction and
@@ -492,7 +512,7 @@ async function connect(mode,c,capacity,discover=false){
         toggleAudio();
       }
       status('Reconnecting');
-      notice('Rejoining your squad  ·  Attempt '+attempt,21000);
+      notice('Rejoining squad  ·  Attempt '+attempt+'  ·  '+seconds+'s left to retry',76000);
       $('notices').hidden=false;
     };
     ws.onresumed=info=>{
@@ -779,6 +799,7 @@ function step(early=false){
   if(!p.hp){ctrl.board=keys.has('Tab');shortTaps.clear();if(socket?.advance)update(socket.advance());return}
   const on=screen==='play';
   if(!on&&solo)return;
+  if(engine.lost)clearGraphicsInput();
   if(emotes.active)ctrl.aim=ctrl.fire=ctrl.tap=false;
   ctrl.crouch=wantsCrouch();ctrl.sprint=wantsSprint();ctrl.board=keys.has('Tab');
   const turn=DT*(ctrl.lookScale||1);
@@ -808,7 +829,7 @@ let hudTime=0,frames=0,fpsTime=0,inputDelay=0;
 function frame(now){
   requestAnimationFrame(frame);
   const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.15,elapsed);last=now;
-  if(!live||!p||socket?.reconnecting||(screen==='pause'&&solo))return;
+  if(!live||!p||socket?.reconnecting||engine.lost||(screen==='pause'&&solo))return;
   if(hostedPage&&!solo)acc=networkClock.pump();
   else {acc+=dt;while(acc>=DT&&live){acc-=DT;step()}}
   if(screen==='play'){

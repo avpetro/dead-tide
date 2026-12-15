@@ -28,7 +28,7 @@ function fieldItem(kind,name,cost,upgrades,capacity){
   return {name,cost,upgrades,capacity,max,detail:fieldDetail(kind,max)};
 }
 export const keepCatalog={
-  sentry:{name:'Sentry',cost:1450,upgrades:[1100,1800],max:220,limit:120,detail:'Automatic · 120 rounds per wave'},
+  sentry:{name:'Sentry',cost:1450,upgrades:[1100,1800],max:220,detail:'Automatic · Unlimited ammo'},
   minigun:{name:'Minigun',cost:425,upgrades:[325,550],max:280,limit:160,detail:'Mount with P · 160 shots per wave'},
   comet:{name:'Comet',cost:675,upgrades:[500,850],max:250,limit:8,detail:'Mount with P · 8 bursts per wave'},
   wire:fieldItem('wire','Barbed wire',125,[250,500,1000,1900],[45,100,180,300,500]),
@@ -75,8 +75,9 @@ export function keepChoices(site,keep,p){
   const level=unit.level||0,cost=keepCatalog[unit.kind].upgrades[level];
   if(cost){
     const {max,limit}=defenseStats(unit.kind,level+1);
-    const detail=limit?'Full '+max+' HP · '+limit+(unit.kind==='comet'?' charges':' rounds')+' · +25% base damage':
-      fieldDetail(unit.kind,max)+' · Full repair';
+    const detail=site.type==='field'?fieldDetail(unit.kind,max)+' · Full repair':
+      'Full '+max+' HP · +25% base damage · '+(unit.kind==='sentry'?'Unlimited ammo':
+      limit+(unit.kind==='comet'?' charges':' rounds'));
     out.push({id:'upgrade'+(level+1)+'-'+unit.kind,name:'Upgrade to tier '+(level+2),cost,detail});
   }
   out.push({id:'remove',name:'Dismantle',cost:0,detail:'Builder only · no refund'});
