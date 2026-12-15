@@ -20,7 +20,7 @@ export function impactFace(point,arena,bars){
   for(const list of [arena.fixed,arena.bars,arena.floors]){
     for(let j=0;j<list.length;j++){
       const b=list[j];
-      if(x<b.x0-best||x>b.x1+best||z<b.z0-best||z>b.z1+best)continue;
+      if(x<b.x0-best||x>b.x1+best||z<b.z0-best||z>b.z1+best||b.walkOnly)continue;
       const low=b.bottom||0,high=low+b.h;
       if(y<low-best||y>high+best||b.disabled||list===arena.bars&&bars?.[j]===0)continue;
       const dx=Math.abs(x-b.x0),ex=Math.abs(x-b.x1);

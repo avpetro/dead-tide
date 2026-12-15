@@ -16,11 +16,11 @@ export function generatorTarget(g,e,t,d){
   return faceOf(e);
 }
 export function attackCore(g,e,t){
-  if(e.crossing||!inReach(e)||!clear(e,t,0,g.solid))return false;
+  const c=g.core;
+  if(!c||e.crossing||!inReach(e)||!clear(e,t,0,g.solid))return false;
   e.speed=0;e.yaw=Math.atan2(-e.x,-e.z);
   if(e.cool>0)return true;
   e.attack=.42;e.cool=g.buffs.freeze>0?2.2:1.25;e.victim=null;
-  const c=g.core;
   const loss=(e.kind==='brute'?30:12)+Math.min(14,Math.floor(g.wave/2));
   c.hp=Math.max(0,c.hp-loss);c.hit=g.age;
   if(g.age-c.warning>5){

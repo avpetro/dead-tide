@@ -11,6 +11,27 @@ function rect(x,z,w,d){
   return {x,z,w,d,x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};
 }
 
+// Keep the same concrete treads and stepped masonry in the renderer and
+// the 3D collision survey. Walking still uses a smooth ramp and side rails.
+function stairs(b){
+  const s=b.stair,count=20,depth=s.d/count;
+  s.steps=[];s.curbs=[];
+  for(let i=0;i<count;i++){
+    const h=(i+1)*upper/count;
+    s.steps.push({...rect(s.x,s.z0+(i+.5)*depth,s.w,depth),bottom:0,h});
+  }
+  for(const wall of b.pieces){
+    if(wall.kind!=='stairwall'||wall.w>wall.d)continue;
+    wall.walkOnly=true;
+    for(let i=1;i<count;i+=2){
+      const rise=s.steps[i].h;
+      s.curbs.push({...rect(wall.x,s.z0+i*depth,wall.w,2*depth),
+        bottom:0,h:i===count-1?rise-.08:rise,rise});
+    }
+  }
+  return [...s.steps,...s.curbs];
+}
+
 // Workstations follow existing walls, leaving the entire east aisle clear.
 function interiors({b,prop}){
   const local=v=>v+13,edge=12.66;
@@ -36,6 +57,7 @@ export function keepPlan(){
   const home=building('Blackpine Station',-13,13,-13,13,1,1,6,9,1,3,8);
   const {b,face}=home;
   a.hall=b;
+  a.lids=stairs(b);
   a.goal=[0,2];
   a.bridges=[];a.openings=[];a.breaches=[];a.streetFinds=[];
   a.starts=[[0,4.5],[-2,5],[2,5],[-1.4,7],[1.4,7]];

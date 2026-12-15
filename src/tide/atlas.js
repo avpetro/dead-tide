@@ -347,8 +347,8 @@ function keepLayout(a,s,level,p){
     keepMark(x,y,codes[u?.kind]||'+',color,!u);
     if(u&&u.hp<u.max){rect(x-10,y+10,20,3,ink);rect(x-10,y+10,20*u.hp/u.max,3,color)}
   }
-  if(level==='1F')keepMark(C,C,'G',core?.underAttack||core?.hp<350?orange:gold);
-  else keepMark(xy(a.hall.hatch.x),xy(a.hall.hatch.z),roofView?'↓':'↑',amber);
+  if(level!=='1F')keepMark(xy(a.hall.hatch.x),xy(a.hall.hatch.z),roofView?'↓':'↑',amber);
+  else if(!s||core)keepMark(C,C,'G',core?.underAttack||core?.hp<350?orange:gold);
   if(!s)return;
   for(const drone of state.drones||[]){
     const q=dronePose(drone,s.age);
@@ -409,7 +409,13 @@ function keepLegend(a){
   text('D  Helicopter drop     H  Drones',694,441,'15px Cond',violet);
 }
 function keepStatus(s){
-  const hp=s.core?.hp??1000,color=s.core?.underAttack||hp<350?orange:mint;
+  if(!s.core){
+    const alive=s.players.filter(q=>q.hp>0).length;
+    text('Stay alive',693,152,'18px Cond',paper);
+    text(alive+'/'+s.players.length+' STANDING',925,152,'13px Mono',mint,'right');
+    return;
+  }
+  const hp=s.core.hp,color=s.core.underAttack||hp<350?orange:mint;
   keepMark(704,152,'G',color);
   text('Generator · 1F',723,150,'18px Cond',paper);
   text(hp+'/1000',925,151,'13px Mono',color,'right');

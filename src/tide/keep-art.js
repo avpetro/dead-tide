@@ -198,21 +198,20 @@ function ladderRails(k,h,indoor=false){
 function stairs(k,s,light){
   const {box,cyl,at,rod}=k;
   at(s.x,0,s.z,0,()=>{
-    for(let i=0;i<20;i++){
-      const y=(i+1)*.19,z=-4+(i+.5)*.4;
-      box(0,y*.5,z,s.w,y,.4,0x9a9287,'cement');
-      box(0,y,z,s.w,.026,i===19?.4:.419,0xb8b3a5,'cement');
-      box(0,y+.009,z-.2,s.w,.028,.046,ochre,'trim');
+    for(const step of s.steps){
+      const {h:y,d}=step,z=step.z-s.z;
+      box(0,y*.5,z,s.w,y,d,0x9a9287,'cement');
+      box(0,y,z,s.w,.026,step===s.steps.at(-1)?d:d+.019,0xb8b3a5,'cement');
+      box(0,y+.009,z-d/2,s.w,.028,.046,ochre,'trim');
+    }
+    for(const curb of s.curbs){
+      const x=curb.x-s.x,z=curb.z-s.z;
+      box(x,curb.h/2,z,curb.w,curb.h,curb.d,ash,'ashlar');
+      cyl(x,curb.rise+.39,z,.036,.98,iron,'iron',7);
+      cyl(x,4.28,z,.037,.96,iron,'iron',7);
     }
     for(const side of sides){
       const x=(s.w/2+.1)*side;
-      for(let i=0;i<10;i++){
-        const h=(i+1)*.38;
-        const curb=i===9?h-.08:h;
-        box(x,curb/2,-3.6+i*.8,.2,curb,.8,ash,'ashlar');
-        cyl(x,h+.39,-3.6+i*.8,.036,.98,iron,'iron',7);
-        cyl(x,4.28,-3.6+i*.8,.037,.96,iron,'iron',7);
-      }
       rod([x,.98,-4],[x,4.78,4],.047,ochre,'trim');
       for(const y of [3.9,4.32,4.76])box(x,y,0,.159,.095,8.2,y>4.7?ochre:iron,'iron');
     }

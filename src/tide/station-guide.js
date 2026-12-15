@@ -47,8 +47,8 @@ const drop=sites.find(q=>q.type==='drop');
 // Select one task at a time. An urgent repair takes precedence over the
 // standing radio prompt, but a delivery remains marked until collected.
 export function stationGuide(s,p,a){
-  const k=s.keep,hp=Math.ceil((s.core?.hp??1000)/10);
-  const urgent=s.core?.underAttack||hp<=30;
+  const k=s.keep,hp=s.core?Math.ceil(s.core.hp/10):null;
+  const urgent=hp!==null&&(s.core.underAttack||hp<=30);
   let active=0,worst,priority=0;
   for(const [i,u] of k.units.entries()){
     if(!u)continue;

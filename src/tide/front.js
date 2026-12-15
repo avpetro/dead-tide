@@ -9,7 +9,7 @@ const $=id=>document.getElementById(id);
 const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
-  fortress:['Northern woods','After midnight','Raise the drawbridges, launch drone patrols and protect the generator until your last stand.'],
+  fortress:['Northern woods','After midnight','Hold the station against endless waves from the woods. Start with $1,100 per survivor.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
   town:['Fountain square','Sundown','Carry medicine through market alleys. Protect the courier.'],
@@ -17,7 +17,7 @@ const labels={
   pier:['Cargo terminal','High tide','Open cargo gates to cut a path through the container yards.']
 };
 const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
-let district='ashfield';
+let district='ashfield',protectGenerator=stored('protect-generator','1')!=='0';
 const terrain={fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
 const districtPatch={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 const difficultyInfo={
@@ -80,7 +80,11 @@ function describe(){
   const station=arena.id==='fortress';
   $('dt-district').textContent=arena.name;
   $('dt-size').hidden=path!=='host'||station;
-  $('dt-run-desc').previousElementSibling.hidden=station;
+  $('dt-runs').hidden=station;
+  const toggle=$('dt-generator');
+  toggle.hidden=!station;
+  toggle.setAttribute('aria-checked',String(protectGenerator));
+  toggle.querySelector('b').textContent=protectGenerator?'On':'Off';
   $('dt-tier').hidden=weekly;
   $('dt-weeks').hidden=!weekly;
   $('dt-weeks').disabled=!weekly;
@@ -89,9 +93,9 @@ function describe(){
     (hunt?'':(mode==='fortress'?parseInt(entry[1])+6+'s':entry[1])+' to resupply · ')+entry[2];
   $('dt-run-desc').textContent=weekly?arena.name+' · '+entry[0]+' · 8 waves':
     hunt?'Fight a boss now. Rematches rotate all three.':
-    mode==='fortress'?'Endless defense  ·  $1,100 per survivor':
+    station?(protectGenerator?'Survive each wave and keep the generator running.':'The run ends only when all survivors die.'):
     mode==='endless'?'Hold a new building each wave. No extraction.':'Hold a building each wave. Extract after eight.';
-  const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt)||{};
+  const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt,protectGenerator)||{};
   p.querySelector('span').textContent=s.badges?.length?'Records · '+s.badges.length:'Records';
 }
 function pickWeek(offset){
@@ -175,7 +179,9 @@ function setup(options){
       '<div class="dt-map-head"><h2>Choose a map</h2><button id="dt-open-map" type="button">Floor plans '+svg('next')+'</button></div></div>'+
     '<div class="dt-brief">'+
       '<div><h3 id="dt-district"></h3><p id="dt-map-intel"></p></div>'+
-      '<div>'+title('01','Mode')+'<div class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>modes[id])+'</div><p id="dt-run-desc"></p></div>'+
+      '<div>'+title('01','Mode')+'<div id="dt-runs" class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>modes[id])+'</div>'+
+      '<button id="dt-generator" type="button" role="switch" aria-checked="true" aria-describedby="dt-run-desc" hidden>Protect the generator<b aria-hidden="true"></b></button>'+
+      '<p id="dt-run-desc"></p></div>'+
       '<div>'+title('02','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier" class="dt-front-tabs" role="group" aria-label="Difficulty">'+buttons('tier',difficultyInfo,(id,i)=>'<i aria-hidden="true">'+'<b></b>'.repeat(i+1)+'</i>'+difficultyInfo[id][0])+'</div>'+
       '<select id="dt-weeks" hidden aria-label="Challenge week"></select><p id="dt-tier-desc"></p></div>'+
       '<div>'+title('03','Support kit <span class="dt-hotkey">T</span>')+'<div id="dt-kits" class="dt-front-tabs" role="group" aria-label="Starting support kit">'+buttons('dtkit',Object.fromEntries(kitOrder.map(k=>[k,1])),id=>svg(id)+fieldKits[id].name)+'</div><p id="dt-kit-desc"></p></div>'+
@@ -186,7 +192,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.0</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.1</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
@@ -203,7 +209,11 @@ function setup(options){
     if(shell.classList.contains('busy'))return;
     const b=event.target.closest('button');if(!b)return;
     const {expedition,tier,dtkit,view}=b.dataset;
-    if(view){
+    if(b.id==='dt-generator'&&arena.id==='fortress'){
+      protectGenerator=!protectGenerator;
+      save('protect-generator',protectGenerator?'1':'0');
+      handlers.click();describe();
+    }else if(view){
       handlers.click();
       if(view==='back')back();
       else if(view==='coop')navigate('coop');
@@ -237,10 +247,14 @@ function select(next,isHunt=false){
   describe();
 }
 function selection(){
-  return {kit,difficulty,weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress'};
+  return {kit,difficulty,weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress',
+    ...(arena?.id==='fortress'?{protectGenerator}:{})};
+}
+function generatorLabel(opts){
+  return opts?.protectGenerator===false?'Generator off':'Generator on';
 }
 function settingsLine(a,opts,isHunt){
-  const run=a.id==='fortress'?'Fortress':opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
+  const run=a.id==='fortress'?generatorLabel(opts):opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
   return [a.name,run,(difficultyInfo[opts?.difficulty]||difficultyInfo.survival)[0]].join(' · ');
 }
 function form(){
@@ -276,12 +290,14 @@ function openStats(){
     const allBadges=new Set();
     for(const b of modal.querySelectorAll('[data-levels]'))b.setAttribute('aria-pressed',String(b.dataset.levels===tier));
     tbody.replaceChildren();badges.replaceChildren();
-    for(const id of ids){
+    for(const id of ids)for(const protect of id==='fortress'?[true,false]:[true]){
       if(hunt&&id==='fortress')continue;
-      const row=document.createElement('tr'),record=handlers.records?.(id,tier,hunt)||{};
-      if(id===arena.id)row.classList.add('dt-chosen');
+      const row=document.createElement('tr'),record=handlers.records?.(id,tier,hunt,protect)||{};
+      if(!protect&&protectGenerator&&!record.runs)continue;
+      if(id===arena.id&&(id!=='fortress'||protect===protectGenerator))row.classList.add('dt-chosen');
       const wave=hunt?'—':record.wave||'—';
-      for(const v of [arenaFor(id).name,record.runs||0,record.wins||0,wave,prettyTime(record.time)]){
+      const name=id==='fortress'?'Blackpine · '+generatorLabel({protectGenerator:protect}):arenaFor(id).name;
+      for(const v of [name,record.runs||0,record.wins||0,wave,prettyTime(record.time)]){
         const cell=document.createElement('td');cell.textContent=v;row.append(cell);
       }
       for(const badge of record.badges||[])allBadges.add(badge);
@@ -314,4 +330,4 @@ function openStats(){
   };
   modal.onclose=()=>modal.remove();modal.showModal();
 }
-export const front={setup,select,selection,form,navigate,back,settingsLine,setKit:pickKit};
+export const front={setup,select,selection,form,navigate,back,settingsLine,generatorLabel,setKit:pickKit};

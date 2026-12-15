@@ -77,7 +77,8 @@ export function draw(game,salt,index=game.spawned,wave=game.wave){
 export function waveCard(game,n){
   if(game.hunt)return hunt;
   if(game.arena?.id==='fortress'){
-    if(n===1)return {...cards[0],name:'Out of the pines',hint:'Protect the generator on 1F. Watch all four approaches'};
+    if(n===1)return {...cards[0],name:'Out of the pines',hint:game.options?.protectGenerator===false?
+      'Stay alive. Watch all four approaches':'Protect the generator on 1F. Watch all four approaches'};
     if(n===6)return {...cards[5],name:'Under siege',hint:'Watch the roof and repair damaged defenses'};
   }
   if(n<=8)return cards[Math.max(0,n-1)];

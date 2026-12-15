@@ -536,6 +536,7 @@ function arena(id,name){
   const machines=stations.filter(s=>s.id==='forge').map(({x,z})=>({kind:'machine',x,z,w:1.3,d:1.3,h:2.25,x0:x-.65,x1:x+.65,z0:z-.65,z1:z+.65}));
   machines.push({kind:'alarm',x:alarm.x,z:alarm.z,w:.66,d:.66,h:1.48,x0:alarm.x-.33,x1:alarm.x+.33,z0:alarm.z-.33,z1:alarm.z+.33});
   const fixed=[...blocks.filter(b=>b.kind!=='barricade'),...machines];
+  for(const b of fixed)if(b.kind==='stairrail')b.walkOnly=true;
   const decks=survey(id,houses,fixed,stations);
   decks.bridges=layout.bridges||[];
   for(const link of decks.bridges)floors.push({...link,link,h:.18,bottom:storey-.18});
@@ -571,6 +572,9 @@ Object.defineProperty(arenas,'fortress',{get:()=>keepArena??=arena('fortress','B
 export function solids(a,hp,windowBoards=[]){
   const bars=a.bars.filter((b,i)=>!b.disabled&&(hp?.[i]??(b.openInitially?0:100))>0);
   const solid=layers(a.fixed.concat(bars),a.houses,a.climbs,a.ramps,a);
+  // Walking, navigation and vaults use their own full-height layers.
+  // 3D traces use this flat list plus arena.floors, including real steps.
+  for(let i=solid.length-1;i>=0;i--)if(solid[i].walkOnly)solid.splice(i,1);
   if(a.id==='fortress')solid.windowBase=solid.length;
   syncWindowPanels(solid,windowBoards);
   return solid;

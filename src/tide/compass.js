@@ -70,10 +70,11 @@ export function overlay(s,p,view,arena,cam,hidden){
   if(keep){
     guide=stationGuide(s,p,arena);
     const {hp,active,urgent,info}=guide;
-    set(target,'Generator '+hp+'% · '+active+'/8 roof pads');
+    const objective=hp===null?'Stay alive':'Generator '+hp+'%';
+    set(target,objective+' · '+active+'/8 roof pads');
     set(goal,info);
-    bar.style.width=hp+'%';
-    bar.style.background=urgent?'#ff795d':hp<70?'#ffcc4e':'#7df6cc';
+    bar.style.width=(hp??active/8*100)+'%';
+    bar.style.background=urgent?'#ff795d':hp!==null&&hp<70?'#ffcc4e':'#7df6cc';
   }else if(hold){
     const prep=s.phase==='break';
     set(target,(hold.hp?(prep?'Next · ':'Hold · '):'Lost · ')+hold.name+(hold.hp?' · +$'+hold.prize:''));

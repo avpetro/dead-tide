@@ -16,7 +16,7 @@ export function weekly(offset=0){
   for(const c of id)seed=Math.imul(seed^c.charCodeAt(0),16777619);
   return {id,map,title,description,difficulty,seed:seed>>>0};
 }
-export function roomOptions(m,map,hunt){
+export function roomOptions(m,map,hunt,seed){
   if(!hunt&&typeof m.weekly==='string'){
     for(let i=0;i>-4;i--){
       const event=weekly(i);
@@ -25,5 +25,7 @@ export function roomOptions(m,map,hunt){
     }
   }
   const difficulty=['siege','nightmare'].includes(m.difficulty)?m.difficulty:'survival';
-  return {difficulty,weekly:'',seed:Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
+  const options={difficulty,weekly:'',seed:seed??Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
+  if(map==='fortress')options.protectGenerator=m.protectGenerator!==false;
+  return options;
 }

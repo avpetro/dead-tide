@@ -90,22 +90,25 @@ const svg=i=>'<svg><use href="#'+i+'"></use></svg>';
 const btn=(act,txt,prime=false)=>'<button type="button" data-do="'+act+'" class="action '+(prime?'primary':'')+'">'+txt+'</button>';
 const back='<button type="button" class="back" data-do="home">← &nbsp; Back</button>';
 const heading=(tag,txt)=>'<div class="eyebrow"><b class="slashes"></b>'+tag+'</div><h2>'+txt+'</h2>';
-function showSelection(){
+function bestKey(options){
+  return 'best-'+arena.id+(arena.id==='fortress'&&options?.protectGenerator===false?'-no-generator':'');
+}
+function showSelection(options){
   shell.classList.toggle('town',arena.id==='town');
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.0 • '+arena.name;
+  document.title='Dead Tide v1.1 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
   $('modehint').textContent='$'+(arena.id==='fortress'?1100:startingCredits(hunt)).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
     arena.id==='fortress'?'B to find the radio   ·   E to order':'B to find '+storeFor(arena).name+'   ·   E to trade');
   const record=Number(saved('hunt-'+arena.id,0));
-  best=Number(saved('best-'+arena.id,arena.id==='pier'?saved('best',0):0));
+  front.select(arena,hunt);
+  best=Number(saved(bestKey(options||front.selection()),arena.id==='pier'?saved('best',0):0));
   $('recordtype').textContent=hunt?'Fastest hunt':'Best wave';
   $('best').textContent=hunt?(record?record.toFixed(1)+'s':'—'):(best?String(best).padStart(2,'0'):'—');
-  front.select(arena,hunt)
 }
 function modeName(){return arena.id==='fortress'?'Fortress':hunt?'Boss Hunt':'Survival'}
 function titleWear(){
@@ -159,7 +162,9 @@ function showDialog(type){
         ['Locate '+storeFor(arena).name,'B'],['Trade, build or order supplies','E'],['Sights & magazines','Attachments tab'],
         ['Upgrade current slot','U'],['Armor, speed, ammo in shop','I / G / T'],['Close shop','B or Esc']]]
     ];
-    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?'The run ends when the 1F generator breaks or every survivor dies. Hold E at a wheel to raise or repair a drawbridge. K boards windows and reinforces intact defenses. Use E at circles to build or upgrade, at H to launch drones and at the radio to order supplies. Collect at D on the roof. Jump the stair rail with Space.':
+    const tip=hunt?'Boss Hunt starts with a short countdown. Take down the boss before the squad falls.':arena.id==='fortress'?
+      ((state?.options??front.selection()).protectGenerator===false?'Generator protection is off. The run ends when every survivor dies.':
+        'The run ends when the 1F generator breaks or every survivor dies.')+' Hold E at a wheel to raise or repair a drawbridge. K boards windows and reinforces intact defenses. Use E at circles to build or upgrade, at H to launch drones and at the radio to order supplies. Collect at D on the roof. Jump the stair rail with Space.':
       !front.selection().weekly?'Hold the marked building on any floor or roof for at least two thirds of the wave and the final kill. E at the supply case gives a free refill each wave.':{
       ashfield:'Stay on a marked porch to save the house. The other streets lose board strength.',
       vesper:'At the lit panel choose 4 for lift access, 5 for light and a damage boost or 6 for stronger shutters. J rides the lift between panels.',
@@ -502,7 +507,7 @@ async function connect(mode,c,capacity,discover=false){
 }
 function update(s,restored=false){
   if(!state||arena.id!==s.map||hunt!==!!s.hunt){
-    hunt=!!s.hunt;arena=arenaFor(s.map);showSelection();
+    hunt=!!s.hunt;arena=arenaFor(s.map);showSelection(s.options);
   }
   if(s.phase!=='lobby'&&(!live||arena.id!==state?.map)&&!prepareDistrict())return;
   const districtNow=district(s.map,s.ruins);
@@ -539,7 +544,7 @@ function update(s,restored=false){
     show('play');toggleAudio();last=performance.now();
     if(!locked&&document.pointerLockElement!==world)notice(manual?'Move the mouse or use the arrow keys':'Click to capture the mouse',4000)
   }
-  if(!hunt&&s.wave>best){best=s.wave;save('best-'+arena.id,best);$('best').textContent=String(best).padStart(2,'0')}
+  if(!hunt&&s.wave>best){best=s.wave;save(bestKey(s.options),best);$('best').textContent=String(best).padStart(2,'0')}
   logStep(s);
   if(!solo&&pending.length){
     // Time from sending a control to receiving host confirmation. This

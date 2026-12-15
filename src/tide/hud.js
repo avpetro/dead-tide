@@ -291,9 +291,11 @@ export function feedback(e,p,s,me=p){
     if(e.action!=='order'&&(!e.paid||!s.events?.some(q=>q.type==='cargo'&&!q.paid&&q.action===e.action)))
       sound(e.action==='collect'?'pickup':'beacon',.78);
   }
-  if(e.type==='breachCore'){notice('Generator under attack  ·  1F',2700);sound('klaxon',.9)}
-  if(e.type==='mendedCore'){notice('Generator repaired  ·  '+Math.ceil(e.hp/10)+'%');sound('mend')}
-  if(e.type==='blackout')sound('shock');
+  if(s.core){
+    if(e.type==='breachCore'){notice('Generator under attack  ·  1F',2700);sound('klaxon',.9)}
+    if(e.type==='mendedCore'){notice('Generator repaired  ·  '+Math.ceil(e.hp/10)+'%');sound('mend')}
+    if(e.type==='blackout')sound('shock');
+  }
   const pan=q=>clamp(((q.x-p.x)*Math.cos(p.yaw)-(q.z-p.z)*Math.sin(p.yaw))/Math.max(1,dist(p,q)),-1,1);
   if(e.type==='start'){lastGateSound.length=0;rumbleCycle=-1;red=step=0;noticeUntil=bannerUntil=0;reloadKey=null}
   if(e.type==='horror'&&e.kind==='wretch'&&e.act==='rage'){
