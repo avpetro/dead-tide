@@ -17,7 +17,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.4',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.5',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -273,6 +273,7 @@ export class SquadRoom extends DurableObject {
     const p=old?.p||this.game.add(key(12),cleanName(m.name),m.kit,m.finish,m.character);
     if(!p)return this.drop(link,'This room is full.');
     link.wire=m.wire===2?2:1;
+    link.canker=m.canker===true;
     link.p=p;clearTimeout(link.deadline);
     link.recovery=resume||m.recovery===true;
     if(link.recovery)link.token=key(32);
@@ -342,6 +343,13 @@ export class SquadRoom extends DurableObject {
       return;
     }
     if(m.round!==this.round||!active(this.game))return;
+    if(m.type==='difficulty'){
+      if(apply(this.game,link.p,m)){
+        this.nextSave=0;
+        this.listRoom();
+      }
+      return;
+    }
     if(m.type==='mark'||m.type==='interact'||m.type==='emote'||m.type==='ready')apply(this.game,link.p,m);
     if(input){
       const p=link.p;
@@ -424,7 +432,8 @@ export class SquadRoom extends DurableObject {
     s.dedicated=true;
     s.round=this.round;
     s.frame=++this.frame;
-    const world=roomSnapshot(s,encodeHorde(s.enemies));
+    const current=roomSnapshot(s,encodeHorde(s.enemies));
+    let legacy;
     const packets=new Map();
     for(const link of this.links.values()){
       if(!link.p)continue;
@@ -440,19 +449,28 @@ export class SquadRoom extends DurableObject {
       // coalescing old positions until this guest acknowledges another frame.
       if(active(this.game)&&link.base&&link.base.frame-link.seen>=16&&
          link.base.round===this.round&&this.frame-link.base.frame<8){
-        link.backlog.push(...world.events);
+        link.backlog.push(...current.events);
         if(link.backlog.length>350)link.backlog.splice(0,link.backlog.length-350);
         continue;
       }
       // Per-connection baselines on an ordered stream. Healthy peers share
       // the same serialized payload, even in a mixed-version room.
+      // A tab opened on v1.4 cannot decode the Bloom flag. Keep its
+      // baseline separate until the player reloads for the new models.
+      let world=current;
+      if(!link.canker){
+        legacy??=s.enemies.some(e=>e.kind==='canker')?
+          {...current,enemies:encodeHorde(s.enemies.map(e=>e.kind==='canker'?{...e,kind:'brute'}:e))}:current;
+        world=legacy;
+      }
       let group=packets.get(link.base);
       if(!group){group={};packets.set(link.base,group)}
-      let packet=group[link.wire];
+      const format=link.wire+(world===current?0:2);
+      let packet=group[format];
       const encode=msg=>JSON.stringify(link.wire===2?packFrame(msg):msg);
       if(!packet){
         const msg=directFrame(link.base,world,link.wire===2?200:40);
-        packet=group[link.wire]={msg,raw:encode(msg)};
+        packet=group[format]={msg,raw:encode(msg)};
       }
       try{
         link.socket.send(link.backlog.length?
@@ -467,7 +485,7 @@ export class SquadRoom extends DurableObject {
   // results, and its name is a one-way digest in a separate room namespace.
   async track(game,s){
     const team=(game.op?.team||[]).slice(0,12).map(q=>q.toLowerCase()).sort();
-    const identity=[team,s.map,s.hunt,s.options.difficulty,s.options.endless,s.options.weekly];
+    const identity=[team,s.map,s.hunt,s.options.recordDifficulty||s.options.difficulty,s.options.endless,s.options.weekly];
     if(s.map==='fortress'&&s.options.protectGenerator===false)identity.push('no-generator');
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(identity)));
     const code=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
