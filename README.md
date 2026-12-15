@@ -1,4 +1,4 @@
-# Dead Tide v1.3
+# Dead Tide v1.4
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -6,7 +6,7 @@ A first-person survival game for one to four players. Defend Blackpine Station, 
 
 ## Blackpine Station
 
-Choose **Play solo → Blackpine Station → Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $1,100 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
+Choose **Play solo → Blackpine Station → Start solo**. To defend with friends, choose **Play co-op → Host private → Blackpine Station → Create private lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
@@ -29,6 +29,20 @@ Enemies approach from 24 directions. With protection on, some head for the gener
 | Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. The mounted display shows condition and warns when the post takes damage. Automatic sentries have unlimited ammo. Manual posts refill between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
 
+Hits leave a brief blood splash on the side that took the hit. The edges pulse when your health falls below 35. Reduced motion disables the pulse.
+
+### Earning cash
+
+Blackpine starts each survivor with enough for a $1,450 sentry and a $550 first weapon upgrade. A wave clear pays everyone $550 on wave one, then $50 more each wave up to $1,000. District survivors start with $750 and earn $350 at each resupply in addition to any hold reward. Boss Hunt starts with $1,800.
+
+| Kill | Finishing player | Each other teammate |
+| --- | --- | --- |
+| Regular infected | $30 or $45 for a headshot | $10 |
+| Blister, Wretch, Skitter or Reel | $80 or $100 for a headshot | $20 |
+| Boss | $750 | $350 |
+
+Teammates earn their share immediately, even when a sentry or drone finishes the kill. Those shares pay up to $1,000 per player each wave. Boss rewards, personal kills and the extra $15 for assisting within eight seconds are separate and uncapped. The end-of-wave message recaps the shares already paid.
+
 ### Radio orders
 
 The supply radio plays a police dispatch squawk when you open the menu and a short sign-off when you close it. The manifest lists your queued items and the helicopter ETA. Armor, speed, new gear, attachments, paid kits, support and weapon upgrades arrive at the roof. The new level or part applies to the weapon you selected when you ordered, even if you switch slots before pickup. You can still equip owned equipment, switch field kits and recall a teammate immediately.
@@ -37,7 +51,7 @@ A free squad crate supplies all standing teammates with ammo, a medkit and a boa
 
 ### Perimeter upgrades
 
-Use **E** at a field circle or **K** at a handwheel. Each purchase restores full durability. The table shows the price of each step and how long a full defense holds against a group of ordinary infected. Brutes and bosses can break through faster. Wire slows infected by 60% and wears once per crossing. It deals no damage.
+Use **E** at a field circle or **K** at a handwheel. Each purchase restores full durability. The table shows the price of each step and how long a full defense holds against a group of ordinary infected. Brutes and bosses can break through faster. Wire slows grounded infected by 80%, 83%, 86%, 88% or 90% across tiers I–V. The effect lingers for 2, 2.5, 3, 3.5 or 4 seconds after contact. A pack cannot push snared runners through at full speed. Each crossing costs one durability point and deals no damage.
 
 | Tier | Drawbridge | Fence | Wire |
 | --- | --- | --- | --- |
@@ -177,7 +191,7 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.3 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.4 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
 For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.3** before joining.
 

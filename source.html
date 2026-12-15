@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#061010">
-<title>Dead Tide v1.3 • Survival</title>
+<title>Dead Tide v1.4 • Survival</title>
 <link rel="icon" href="data:image/svg+xml;base64,{{assets/icon.svg}}">
 <style>@font-face{font-family:Anton;src:url(data:font/ttf;base64,{{assets/fonts/anton.ttf}})}
 @font-face{font-family:Barlow;src:url(data:font/ttf;base64,{{assets/fonts/barlow.ttf}})}
@@ -94,7 +94,14 @@ dialog input{accent-color:var(--orange);padding:0}
 kbd{border:1px solid #b1c8c866;padding:3px 7px;background:#31424666;font:13px Mono}
 dialog p{font-size:15px;margin-bottom:0}
 #vignette{box-shadow:inset 0 -8vh 13vh -3vh #02090c88;background:radial-gradient(ellipse at center,transparent 41%,#00101822 65%,#010c1155 97%)}
-#damage{box-shadow:inset 0 0 18vh 3vh #d6240a;opacity:0}
+#damage{opacity:0;overflow:hidden;pointer-events:none;
+  background:radial-gradient(ellipse 46% 48% at var(--impact-x,50%) var(--impact-y,0%),#ff2712d4,#b303009c 41%,transparent 100%),
+    radial-gradient(ellipse closest-side,#6d000000 51%,#93000033 78%,#97020094 100%,#410002e8 139%);
+  box-shadow:inset 0 0 11vh 1vh #800200d4}
+#damage canvas{width:100%;height:100%;mask-image:radial-gradient(ellipse closest-side,transparent 50%,#000 85%)}
+#damage.critical:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 16vh 5vh #ff1b08;animation:wound 1.3s ease-in-out infinite}
+@keyframes wound{0%,100%{opacity:.22}28%{opacity:.87}50%{opacity:.46}62%{opacity:.58}}
+@media(prefers-reduced-motion:reduce){#damage.critical:after{animation:none;opacity:.42}}
 #hud>div:not(#vignette,#damage,#tags){position:absolute}
 #wave{top:4vh;left:3.4vw;display:flex;gap:12px;align-items:center}
 #wave strong{font:50px Anton;color:var(--orange);line-height:1}
@@ -608,7 +615,7 @@ const im=document.createElement('script');im.type='importmap';im.textContent=JSO
 </svg>
 <canvas id="world"></canvas>
 <div id="hud" hidden>
-  <div id="lens" hidden></div><div id="damage"></div><div id="vignette"></div><div id="tags"></div>
+  <div id="lens" hidden></div><div id="damage" aria-hidden="true"><canvas width="1152" height="648"></canvas></div><div id="vignette"></div><div id="tags"></div>
   <div id="mission" hidden><div id="wavekind"></div><div id="objective"><b id="target"></b><span id="goal"></span><div><i id="goalbar"></i></div></div></div>
   <div id="wave"><span class="small">WAVE</span><strong id="number">01</strong><div id="enemies"></div></div>
   <div id="team"></div>
