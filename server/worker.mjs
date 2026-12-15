@@ -9,14 +9,14 @@ const maps=['ashfield','vesper','town','pier','blackwater','fortress'];
 const cleanName=name=>String(name||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
 const active=g=>g&&['break','wave'].includes(g.phase);
 const reply=(socket,msg)=>socket.send(JSON.stringify(msg));
-const tickMs=DT*1000;
+const tickMs=DT*1000,graceMs=25000;
 const directory=env=>env.ROOMS.get(env.ROOMS.idFromName('directory/open-v14'));
 const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'};
 
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'25.2',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.0',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -41,6 +41,28 @@ export default {
   }
 };
 
+// A stalled network can flush several seconds of normal 40 Hz inputs in a
+// single tick. Only valid inputs can use the idle credits the 100-message
+// bucket would otherwise discard. Keep the sustained rate and cap the burst.
+function admit(link,now,input){
+  const gap=Math.max(0,now-link.at),available=link.budget+gap*.075;
+  link.at=link.last=now;
+  link.budget=Math.min(100,available);
+  if(gap>=350&&link.p){
+    link.drainUntil=now+500;
+    link.credit=Math.max(0,Math.min(320,Math.ceil(gap/tickMs),Math.floor(available-100)));
+  }
+  if(input&&now<=link.drainUntil&&link.credit>0){link.credit--;return true}
+  return --link.budget>=0;
+}
+function releaseControls(p){
+  p.queue.length=0;
+  p.input={seq:p.ack,f:0,r:0,yaw:p.yaw,pitch:p.pitch,crouch:!!p.crouch};
+  p.aimHeld=p.crankLatch=false;
+  p.missed=p.queuedJump=p.ledge=p.speed=p.vx=p.vz=0;
+  p.gaps=10;
+}
+
 // One live simulation per invite. The first player is the lobby leader,
 // with no simulation, bandwidth, or input-timing advantage during play.
 // Standard WebSockets keep volatile game state in memory while connected.
@@ -48,6 +70,8 @@ export class SquadRoom extends DurableObject {
   constructor(ctx,env){
     super(ctx,env);
     this.links=new Map();
+    // Keep recovery credentials out of the player, snapshots and directory.
+    this.absent=new Map();
     this.game=null;
     this.frame=0;this.round=0;
   }
@@ -79,7 +103,7 @@ export class SquadRoom extends DurableObject {
   listRoom(remove=false){
     if(!this.listed||!this.game)return;
     const g=this.game,code=g.code;
-    const open=!remove&&g.players.size>0&&g.players.size<g.capacity&&['wave','break','lobby'].includes(g.phase);
+    const open=!remove&&g.players.size>this.absent.size&&g.players.size<g.capacity&&['wave','break','lobby'].includes(g.phase);
     const entry=open?{code,map:g.arena.id,phase:g.phase,wave:g.wave,capacity:g.capacity,
       names:[...g.players.values()].map(p=>p.name),created:this.created,hunt:g.hunt,
       difficulty:g.options.difficulty,endless:g.options.endless,weekly:g.options.weekly}:null;
@@ -104,17 +128,55 @@ export class SquadRoom extends DurableObject {
     this.links.set(server,link);
     link.deadline=setTimeout(()=>this.drop(link,'Connection timed out.'),10000);
     server.addEventListener('message',e=>{
-      try{this.receive(link,e.data)}catch{this.drop(link,'Connection interrupted. Rejoin with your room code.')}
+      try{this.receive(link,e.data)}catch(error){
+        this.report('receive',link,error);
+        this.drop(link,'Connection interrupted. Rejoin with your room code.');
+      }
     });
-    server.addEventListener('close',()=>this.drop(link));
-    server.addEventListener('error',()=>this.drop(link));
+    server.addEventListener('close',e=>{
+      if(e.code===1000||e.code===1001)this.drop(link);
+      else this.interrupt(link,'close',e.code);
+    });
+    server.addEventListener('error',()=>this.interrupt(link,'socket'));
     return respond();
+  }
+  report(event,link,error){
+    // Never include packets, invite codes, recovery keys, names or error text.
+    const info={event,map:this.game?.arena.id,wave:this.game?.wave,frame:this.frame,slot:link?.p?.slot};
+    if(error instanceof Error){
+      info.kind=error.name;info.at=error.stack?.match(/:(\d+:\d+)\)?(?:\n|$)/)?.[1];
+      console.error(info);
+    }else{
+      if(typeof error==='number')info.code=error;
+      console.warn(info);
+    }
+  }
+  reclaim(token){
+    if(!active(this.game)||typeof token!=='string'||token.length!==32)return;
+    const now=Date.now();
+    // The previous connection can still be half-open. Detach it before
+    // binding the same player so a delayed close cannot remove the new link.
+    for(const old of [...this.absent.values(),...this.links.values()]){
+      if(!old.recovery||(old.until!=null&&old.until<=now))continue;
+      if(old.token!==token&&!(old.prior===token&&old.priorUntil>now))continue;
+      if(old.socket)this.detach(old);
+      else{
+        clearTimeout(old.timer);
+        this.absent.delete(old.p.id);
+      }
+      releaseControls(old.p);
+      return old;
+    }
   }
   enter(link,m){
     const {code,mode,socket}=link;
     if(m.type!=='enter'||mode!==m.mode)return this.drop(link,'Invalid room request.');
     if(mode==='join'&&!this.game)return this.drop(link,'Room not found. Check the code and try again.');
-    if(mode==='join'&&m.publicOnly===true&&(!this.listed||(!active(this.game)&&this.game.phase!=='lobby')))return this.drop(link,'Lobby closed. Refresh to see open squads.');
+    const resume=Object.hasOwn(m,'resume');
+    const old=resume&&mode==='join'&&this.reclaim(m.resume);
+    if(resume&&!old)return this.drop(link,'Your reconnect window expired. Rejoin with your room code.');
+    if(!resume&&mode==='join'&&m.publicOnly===true&&(!this.listed||this.absent.size===this.game.players.size||
+      (!active(this.game)&&this.game.phase!=='lobby')))return this.drop(link,'Lobby closed. Refresh to see open squads.');
     if(mode==='host'&&this.game)return this.drop(link,'Room code in use. Please create another room.');
     if(!this.game){
       const map=maps.includes(m.map)?m.map:'ashfield';
@@ -124,30 +186,54 @@ export class SquadRoom extends DurableObject {
       this.listed=mode==='shared'||(mode==='host'&&m.listed===true);
       this.created=Date.now();this.lastAd=null;this.nextIndex=0;
     }
-    const p=this.game.add(key(12),cleanName(m.name),m.kit,m.finish,m.character);
+    const p=old?.p||this.game.add(key(12),cleanName(m.name),m.kit,m.finish,m.character);
     if(!p)return this.drop(link,'This room is full.');
     link.wire=m.wire===2?2:1;
     link.p=p;clearTimeout(link.deadline);
-    reply(socket,{type:'welcome',wire:link.wire,id:p.id,code,solo:false,shared:code===shared,listed:this.listed});
+    link.recovery=resume||m.recovery===true;
+    if(link.recovery)link.token=key(32);
+    if(resume){
+      // A lost welcome must be retryable until the client acknowledges it.
+      link.prior=m.resume;
+      link.priorUntil=old.prior===m.resume?old.priorUntil:(old.until??Date.now()+graceMs);
+      this.report('resumed',link);
+    }
+    try{
+      reply(socket,{type:'welcome',wire:link.wire,id:p.id,code,solo:false,shared:code===shared,
+        listed:this.listed,resume:link.token,resumed:resume,seq:p.ack});
+    }catch{return this.interrupt(link,'welcome')}
+    if(active(this.game)&&this.tick==null){
+      this.startClock();
+      this.listRoom();
+    }
     this.publish();
     if(!this.sweep)this.sweep=setInterval(()=>{
       if(this.listed&&Date.now()>=this.nextIndex)this.listRoom();
-      for(const c of this.links.values())if(Date.now()-c.last>45000)this.drop(c,'Connection timed out.');
+      for(const c of this.links.values())if(Date.now()-c.last>45000)this.interrupt(c,'timeout');
     },10000);
   }
   receive(link,data){
     if(!this.links.has(link.socket))return;
     if(typeof data!=='string'||data.length>1536)return this.drop(link,'Invalid control message.');
     const now=Date.now();
-    link.budget=Math.min(100,link.budget+(now-link.at)*.075)-1;
-    if(link.budget<0)return this.drop(link,'Too many controls.');
-    link.at=link.last=now;
-    const raw=JSON.parse(data);
+    let raw;
+    try{raw=JSON.parse(data)}catch{return this.drop(link,'Invalid packet.')}
     const m=link.wire===2&&Array.isArray(raw)?unpackInput(raw):raw;
     if(!m||typeof m!=='object'||Array.isArray(m))return this.drop(link,'Invalid packet.');
+    const input=m.type==='input'&&link.p&&m.round===this.round&&Number.isSafeInteger(m.seq)&&m.seq>link.p.ack&&m.seq<=1e9;
+    if(!admit(link,now,input)){
+      this.report('control-limit',link);
+      return this.drop(link,'Too many controls.');
+    }
     if(!link.p)return this.enter(link,m);
+    if(m.type==='leave')return this.drop(link);
+    if(link.prior&&(m.type==='ping'||input))link.prior=null;
     if(Number.isSafeInteger(m.seen)&&m.seen<=this.frame)link.seen=Math.max(link.seen,m.seen);
-    if(m.type==='ping'){reply(link.socket,{type:'pong',nonce:m.nonce,queue:link.p.queue.length,wait:link.wait||0});return}
+    if(m.type==='ping'){
+      try{reply(link.socket,{type:'pong',nonce:m.nonce,queue:link.p.queue.length,wait:link.wait||0})}
+      catch{this.interrupt(link,'pong')}
+      return;
+    }
     if(m.type==='refresh'){
       if(!link.refreshed||now-link.refreshed>500){
         link.refreshed=now;link.base=null;this.publish();
@@ -163,35 +249,62 @@ export class SquadRoom extends DurableObject {
       this.game.begin(link.p.id);
       this.round++;
       this.publish();
-      this.next=Date.now()+tickMs;
-      this.tick=setTimeout(()=>this.advance(),tickMs);
+      this.startClock();
       return;
     }
     if(m.round!==this.round||!active(this.game))return;
     if(m.type==='mark'||m.type==='interact'||m.type==='emote')apply(this.game,link.p,m);
-    if(m.type==='input'){
+    if(input){
       const p=link.p;
+      // Discard the backlog only when a real burst follows silence. A fresh
+      // pair of taps arriving together should still run on successive ticks.
+      if(now<=link.drainUntil&&(p.queue.length>=3||now<link.batchUntil)&&m.seq>(p.queue.at(-1)?.seq??p.ack)){
+        p.queue.length=0;p.missed=0;link.batchUntil=now+tickMs;
+      }
       apply(this.game,p,m,Math.min(12,4+p.missed));
       const q=p.queue.at(-1);
       if(q&&q.seq===m.seq&&q.received===undefined)q.received=now;
     }
     if(m.type==='buy'&&typeof m.item==='string'&&m.item.length<=48)apply(this.game,link.p,m);
   }
+  startClock(){
+    clearTimeout(this.tick);
+    this.next=Date.now()+tickMs;
+    this.tick=setTimeout(()=>this.advance(),tickMs);
+  }
   advance(){
-    if(!active(this.game))return;
+    this.tick=null;
+    if(!active(this.game)||this.game.players.size===this.absent.size)return;
     const now=Date.now();
     // Catch up after brief scheduler jitter, bounding per-turn work.
     let steps=0;
-    while(this.next<=now&&steps<4&&active(this.game)){
-      this.game.step();this.next+=tickMs;steps++;
+    try{
+      while(this.next<=now&&steps<4&&active(this.game)){
+        this.game.step();this.next+=tickMs;steps++;
+      }
+      if(steps)this.publish();
+    }catch(error){
+      // An unhandled tick would leave every socket connected to a frozen
+      // match. Terminate only this room and let its clients start cleanly.
+      this.report('simulation',null,error);
+      this.shutdown();
+      for(const c of this.links.values())this.drop(c,'The match stopped unexpectedly. Start a new room.');
+      return;
     }
-    if(steps)this.publish();
     if(!active(this.game))return;
     if(this.next<=now)this.next=now+tickMs;
     this.tick=setTimeout(()=>this.advance(),Math.max(1,this.next-Date.now()));
   }
   publish(){
     if(!this.game)return;
+    if(!active(this.game)&&this.absent.size){
+      // Never carry a held seat (especially the leader) into a rematch.
+      for(const q of this.absent.values()){
+        clearTimeout(q.timer);this.game.remove(q.p.id);
+      }
+      this.absent.clear();
+      if(!this.game.players.size)return this.shutdown();
+    }
     const s=this.game.state();
     if(this.listed&&(s.phase!==this.adPhase||s.wave!==this.adWave||s.host!==this.adHost||s.players.length!==this.adCount)){
       this.listRoom();
@@ -243,7 +356,7 @@ export class SquadRoom extends DurableObject {
           encode({...packet.msg,events:[...link.backlog,...s.events]}):packet.raw);
         link.backlog.length=0;
         link.base=world;
-      }catch{queueMicrotask(()=>this.drop(link))}
+      }catch{queueMicrotask(()=>this.interrupt(link,'send'))}
     }
   }
   // The roster stays in its match. The record object receives only aggregate
@@ -266,15 +379,48 @@ export class SquadRoom extends DurableObject {
     await this.ctx.storage.put('record',current);
     return current;
   }
-  drop(link,reason){
-    if(!this.links.delete(link.socket))return;
+  detach(link,reason,code=1000){
+    if(!this.links.delete(link.socket))return false;
     clearTimeout(link.deadline);
     try{if(reason)reply(link.socket,{type:'error',text:reason})}catch{}
-    try{link.socket.close(1000)}catch{}
-    if(!link.p||!this.game)return;
-    this.game.remove(link.p.id);
-    if(this.game.players.size){this.publish();return}
+    try{link.socket.close(code)}catch{}
+    return true;
+  }
+  interrupt(link,event,code){
+    if(!this.links.has(link.socket))return;
+    if(!link.recovery||!link.p||!active(this.game))return this.drop(link,event==='timeout'?'Connection timed out.':undefined);
+    this.report(event,link,code);
+    this.detach(link,null,4001);
+    const {p,token,prior,priorUntil}=link;
+    releaseControls(p);
+    const held={recovery:true,p,token,prior,priorUntil,until:Date.now()+graceMs};
+    this.absent.set(p.id,held);
+    held.timer=setTimeout(()=>{
+      if(this.absent.get(p.id)!==held)return;
+      this.absent.delete(p.id);
+      this.report('expired',held);
+      this.removePlayer(p);
+    },graceMs);
+    this.pauseEmpty();
+  }
+  pauseEmpty(){
+    if(this.game.players.size!==this.absent.size)return;
+    clearTimeout(this.tick);this.tick=null;
+    this.listRoom(true);
+  }
+  drop(link,reason){
+    if(this.detach(link,reason)&&link.p&&this.game)this.removePlayer(link.p);
+  }
+  removePlayer(p){
+    this.game.remove(p.id);
+    if(!this.game.players.size)return this.shutdown();
+    this.pauseEmpty();
+    this.publish();
+  }
+  shutdown(){
     this.listRoom(true);this.listed=false;this.adCount=0;
+    for(const q of this.absent.values())clearTimeout(q.timer);
+    this.absent.clear();
     clearTimeout(this.tick);
     clearInterval(this.sweep);
     this.tick=this.sweep=null;this.game=null;this.round=this.frame=0;
