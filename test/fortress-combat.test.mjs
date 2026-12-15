@@ -61,12 +61,12 @@ test('Station reinforcement queue grows independently of the live limit and resc
     g.wave=wave-1;g.startWave(4);
     return [g.total,g.hordeLimit()];
   }
-  assert.deepEqual(start(1),[75,30]);
-  assert.deepEqual(start(4),[181,32]);
-  assert.deepEqual(start(13),[541,48]);
-  assert.deepEqual(start(24),[870,64]);
-  assert.deepEqual(start(52),[1018,64]);
-  assert.deepEqual(start(500),[1018,64]);
+  assert.deepEqual(start(1),[101,30]);
+  assert.deepEqual(start(4),[297,32]);
+  assert.deepEqual(start(13),[1182,48]);
+  assert.deepEqual(start(24),[2232,64]);
+  assert.deepEqual(start(52),[3122,64]);
+  assert.deepEqual(start(500),[5497,64]);
   start(23);
   assert.equal(g.run.bossAt,Math.ceil(g.total/2));
   const full=g.total;
@@ -74,9 +74,9 @@ test('Station reinforcement queue grows independently of the live limit and resc
   for(let i=1;i<4;i++)g.remove('p'+i);
   g.step();
   assert.equal(g.hordeLimit(),48);
-  assert.equal(g.run.base,318);
-  assert.equal(g.left,Math.ceil(318*(1-100/full)));
-  assert.equal(g.run.bossAt,100+Math.ceil(318*(.5-100/full)));
+  assert.equal(g.run.base,806);
+  assert.equal(g.left,Math.ceil(806*(1-100/full)));
+  assert.equal(g.run.bossAt,100+Math.ceil(806*(.5-100/full)));
   for(let i=1;i<4;i++)g.add('p'+i,'Player '+i);
   g.step();
   assert.equal(g.total,full);
@@ -161,4 +161,43 @@ test('An active rescue field still saves the last defender. Generator destructio
   assert.equal(g.phase,'wave');assert.ok(p.hp>0);
   p.bag.life=1;g.downPlayer(p);g.core.hp=0;g.step();
   assert.equal(g.phase,'over');assert.equal(g.state().defeat,'generator');
+});
+
+test('Every endless wave grows and the preview tracks the actual roster before deployment',()=>{
+  for(const map of ['fortress','town']){
+    const g=new Match('GROW',false,map);
+    g.configure({endless:true});
+    const leader=g.add('p0','Player 0');
+    g.begin(leader.id);
+    for(let size=1;size<=4;size++){
+      if(size>1)g.add('p'+size,'Player '+size);
+      assert.equal(g.players.size,size);
+      let previous=0;
+      for(let wave=1;wave<=100;wave++){
+        g.phase='break';g.wave=wave-1;
+        const preview=g.state().pressure.incoming;
+        assert.ok(preview>previous);
+        g.startWave(size);
+        assert.equal(g.total,preview);
+        assert.equal(g.state().pressure.incoming,undefined);
+        assert.ok(g.hordeLimit()<=64);
+        previous=preview;
+      }
+    }
+  }
+});
+
+test('Blackpine introduces ranged infected on wave three and alternates Bloom casts from seven',()=>{
+  for(const wave of [2,3,6,7,12]){
+    const {g}=setup(1);
+    g.wave=wave-1;g.startWave(1);
+    const seen=[];
+    for(let tick=0;tick<80&&g.left;tick++){
+      g.foes.length=0;g.next=0;g.step();
+      for(const e of g.foes)if(e.kind==='canker')seen.push(!!e.bloom);
+    }
+    if(wave<3)assert.deepEqual(seen,[]);
+    else if(wave<7)assert.ok(seen.length&&!seen.includes(true));
+    else assert.deepEqual(seen.slice(0,2),[true,false]);
+  }
 });

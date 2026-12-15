@@ -19,7 +19,7 @@ function clearWave(g){
 
 test('Every district and the station honor the displayed break times',()=>{
   for(const map of ['town','blackwater','pier','ashfield','vesper','fortress']){
-    for(const [difficulty,base] of [['survival',75],['siege',60],['nightmare',45]]){
+    for(const [difficulty,base] of [['easy',90],['survival',75],['siege',60],['nightmare',45],['impossible',45]]){
       const {g}=setup(map,true,difficulty);
       assert.equal(g.timer,map==='fortress'?30:15);
       clearWave(g);

@@ -24,7 +24,9 @@ const roster=[
   foe(2,'blister',{act:'prime',wind:.74}),
   foe(3,'reel',{act:'cast',wind:.81,prey:'A1B2C3',aimRange:13.2}),
   foe(4,'skitter',{act:'crouch',wind:.27,prey:0,aimRange:7}),
-  boss('maw'),foe(6,'walker'),foe(7,'brute',{climb:.9})
+  boss('maw'),foe(6,'walker'),foe(7,'brute',{climb:.9}),
+  foe(8,'canker',{act:'spit',wind:.65,prey:'A1B2C3',aimRange:22}),
+  foe(9,'canker',{bloom:true,act:'spit',wind:.77,aimRange:31})
 ];
 
 test('each boss strain and special attack survives both codecs with every effect combination',()=>{

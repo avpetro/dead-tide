@@ -15,7 +15,8 @@ function stats(values){
 }
 const game=new Match('BLACKP',false,'fortress',false,4);
 game.dedicated=true;
-Object.assign(game.options,{seed:52023,difficulty:'nightmare'});
+const impossible=process.argv.includes('--impossible');
+Object.assign(game.options,{seed:52023,difficulty:impossible?'impossible':'nightmare'});
 for(let i=0;i<4;i++)game.add('player'+i,'Player '+i,'repair');
 const endurance=process.argv.includes('--endurance');
 game.begin('player0');game.wave=endurance?51:23;game.timer=0;game.step();
@@ -44,7 +45,7 @@ if(fortified){
 }
 const delay=[],packets=[],bytes=[],warmup=fortified?500:1000;
 let peak=0,fullAt=0,live=0,swimmers=0,base;
-for(let frame=1;frame<=(endurance?39000:fortified?6400:4000);frame++){
+for(let frame=1;frame<=(endurance?game.total*20+4000:fortified?6400:4000);frame++){
   // Prevent a wipe from shortening the sample. Rotate through the crowd
   // after warm-up to keep later approaches moving at close to capacity.
   game.core.hp=1000;
@@ -78,7 +79,7 @@ for(let frame=1;frame<=(endurance?39000:fortified?6400:4000);frame++){
   delay.push(end-start);packets.push(end-prepare);bytes.push(Buffer.byteLength(packet));live+=count;
 }
 if(endurance&&(game.phase!=='break'||game.spawned!==game.total))throw Error('Incomplete endurance run');
-console.log('Four players, Blackpine Nightmare wave '+game.wave+'. Simulation and packet times in ms.');
+console.log('Four players, Blackpine '+(impossible?'Impossible':'Nightmare')+' wave '+game.wave+'. Simulation and packet times in ms.');
 if(endurance)console.log('Surviving field defenses',game.keep.units.slice(8).filter(Boolean).length,'of 16');
 console.log({fortified,spawned:game.spawned,ticks:delay.length,stepMs:1000*DT,peak,firstPeakSeconds:+fullAt.toFixed(3),averageHorde:+(live/delay.length).toFixed(2),
   peakSwimmers:swimmers,overBudget:delay.filter(ms=>ms>1000*DT).length,ms:stats(delay),packetMs:stats(packets),bytesPerGuest:stats(bytes)});
