@@ -7,7 +7,7 @@ import {front} from 'tide/front.js';
 import {finishStudio} from 'tide/studio.js';
 import {setupEmotes} from 'tide/emotes.js';
 import {showGames} from 'tide/lobbies.js';
-import {weekly} from 'tide/schedule.js';
+import {weekly,difficulties,difficultyInfo,resupplySeconds,breakClock} from 'tide/schedule.js';
 import {records,summary,resultTitle,startLog,logStep,logAck,logRecovery,interrupted} from 'tide/ledger.js';
 import {resetView,overlay} from 'tide/compass.js';
 import {Spectator,spectatorLook,cycleKey,resetLifeControls} from 'tide/spectator.js';
@@ -98,7 +98,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.4 • '+arena.name;
+  document.title='Dead Tide v1.5 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -368,11 +368,31 @@ function lobby(){
     send({type:'customize',...patch});
   }});
 }
+function difficultyMenu(){
+  return '<section id="dt-match-level"><div class="dt-caption">Difficulty</div>'+
+    '<div class="dt-front-tabs" role="group" aria-label="Match difficulty">'+
+    difficulties.map(key=>'<button type="button" data-difficulty="'+key+'" title="'+difficultyInfo[key][1]+'">'+
+      difficultyInfo[key][0]+'</button>').join('')+
+    '</div><p role="status"></p></section>';
+}
+function syncDifficulty(){
+  const box=$('dt-match-level'),{difficulty,weekly,recordDifficulty}=state.options;
+  const readOnly=weekly?'Weekly challenge · Fixed difficulty':state.host!==id?'Only the host can change difficulty':'';
+  for(const button of box.querySelectorAll('[data-difficulty]')){
+    button.disabled=!!readOnly;
+    button.setAttribute('aria-pressed',String(button.dataset.difficulty===difficulty));
+  }
+  const info=difficultyInfo[difficulty]||difficultyInfo.survival;
+  const clock=hunt?'':' · Next break '+breakClock(resupplySeconds(arena.id,difficulty));
+  const score=recordDifficulty?' · Scored on '+difficultyInfo[recordDifficulty][0]:'';
+  box.querySelector('p').textContent=(readOnly||info[1])+clock+score;
+}
 function pause(){
   if(!live||screen!=='play')return;
   if(shop.active&&solo)send({type:'shop',open:false});
   shop.close();show('pause',heading(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+(state.wave||1)),solo?'Paused':'Squad menu')+(!solo?'<p>The match is still running.</p>'+share():'')+
-    btn('resume','Resume',true)+btn('keys','Controls')+btn('settings','Settings')+btn('leave','Leave match'));
+    btn('resume','Resume',true)+difficultyMenu()+btn('keys','Controls')+btn('settings','Settings')+btn('leave','Leave match'));
+  syncDifficulty();
   if(!solo){$('share').value=invite;if(fileOnly)$('share').classList.add('copybuffer')}
   release();toggleAudio();if(solo)send({type:'pause',on:true});
 }
@@ -537,7 +557,9 @@ function update(s,restored=false){
   syncWindowPanels(collisions,s.wires||[]);
   if(s.found&&s.found!==state?.found){archive(s.map,s.found);updateJournal()}
   const rematch=state?.phase==='won'||state?.phase==='over';
+  const refreshLevel=screen==='pause'&&(restored||state.host!==s.host||state.options.difficulty!==s.options.difficulty);
   state=s;
+  if(refreshLevel)syncDifficulty();
   if(s.phase==='lobby'){
     const first=screen!=='lobby';
     lobby();
@@ -627,6 +649,12 @@ $('shell').addEventListener('click',async e=>{
     if(choice.dataset.map){arena=arenaFor(choice.dataset.map);if(arena.id==='fortress'){hunt=false;save('mode','survival')}save('map5',arena.id)}
     if(choice.dataset.mode){hunt=choice.dataset.mode==='hunt';save('mode',choice.dataset.mode)}
     showSelection();toggleAudio();sound('click');return;
+  }
+  const level=e.target.closest('[data-difficulty]');
+  if(level&&screen==='pause'){
+    if(!socket?.reconnecting&&!level.disabled&&level.dataset.difficulty!==state.options.difficulty)
+      send({type:'difficulty',difficulty:level.dataset.difficulty});
+    return;
   }
   const act=e.target.closest('[data-do]')?.dataset.do;if(!act)return;
   toggleAudio();sound('click');

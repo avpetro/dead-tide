@@ -20,7 +20,7 @@ export function spatialVoice(e,p,act){
     act==='snarl'?.97:quiet?(common.has(e.kind)?.64:.74):boss?.87:1.1;
   const level=scale*(1-clamp((d-2)/(range-2)))**1.15;
   // The marked survivor must hear the windup, even across a long street.
-  const warning=e.prey===p.id&&p.id!=null&&(act==='cast'||act==='crouch'||act==='leap');
+  const warning=e.prey===p.id&&p.id!=null&&(act==='aim'||act==='cast'||act==='crouch'||act==='leap');
   return {level:Math.max(warning?.64:0,level*(Math.abs(y)>2.1?.62:1)),
     stereo:side*.87,distance:Math.min(warning?.51:1,d/range)};
 }

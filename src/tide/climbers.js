@@ -4,7 +4,7 @@ import {DT,storey,clear,dist,inside,clamp,slide,toBox,windowKey,intersect,nearby
 import {reinforceBridge} from 'tide/drawbridges.js';
 import {nimble,haulTime} from 'tide/traversal.js';
 import {ladderStep} from 'tide/roofs.js';
-import {twistAt} from 'tide/campaign.js';
+import {twistAt,difficultyFor} from 'tide/campaign.js';
 
 const layouts=new WeakMap();
 function windows(a){
@@ -245,7 +245,7 @@ export function facadeStep(game,e,target,dt){
     ascend(game,e,dt);return true;
   }
   e.yaw=Math.atan2(low.x-e.x,low.z-e.z);
-  const pace=e.pace*strideFactor(e,game.age)*(e.hurt>0?e.awake?.93:.52:1);
+  const pace=e.pace*difficultyFor(game).pursuit*strideFactor(e,game.age)*(e.hurt>0?e.awake?.93:.52:1);
   e.speed=pace*(dt/DT);
   const step=Math.min(d,dt*pace);
   slide(e,(low.x-e.x)*step/d,(low.z-e.z)*step/d,.31,game.solid);

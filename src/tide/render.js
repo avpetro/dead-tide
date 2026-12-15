@@ -46,7 +46,7 @@ function createStatusEffects(){
   const fleck=new T.Object3D(),fire=new T.Color(0xff4408),spark=new T.Color(0xffb633);
   const frost=new T.Color(0x42cbff),ice=new T.Color(0xd9fbff);
   function add(e,pos,t,far){
-    const scale=e.kind==='warden'?2.4:e.kind==='brute'||e.kind==='blister'||e.kind==='wretch'?1.25:1;
+    const scale=e.kind==='warden'?2.4:e.kind==='brute'||e.kind==='canker'||e.kind==='blister'||e.kind==='wretch'?1.25:1;
     const count=far?4:9;
     for(let i=0;i<count&&pool.count<pool.instanceMatrix.count;i++){
       const hot=e.burning&&(!e.chilled||i%2===0);
@@ -403,8 +403,8 @@ export async function graphics(onGraphicsChange){
       const visible=frustum.intersectsSphere(bounds);
       if(!a&&!visible)return;
       if(!a){
-        a=giant?createWarden(e.strain):createActor(player?'player':e.kind,player?(e.character??e.slot):e.id);
-        a.dead=0;a.shade=contact(giant?4.6:e.kind==='blister'?2.4:e.kind==='brute'?2.1:1.6);
+        a=giant?createWarden(e.strain):createActor(player?'player':e.kind,player?(e.character??e.slot):e.id,e.bloom===true);
+        a.dead=0;a.shade=contact(giant?4.6:e.kind==='blister'?2.4:e.kind==='brute'||e.kind==='canker'?2.1:1.6);
         a.root.position.set(e.x,y,e.z);a.root.rotation.y=e.yaw+(player?Math.PI:0);
         if(e.kind!=='warden')yard.dress?.(a.root);
         scene.add(a.root,a.shade);actors.set(e.id,a)

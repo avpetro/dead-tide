@@ -1,4 +1,4 @@
-import {stationLimit} from 'tide/campaign.js';
+import {stationLimit,difficultyFor} from 'tide/campaign.js';
 import {pounceStep} from 'tide/pounce.js';
 import {reelStep,releaseReel} from 'tide/reel.js';
 import {roam,intruder} from 'tide/stalking.js';
@@ -8,6 +8,7 @@ import {DT,LIMIT,clamp,clear,dist,inside,sameLevel,displace,slamRadius,toBox,bli
 import {roofHeight} from 'tide/roofs.js';
 
 export const mutations={
+  canker:{hp:3.65,pace:2.65,reach:1.55},
   blister:{hp:3.65,pace:3.85,reach:1.6},
   wretch:{hp:8.5,pace:1.53,reach:2.36},
   reel:{hp:3.25,pace:4.35,reach:1.62},
@@ -173,7 +174,7 @@ export function stalk(g,e,dt){
 }
 const moves={action,advance,grab,recover,vulnerable};
 export function mutationStep(g,e,t,d,dt){
-  if(e.crossing||!mutations[e.kind]||e.kind==='wretch')return false;
+  if(e.crossing||!mutations[e.kind]||e.kind==='wretch'||e.kind==='canker')return false;
   if(e.act==='rest'){
     if(advance(e,dt)){e.act=undefined;e.wind=0}
     return true;
@@ -213,7 +214,7 @@ function hatch(g,e,alive){
     if(Math.max(Math.abs(q.x),Math.abs(q.z))>LIMIT-.6||!clear(e,q,.33,g.solid)||
        g.arena.ramps.some(r=>inside(q,r))||alive.some(p=>dist(q,p)<4)||
        g.foes.some(p=>dist(q,p)<1))continue;
-    const hp=count?82+g.wave*7:Math.round((70+g.wave*9)*2.2);
+    const hp=difficultyFor(g).health*(count?82+g.wave*7:Math.round((70+g.wave*9)*2.2));
     const child={...q,id:++g.uid,kind:count?'runner':'skitter',hp,max:hp,rise:1,yaw:a,pace:count?4.45:mutations.skitter.pace,
       speed:0,hurt:0,attack:0,cool:0,repath:0,focus:e.focus,order:g.spawned+j};
     g.foes.push(child);g.total++;count++;spawnCue(g,child);

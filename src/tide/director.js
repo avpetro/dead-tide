@@ -88,7 +88,7 @@ export function planPack(match,alive,wave,left){
     for(let j=0;j<gates.length;j++){
       const site=gates[(base+j)%gates.length];
       if(!safe(site))continue;
-      const count=Math.min(left,boss?1:Math.min(8,2+Math.floor(wave/3)+Math.floor(alive.length/3)));
+      const count=Math.min(left,boss?1:Math.min(8,3+Math.floor(wave/2)+Math.floor(alive.length/3)));
       return {wave,index,site,announced:match.age,last:prev?.site,focus:focus.id,count,size:count};
     }
     return null;
@@ -118,7 +118,7 @@ export function planPack(match,alive,wave,left){
     if(score<lowest){lowest=score;site=s}
   }
   if(!site)return null;
-  const size=Math.min(6,card.file+Math.floor(match.players.size/2));
+  const size=Math.min(7,card.file+1+Math.floor(match.players.size/2));
   const count=Math.min(left,boss||site.kind==='grate'?1:size);
   return {wave,index,site,announced:match.age,last:prev?.site,focus:focus.id,count,size:count};
 }

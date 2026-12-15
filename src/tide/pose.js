@@ -11,7 +11,7 @@ const shapes={
   skitter:[1.04,.96,1.07], reel:[1.06,1.148,1.13]
 };
 export function makePose(kind,seed=0){
-  const player=kind==='player',brute=kind==='brute',sprinter=kind==='sprinter',runner=kind==='runner'||sprinter||kind==='skitter';
+  const player=kind==='player',brute=kind==='brute'||kind==='canker',sprinter=kind==='sprinter',runner=kind==='runner'||sprinter||kind==='skitter';
   let n=(seed|0)*23819+57853;
   const rng=()=>((n=Math.imul(1664525,n)+1013904223|0)>>>0)/4294967296;
   const phase=rng()*PI*2,tilt=(rng()-.5)*.22;

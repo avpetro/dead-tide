@@ -1,9 +1,10 @@
 import {arenaFor} from 'tide/shared.js';
 import {front} from 'tide/front.js';
+import {difficultyInfo} from 'tide/schedule.js';
 import {fieldKits} from 'tide/field-kits.js';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const difficulty={survival:'Survival',siege:'Siege',nightmare:'Nightmare'};
+
 function format(r){
   const map=arenaFor(r.map),playing=r.phase!=='lobby';
   const kind=r.map==='fortress'?front.generatorLabel(r):r.weekly?'Weekly':r.hunt?'Hunt':r.endless?'Endless':'8 waves';
@@ -13,7 +14,7 @@ function format(r){
   const image=document.querySelector('#home [data-map="'+map.id+'"] .dt-plan');
   return '<button type="button" class="dt-room" data-room="'+r.code+'">'+
     '<span class="dt-tile" data-area="'+map.id+'">'+(image?.outerHTML||'')+'</span>'+
-    '<span class="dt-host"><strong>'+title+'’s squad</strong><span>'+esc(map.name)+' &nbsp; / &nbsp; '+kind+' &nbsp; / &nbsp; '+difficulty[r.difficulty]+'</span>'+
+    '<span class="dt-host"><strong>'+title+'’s squad</strong><span>'+esc(map.name)+' &nbsp; / &nbsp; '+kind+' &nbsp; / &nbsp; '+(difficultyInfo[r.difficulty]?.[0]||'Survival')+'</span>'+
     (r.names.length>1?'<small>'+r.names.slice(1).map(esc).join(' · ')+'</small>':'')+'</span>'+
     '<span class="dt-tag '+(playing?'live':'')+'">'+badge+'</span>'+
     '<span class="dt-count">'+r.names.length+' / '+r.capacity+'<span>'+slots+'</span></span>'+

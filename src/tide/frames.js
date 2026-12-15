@@ -3,11 +3,12 @@ export const MAX_HORDE=64;
 
 // Both guest paths receive the same named enemy fields, whether directly
 // from a PeerJS host or expanded from a compact horde tuple.
-const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel']);
+const kinds=new Set(['walker','runner','sprinter','brute','warden','wretch','blister','skitter','reel','canker']);
 const bossStrains=new Set(['breaker','brood','maw']);
-const actions={wretch:['sleep','roam','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
+const actions={canker:['spit'],wretch:['sleep','roam','rage'],blister:['prime'],skitter:['crouch','leap','pin','rest'],reel:['cast','pull','rest']};
 export function validInfected(e){
   if(!e||!kinds.has(e.kind)||![e.id,e.x,e.z,e.floor,e.yaw,e.speed,e.hurt,e.attack].every(Number.isFinite))return false;
+  if(e.bloom!=null&&(e.kind!=='canker'||typeof e.bloom!=='boolean'))return false;
   if(e.kind==='warden'&&![e.hp,e.max,e.charge].every(Number.isFinite))return false;
   if(e.duck!=null&&(e.kind!=='warden'||!Number.isInteger(e.duck)||e.duck<0||e.duck>15))return false;
   if(e.strain!=null&&(e.kind!=='warden'||!bossStrains.has(e.strain)))return false;

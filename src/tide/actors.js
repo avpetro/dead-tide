@@ -94,24 +94,59 @@ export async function prepareActors(){
   template('player',0);
 }
 
-function template(kind,seed,far=false){
-  const variant=Math.abs(seed|0)%(variants[kind]||1);
+function template(kind,seed,far=false,bloom=false){
+  const canker=kind==='canker';
+  const variant=canker?Number(bloom):Math.abs(seed|0)%(variants[kind]||1);
   const key=kind+variant+(far?'-far':'');
   if(templates.has(key))return templates.get(key);
   let body;
   if(far){
-    const near=template(kind,seed);
+    const near=template(kind,seed,false,bloom);
     body=kind==='player'?near:{rig:near.rig,geometry:distantSkin(near.geometry)};
   }else{
-    body=actorSculpt(kind,variant,C(palette[variant]).toArray());
+    body=actorSculpt(canker?'brute':kind,variant,C(palette[variant]).toArray());
+    if(canker){
+      // Extend a private copy, never the brute rig shared by the other actors.
+      const gland={name:'gland',parent:body.rig.findIndex(q=>q.name==='chest'),x:-.194,y:1.52,z:-.04};
+      body.rig=[...body.rig,gland];
+      attachProps(body.geometry,body.rig,variant,true);
+    }
     if(kind==='player')attachProps(body.geometry,body.rig,variant);
   }
   templates.set(key,body);
   return body;
 }
 
-// Keep the existing crew emote and carry props in the same draw as the suit.
-function attachProps(g,rig,variant){
+// A festering growth spreading out of the left clavicle. All the nodules
+// share a joint so inflation follows the same chest motion as hit detection.
+function growCanker(ball,shell,bloom){
+  const acid=bloom?'#ff793d':'#c7ff42',meat=bloom?'#803425':'#633b34';
+  const hot=C(acid).multiplyScalar(.79),dim=C(acid).multiplyScalar(.21);
+  const x=-.194,y=1.52,z=-.04;
+  ball(meat,x,y,z,.154,.183,.141,-.24,.06,.18);
+  ball('#502227',-.16,1.42,.099,.109,.161,.07,.13,0,-.45);
+  // Irregular clumps of fluid, with a torn collar around each opening.
+  for(const [dx,dy,dz,r] of [
+    [-.048,.079,.036,.098],[-.021,.012,.096,.083],[-.102,-.03,.032,.068],
+    [-.063,.044,-.083,.069],[.052,.111,-.047,.057],[.055,-.07,.17,.046],
+    [-.078,-.082,-.067,.05],[.05,-.147,.204,.031],[.089,-.119,.18,.021]
+  ]){
+    const u=x+dx,v=y+dy,w=z+dz,f=r*(bloom?1.12:1);
+    ball('#521c24',u,v,w,f*1.08,f*1.19,f,.12,.4,-.22);
+    ball(bloom?'#ce572c':'#99a839',u-.11*f,v+.32*f,w+.21*f,f,1.04*f,.95*f,.12,.4,-.22,dim);
+    ball(acid,u-.34*f,v+.57*f,w+.79*f,.51*f,.54*f,.45*f,.3,.7,.35,hot);
+  }
+  // The elite has a split, flared crown instead of a second unrelated skin.
+  for(let j=0;j<7;j++){
+    const a=j*PI*2/7,u=x+.118*sin(a),v=z+.121*cos(a),dx=.04*sin(a),dz=.04*cos(a);
+    const h=(bloom?.125:.073)+.035*sin(7*a+j);
+    shell(meat,u,[[1.438,.023,.021,v,.43],[1.538,.032,.031,v,1,dx],
+      [1.59,.016,.022,v+dz,.93,dx],[1.585+h,.002,.002,v+dz*2,1.3,dx*1.5]],6,.003,dim);
+  }
+}
+
+// Use one skinned draw per actor, including the crew props or infected sacs.
+function attachProps(g,rig,variant,growth=false){
   const rng=randomSequence(variant+933);
   const positions=[],triangles=[],colors=[],lamps=[],bones=[],weights=[],panels=[];
   let joint=0,panel=0;
@@ -123,7 +158,7 @@ function attachProps(g,rig,variant){
     bones.push(joint,rig[joint].parent??0,0,0);
     weights.push(1-blend,blend,0,0);
   }
-  const sphere=new THREE.SphereGeometry(1,10,7);
+  const sphere=growth?new THREE.SphereGeometry(1,8,6):new THREE.SphereGeometry(1,10,7);
   const box=new THREE.BoxGeometry(1,1,1);
   const m=new THREE.Matrix4(), p=V(), q=new THREE.Quaternion(), r=new THREE.Euler();
   function stamp(g,col,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,light=null){
@@ -158,32 +193,38 @@ function attachProps(g,rig,variant){
     const last=start+(rows.length-1)*N;
     for(let i=1;i<N-1;i++)triangles.push(start,start+i+1,start+i,last,last+i,last+i+1);
   }
-  const black='#20242b', leather='#393734', steel='#72706b';
+  if(growth){
+    joint=rig.length-1;
+    growCanker(ball,shell,variant===1);
+  }else crewProps();
+  function crewProps(){
+    const black='#20242b', leather='#393734', steel='#72706b';
 
-  const highlight=palette[variant],trim=C(highlight).multiplyScalar(.84);
-  joint=rig.findIndex(b=>b.name==='boxers');
-  const redInk=C('#ff304f').multiplyScalar(.23),fruit=C('#ff7249').multiplyScalar(.69);
-  shell('#eb2248',0,[[.732,.246,.174,-.019],[.825,.253,.188,-.015],[.917,.243,.188,-.014],[.993,.203,.15,-.004]],20,.002,redInk);
-  shell('#fff4d4',0,[[.963,.229,.17,-.01],[1.008,.20,.154,-.006]],20,.002,C('#ecb686').multiplyScalar(.18));
-  shell('#faefc5',0,[[.73,.252,.181,-.019],[.75,.254,.185,-.019]],20,.001,redInk);
-  for(const side of [-1,1]){
-    ball('#ff8652',.059*side,.845,-.19,.081,.09,.033,.05,0,-side*.33,fruit);
-    ball('#ffe1ac',.092*side,.891,-.22,.012,.019,.004,0,0,side*.31,fruit);
-    ball('#94f571',.028*side,.943,-.212,.044,.017,.009,0,0,side*.32,C('#499323'));
-    for(const [x,y,z] of [[.17,.902,-.157],[.17,.791,-.153],[.224,.84,-.1],[.233,.916,.021],[.232,.78,.029]]){
-      for(const arm of [-1,1]){
-        ball('#fafffb',x*side+.008*arm,y,z,.014,.021,.014,0,0,-arm*.5,C('#ad787e'));
+    const highlight=palette[variant],trim=C(highlight).multiplyScalar(.84);
+    joint=rig.findIndex(b=>b.name==='boxers');
+    const redInk=C('#ff304f').multiplyScalar(.23),fruit=C('#ff7249').multiplyScalar(.69);
+    shell('#eb2248',0,[[.732,.246,.174,-.019],[.825,.253,.188,-.015],[.917,.243,.188,-.014],[.993,.203,.15,-.004]],20,.002,redInk);
+    shell('#fff4d4',0,[[.963,.229,.17,-.01],[1.008,.20,.154,-.006]],20,.002,C('#ecb686').multiplyScalar(.18));
+    shell('#faefc5',0,[[.73,.252,.181,-.019],[.75,.254,.185,-.019]],20,.001,redInk);
+    for(const side of [-1,1]){
+      ball('#ff8652',.059*side,.845,-.19,.081,.09,.033,.05,0,-side*.33,fruit);
+      ball('#ffe1ac',.092*side,.891,-.22,.012,.019,.004,0,0,side*.31,fruit);
+      ball('#94f571',.028*side,.943,-.212,.044,.017,.009,0,0,side*.32,C('#499323'));
+      for(const [x,y,z] of [[.17,.902,-.157],[.17,.791,-.153],[.224,.84,-.1],[.233,.916,.021],[.232,.78,.029]]){
+        for(const arm of [-1,1]){
+          ball('#fafffb',x*side+.008*arm,y,z,.014,.021,.014,0,0,-arm*.5,C('#ad787e'));
+        }
       }
     }
+    joint=rig.findIndex(b=>b.name==='light');
+    block(black,.112,1.358,.424,.089,.113,.574);
+    block(highlight,.112,1.4,.423,.094,.014,.248,0,0,0,trim);
+    block(steel,.112,1.377,.563,.093,.065,.221);
+    block(black,.112,1.37,.709,.055,.055,.215);
+    block(leather,.112,1.283,.339,.059,.146,.067,.103);
+    block(black,.112,1.439,.4,.067,.063,.1);
+    block(highlight,.112,1.391,.673,.069,.021,.013,0,0,0,trim);
   }
-  joint=rig.findIndex(b=>b.name==='light');
-  block(black,.112,1.358,.424,.089,.113,.574);
-  block(highlight,.112,1.4,.423,.094,.014,.248,0,0,0,trim);
-  block(steel,.112,1.377,.563,.093,.065,.221);
-  block(black,.112,1.37,.709,.055,.055,.215);
-  block(leather,.112,1.283,.339,.059,.146,.067,.103);
-  block(black,.112,1.439,.4,.067,.063,.1);
-  block(highlight,.112,1.391,.673,.069,.021,.013,0,0,0,trim);
 
   const prop=new THREE.BufferGeometry();
   prop.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -192,7 +233,9 @@ function attachProps(g,rig,variant){
   const n=g.attributes.position.count;
   g.setIndex([...g.index.array,...triangles.map(i=>i+n)]);
   const extra={position:positions,normal:prop.attributes.normal.array,color:colors,
-    lamp:lamps,skinIndex:bones,skinWeight:weights,panel:panels,surface:new Float32Array(positions.length/3)};
+    lamp:lamps,skinIndex:bones,skinWeight:weights,surface:new Float32Array(positions.length/3)};
+  if(growth)extra.surface.fill(.88);
+  else extra.panel=panels;
   for(const [key,tail] of Object.entries(extra)){
     const {array,itemSize}=g.attributes[key];
     const out=new array.constructor(array.length+tail.length);
@@ -202,10 +245,10 @@ function attachProps(g,rig,variant){
   sphere.dispose();box.dispose();prop.dispose();
 }
 
-export function createActor(kind,seed=0){
+export function createActor(kind,seed=0,bloom=false){
   material??=fabric();
-  const player=kind==='player',brute=kind==='brute',sprinter=kind==='sprinter',runner=kind==='runner'||sprinter;
-  const {geometry,rig}=template(kind,seed);
+  const player=kind==='player',brute=kind==='brute'||kind==='canker',sprinter=kind==='sprinter',runner=kind==='runner'||sprinter;
+  const {geometry,rig}=template(kind,seed,false,bloom);
   const root=new THREE.Group(), mesh=new THREE.SkinnedMesh(geometry,material);
   root.add(mesh);
   const bones=[], b={};
@@ -327,6 +370,12 @@ export function createActor(kind,seed=0){
       b.jaw.rotation.x=.031+.024*sin(t*3.8)+.011*back*move+.086*strike+.077*draw+.061*flinch+.033*fall;
       b.jaw.rotation.z=sign*(.023+.014*sin(t*3.12)+.034*strike);
     }
+    if(b.gland){
+      const spit=person?.act==='spit'?clamp(person.wind||0)*live:0;
+      const pressure=.95+.022*breath+.15*spit+.037*spit*sin(t*25);
+      b.gland.scale.setScalar(pressure);
+      b.jaw.rotation.x+=spit*(.53+.052*sin(t*27));
+    }
     if(motion.stance){
       const {hunch,brace,fury,latch,air,shriek}=motion.stance;
       const gasp=.5+.5*sin(t*6.7);
@@ -428,6 +477,6 @@ export function createActor(kind,seed=0){
     }
   }
   update(0,0);
-  const coarse=template(kind,seed,true).geometry;
+  const coarse=template(kind,seed,true,bloom).geometry;
   return {root,update,setFar(far){mesh.geometry=far?coarse:geometry},dispose(){finish?.dispose();mesh.skeleton.dispose()}};
 }

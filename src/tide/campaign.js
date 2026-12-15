@@ -3,9 +3,11 @@ import {MAX_HORDE} from 'tide/frames.js';
 // Campaign tuning lives beside the simulation so a private room, a weekly
 // contract and an offline run all interpret a given seed in the same way.
 const rules={
-  survival:{rank:0,damage:1,tempo:1},
-  siege:{rank:1,damage:1.15,tempo:.945},
-  nightmare:{rank:2,damage:1.3,tempo:.885}
+  easy:{rank:-1,damage:.7,tempo:1.2,health:1,pursuit:.85},
+  survival:{rank:0,damage:1,tempo:1,health:1,pursuit:1},
+  siege:{rank:1,damage:1.15,tempo:.945,health:1,pursuit:1},
+  nightmare:{rank:2,damage:1.3,tempo:.885,health:1,pursuit:1},
+  impossible:{rank:3,damage:2,tempo:.76,health:2,pursuit:1.30}
 };
 export function difficultyFor(game){
   return rules[game.options?.difficulty]||rules.survival;
@@ -14,14 +16,14 @@ export function difficultyFor(game){
 // Respites are real gaps in the schedule. Each card specifies the overall
 // tempo, file size, runner share and frequency of interior breaches.
 const cards=[
-  {name:'First contact',hint:'Keep your distance from swollen Blisters',size:28,beat:2.02,file:2,runner:0,grate:5},
-  {name:'Cut off',hint:'Dodge sideways when a Skitter crouches',size:40,beat:1.88,file:3,runner:.33,grate:3},
-  {name:'Hard knocks',hint:'Jump the Breaker’s slam. Watch for a second hit',size:52,beat:1.78,file:3,runner:.24,grate:5,boss:true},
-  {name:'Redline',hint:'Sprinters tire between bursts',size:68,beat:1.68,file:4,runner:.51,grate:4},
-  {name:'The summons',hint:'The Broodmother hatches fast infected',size:80,beat:1.62,file:4,runner:.31,grate:4,boss:true},
-  {name:'Undertow',hint:'Interior hatches open in waves',size:94,beat:1.50,file:4,runner:.44,grate:2},
-  {name:'Four winds',hint:'Flanks rotate around the squad',size:112,beat:1.36,file:5,runner:.49,grate:3},
-  {name:'Last crossing',hint:'Use cover to break the Maw’s pull',size:128,beat:1.26,file:5,runner:.52,grate:4,boss:true}
+  {name:'First contact',hint:'Keep your distance from swollen Blisters',beat:2.02,file:2,runner:0,grate:5},
+  {name:'Cut off',hint:'Dodge sideways when a Skitter crouches',beat:1.88,file:3,runner:.33,grate:3},
+  {name:'Hard knocks',hint:'Jump the Breaker’s slam. Watch for a second hit',beat:1.78,file:3,runner:.24,grate:5,boss:true},
+  {name:'Redline',hint:'Sprinters tire between bursts',beat:1.68,file:4,runner:.51,grate:4},
+  {name:'The summons',hint:'The Broodmother hatches fast infected',beat:1.62,file:4,runner:.31,grate:4,boss:true},
+  {name:'Undertow',hint:'Interior hatches open in waves',beat:1.50,file:4,runner:.44,grate:2},
+  {name:'Four winds',hint:'Flanks rotate around the squad',beat:1.36,file:5,runner:.49,grate:3},
+  {name:'Last crossing',hint:'Use cover to break the Maw’s pull',beat:1.26,file:5,runner:.52,grate:4,boss:true}
 ];
 const after=[
   {...cards[2],name:'Iron tide',beat:1.24,file:5,runner:.46},
@@ -37,13 +39,17 @@ const twists=[
   {name:'Second wind',hint:'Wounded walkers briefly sprint'},
   {name:'Whiteout',hint:'Snow closes in on the streets'}
 ];
-const threat={walker:1,runner:1,sprinter:2,brute:3,warden:6,skitter:2,reel:3,wretch:3,blister:2};
+const threat={walker:1,runner:1,sprinter:2,brute:3,canker:2,warden:6,skitter:2,reel:3,wretch:3,blister:2};
+// Reserve counts are scalars. Even a very long run allocates actors only
+// when the director has space for them, never an entire future wave.
+const stationWaves=[38,58,82,112,146,182,222,266];
+const districtWaves=[34,48,64,84,104,126,150,180];
 export function waveSize(number,squad,station=false){
-  const size=cards[number-1]?.size??(128+Math.max(0,Math.min(16,number-8))*8);
-  // Grow the reserve separately from the number simulated on screen.
-  // Four more per wave from 5–20, then two through wave 52.
-  const reserve=station?4*Math.max(0,Math.min(16,number-4))+2*Math.max(0,Math.min(32,number-20)):0;
-  return Math.ceil((size+reserve)*(1+.55*(Math.max(1,squad)-1)));
+  const list=station?stationWaves:districtWaves;
+  const extra=Math.max(0,number-list.length);
+  const size=list[number-1]??list.at(-1)+Math.min(16,extra)*(station?36:14)+
+    Math.min(28,Math.max(0,extra-16))*(station?12:4)+Math.max(0,extra-44)*(station?2:1);
+  return Math.ceil(size*(1+.55*(Math.max(1,squad)-1)));
 }
 
 // Counter-based draws avoid changing future spawns when someone takes an
@@ -128,7 +134,7 @@ export function scaleQueue(game,size){
 export function lanes(game,n){
   if(game.arena?.id==='fortress')return 4;
   const rank=difficultyFor(game).rank,size=game.players.size;
-  return Math.min(4,1+(size>1?1:0)+(size>3?1:0)+(n>=2?1:0)+(n>=7||rank===2?1:0));
+  return Math.min(4,1+(size>1?1:0)+(size>3?1:0)+(n>=2?1:0)+(n>=7||rank>=2?1:0));
 }
 
 // Raise the pressure gradually once defenders can afford their first upgrades.
@@ -144,10 +150,10 @@ function budget(game,wave){
   let standing=0;
   for(const p of game.players.values())if(p.hp>0)standing++;
   const size=Math.max(1,standing);
-  const extra=game.keep?2*reinforcement(wave):0;
+  const extra=game.keep?2*reinforcement(wave)+Math.min(8,2*Math.max(0,wave-1)):0;
   const cap=Math.min(44,10+Math.min(17,wave*2)+4*(size-1)+rank*3)+extra;
   const limit=game.keep?stationLimit(wave,size):40;
-  const emergencies=Math.min(6,1+Math.floor(size/2)+(wave>=2||game.hunt?1:0)+(wave>=5?1:0)+(rank===2?1:0));
+  const emergencies=Math.min(6,1+Math.floor(size/2)+(wave>=2||game.hunt?1:0)+(wave>=5?1:0)+(rank>=2?1:0));
   let used=0,special=0,boss,urgent=false;
   for(const e of game.foes){
     if(e.hp<=0)continue;
@@ -185,6 +191,13 @@ export function roleAt(game,n,spawned,a=budget(game,n)){
   // member of the pack, so neighboring roles don't starve out a mutation.
   const slot=mutationSlot(game,n,spawned);
   if(room&&slot>=0&&a.free>=2&&!(game.run?.specialWave===n&&game.run.lastSlot===slot)){
+    // Replace an ordinary special slot, never a boss. Give the team a
+    // first encounter early, then space ranged arrivals across the wave.
+    if(game.keep&&n>=3&&(slot%5===0||n>=7&&slot%5===3)){
+      let active=0;
+      for(const e of game.foes)if(e.kind==='canker'&&e.hp>0)active++;
+      if(active<(n>=7?2:1))return 'canker';
+    }
     const kinds=n===1&&!game.hunt?['blister','wretch']:['skitter','reel','blister','wretch'];
     const offset=n<=2?0:Math.floor(draw(game,19,0,n)*kinds.length);
     const type=kinds[(offset+slot)%kinds.length];
@@ -206,6 +219,7 @@ export function pressureState(game){
   const warning=future&&game.phase==='wave'&&game.run.warned?future.name:'';
   const d=game.director;
   return {
+    incoming:game.phase==='break'&&!game.hunt?waveSize(n,game.players.size,game.keep):undefined,
     number:n,boss:card.boss?bossType(game,n):undefined,name:game.extracting?'Extraction':card.name,hint:twist?.hint||card.hint,threat:a.used,cap:a.cap,
     lanes:lanes(game,n),twist:twist?.name||'',warning,stage:a.boss?.stage||0,
     echo:!!a.boss?.echo,role:d?.count&&d.wave===n?roleAt(game,n,game.wave===n?game.spawned:0,a):''
@@ -217,11 +231,12 @@ export function spawnBeat(game,pack,boss){
   const keep=game.arena?.id==='fortress';
   // Denser files leave a readable warning before each change of direction.
   const density=keep?reinforcement(game.wave)/16:0;
-  const total=card.beat*difficultyFor(game).tempo*(keep?.72-.26*density:1)/(1+.55*(size-1));
-  const within=Math.max(.205-.105*density,Math.min(.58,total*.42));
+  const buildup=Math.min(1,(game.wave-1)/7);
+  const total=card.beat*difficultyFor(game).tempo*(keep?.58-.15*buildup-.19*density:.83)/(1+.55*(size-1));
+  const within=Math.max(.18-.105*density,Math.min(.52,total*.42));
   const occupied=game.foes.length,pressed=game.rush>0;
   if(pack.count)return pressed?within*.75:within;
-  if(keep)return boss?2.1:Math.max(.88,Math.min(3,pack.size*total-(pack.size-1)*within));
+  if(keep)return boss?2.1:Math.max(.78-.28*density,Math.min(2.55,pack.size*total-(pack.size-1)*within));
   const beat=pack.size*total-(pack.size-1)*within;
   // Avoid a dead street if players clear a file immediately. Give a short
   // reprieve after every sixth file to relocate or recover a teammate.

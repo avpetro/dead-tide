@@ -20,7 +20,8 @@ for(const [id,data] of Object.entries(journal)){
     .map(q=>q==='Warden hunter'?'Boss hunter':q))];
 }
 export const records=(map,difficulty='survival',hunt=false,protect=true)=>journal[key(map,difficulty,hunt,protect)]||blank();
-const stamp=s=>key(s.map,s.options?.difficulty||'survival',s.hunt,s.options?.protectGenerator);
+const recordTier=s=>s.options?.recordDifficulty||s.options?.difficulty||'survival';
+const stamp=s=>key(s.map,recordTier(s),s.hunt,s.options?.protectGenerator);
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const patches={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
@@ -85,7 +86,7 @@ export function summary(s,id){
     for(const [test,title] of [
       [p.repairs>=3,'Carpenter'],[p.rescues>=2,'Lifeline'],[p.assists>=15,'Wingmate'],
       [s.map==='fortress'?s.wave>=9:s.operation?.done>=3,patches[s.map]],[safe,'No one left'],[win&&s.hunt,'Boss hunter'],
-      [s.wave>=5,'Second watch'],[win&&s.options?.weekly,'Weekender'],[win&&s.options?.difficulty==='nightmare','Night watch']
+      [s.wave>=5,'Second watch'],[win&&s.options?.weekly,'Weekender'],[win&&['nightmare','impossible'].includes(recordTier(s)),'Night watch']
     ])if(test&&!r.badges.includes(title)){r.badges.push(title);gained.push(title)}
     let weekly='';
     if(s.options?.weekly){
@@ -100,6 +101,7 @@ export function summary(s,id){
     const failure=s.map==='fortress'?'Most runs ended on wave ':'Most wipes on wave ';
     samples.sort((a,b)=>a-b);
     recap='<div class="dt-result">'+
+      (s.options?.recordDifficulty?'<p>Scored on '+escape(recordTier(s))+' · Easiest setting used</p>':'')+
       (s.map==='fortress'?'<p>'+(s.options?.protectGenerator===false?'Generator off':'Generator '+Math.ceil((s.core?.hp||0)/10)+'%')+' · '+s.players.filter(q=>q.hp>0).length+' of '+s.players.length+' standing</p>':'')+
       '<p>'+p.kills+' kills · '+(p.assists||0)+' assists · '+(p.rescues||0)+' rescues · '+(p.repairs||0)+' repairs</p>'+
       (gained.length?'<b>Patch unlocked &nbsp; '+gained.map(escape).join(' · ')+'</b>':'')+weekly+
@@ -112,7 +114,7 @@ export function summary(s,id){
       (samples.length?'<p>Input confirmation · median '+samples[Math.floor(samples.length/2)]+' ms · p95 '+samples[Math.floor(.95*samples.length)]+' ms</p>':'')+
       '</details></div>';
   }
-  const stats=s.record?.runs?s.record:records(s.map,s.options?.difficulty||'survival',s.hunt,s.options?.protectGenerator);
+  const stats=s.record?.runs?s.record:records(s.map,recordTier(s),s.hunt,s.options?.protectGenerator);
   return recap+'<div class="dt-best">'+(s.record?.runs?'Squad record':'Personal record')+' · '+
     (s.map==='fortress'?'Wave '+stats.wave+' · '+stats.runs+(stats.runs===1?' run':' runs'):
       (stats.time?clock(stats.time)+' best time':'Wave '+stats.wave)+' · '+stats.wins+' wins · '+stats.safe+' all safe')+'</div>';

@@ -112,7 +112,7 @@ export function beginEvac(g,all,early=false){
   o.status='evac';o.early=early;o.progress=0;o.deadline=g.age+(early?55:80);
   o.next=g.age+4;o.votes.clear();o.stranded=false;
   g.director=null;
-  for(const p of all){if(!p.hp){p.hp=55;p.grace=5;p.revive=0}p.hp=Math.max(p.hp,55)}
+  for(const p of all){if(!p.hp){p.cashAtRisk=null;p.hp=55;p.grace=5;p.revive=0}p.hp=Math.max(p.hp,55)}
   note(g,(early?'Early pickup':'Final pickup')+' · reach '+g.arena.mission.exit.name);
 }
 function evac(g,alive){

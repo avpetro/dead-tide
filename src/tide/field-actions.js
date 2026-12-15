@@ -1,7 +1,7 @@
 import {dist,layer,clear,sameLevel,toBox,solids,stats} from 'tide/shared.js';
 import {fieldKits,windfalls,gifts,waveFor,kitLeft,manifest,recallCost,recallTarget} from 'tide/field-kits.js';
 import {supplies,syncComet} from 'tide/stock.js';
-import {useItem} from 'tide/actions.js';
+import {useItem,saveWallet} from 'tide/actions.js';
 import {patchWindows} from 'tide/climbers.js';
 
 function notify(g,p,text){g.emit('notice',{id:p.id,text})}
@@ -29,7 +29,7 @@ export function restoreAlly(g,p,q,health,reason='manual'){
       bonus=reason==='manual'?115:65;p.points+=bonus;q.rescuePaid++;
     }
   }
-  g.emit('revived',{id:q.id,name:q.name,helper:p?.id,reason,bonus});
+  g.emit('revived',{id:q.id,name:q.name,helper:p?.id,reason,bonus,saved:saveWallet(q)});
 }
 export function finishRepair(g,p,j){
   const prior=g.bars[j],bonus=p.repairPaid>=4?0:prior===0?55:prior<=70?25:0;

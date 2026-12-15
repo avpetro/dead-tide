@@ -30,7 +30,7 @@ function set(i,v){
   cache.set(i,v);$(i).innerHTML=v
 }
 const bossName=id=>id==='brood'?'Broodmother':id==='maw'?'The Maw':'The Breaker';
-const pigment={reel:'#98ecff',blister:'#ffd246',skitter:'#ff8671',wretch:'#e5bae8'};
+const pigment={canker:'#c7ff42',reel:'#98ecff',blister:'#ffd246',skitter:'#ff8671',wretch:'#e5bae8'};
 const dots=$('map').getContext('2d'),tau=2*Math.PI;
 let rumbleCycle=-1,noticeUntil=0,bannerUntil=0,step=0;
 let reloadKey=null,reloadFill=0,heel=1;
@@ -134,7 +134,7 @@ function radar(p,s,yaw,locate){
       if(e.charge)dot(e,slamRadius,'#ff602c66');
       dot(e,2,'#ffeeae',true);dot(e,1.5,'#ff2f08',true)
     }else if(pigment[e.kind]){
-      dot(e,1.43,pigment[e.kind],true);dot(e,.74,'#351219',true);
+      dot(e,1.43,e.bloom?'#ff793d':pigment[e.kind],true);dot(e,.74,'#351219',true);
     }else if(e.kind==='brute'){
       dot(e,1.68,'#ffe4bf',true);dot(e,1.19,'#c51c0f',true);
     }else if(e.kind==='sprinter'){
@@ -229,6 +229,14 @@ function danger(s,p,yaw,solid){
     if(e.act==='crouch'||e.act==='leap')choose(e,3,'Skitter','Dodge sideways');
     if(e.act==='rage')choose(e,2,'Wretch',e.wind<1?'Run':'Hunting you');
   }
+  // The point on the floor stays locked after launch. Show the warning
+  // only if the survivor is actually standing in the splash area.
+  if(p.hp>0&&s.phase==='wave')for(const q of s.keep?.acid||[]){
+    if(Math.abs(p.floor+1-q.ty)>1.55||Math.hypot(p.x-q.tx,p.z-q.tz)>(q.wide?3.4:1.8)+.45)continue;
+    const time=q.impact-s.age;
+    if(time>0)choose({...q,wind:1-clamp(time/(q.impact-q.release+(q.wide?1.9:1.55)),0,1)},
+      time<1?5:3,q.wide?'Bloom':'Canker','Leave the acid ring');
+  }
   bar.hidden=!picked;
   if(!picked)return;
   bar.firstElementChild.textContent=wayTo(p,picked,yaw)+'  '+label;
@@ -286,6 +294,11 @@ export function feedback(e,p,s,me=p){
     }
     else if(e.action==='destroy'){notice(e.post<8?'Rooftop defense destroyed':'Perimeter breached',2100);sound('shock',.44)}
     else if(e.id===me.id)sound(e.action==='repair'?'mend':'pickup',.7);
+  }
+  if(e.type==='acid'&&e.action==='aim'&&e.kind!=='player'){
+    const target=e.kind==='core'?'Generator':e.kind==='fence'?'Perimeter fence':
+      ['North','East','South','West'][Math.floor(e.post/2)]+' '+(e.kind==='sentry'?'sentry':'roof post');
+    notice(target+' targeted   ·   '+(e.wide?'Bloom':'Canker')+' '+wayTo(p,e,p.yaw),e.wide?1900:1550);
   }
   if(e.type==='cargo'){
     if(e.paid&&e.id&&e.id!==me.id)return;
@@ -399,9 +412,9 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='surge'){notice(e.boss?bossName(s.pressure?.boss)+' approaching':'Reinforcements incoming',2050);sound('wave',.53)}
   if(e.type==='clear'){
-    const share=e.shares?.[me.slot];
+    const share=e.shares?.[me.slot],loss=e.losses?.[me.slot];
     banner('Wave cleared');
-    notice('+$'+(e.bonus??150)+' each   •   '+(share?'Squad kills earned you $'+share:'Squad restored'),3000);
+    notice('+$'+(e.bonus??150)+' each   •   '+(loss?'Death cost you $'+loss:share?'Squad kills earned you $'+share:'Squad restored'),3000);
     sound('clear');
   }
   if(e.type==='buff'){
@@ -418,7 +431,8 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='revived'){
     sound('pickup');
-    const bonus=me.id===e.helper&&e.bonus?' · +$'+e.bonus:'';
+    const bonus=me.id===e.helper&&e.bonus?' · +$'+e.bonus:
+      me.id===e.id&&e.saved?' · $'+e.saved+' saved':'';
     notice(e.name+(e.reason==='recall'?(s.keep?' recalled to radio':' recalled to trader'):' is back up')+bonus);
   }
   if(e.type==='shot'&&e.id!==p.id){
@@ -450,7 +464,7 @@ function observerStrip(s,me,p,clip,board){
   const bar=$('downed');
   bar.hidden=!!board;
   if(!down){set('downed','');return}
-  const status=recovery(s,me);
+  const status=recovery(s,me)+(me.cashAtRisk?' · Revive saves $'+me.cashAtRisk:'');
   if(!watch){set('downed',status);return}
   const more=s.players.some(q=>q.id!==p.id&&q.hp>0);
   const help=s.signals?.some(q=>q.slot===me.slot&&q.label==='Revive')?'Help requested':'<kbd>Y</kbd> Call for help';
@@ -548,8 +562,9 @@ export function hud(dt,s,p,i,solo,code,collisions){
   }
   $('number').hidden=!!s.hunt;
   $('number').textContent=String(s.phase==='break'?s.wave+1:s.wave).padStart(2,'0');
-  set('enemies',s.phase==='wave'?'<svg><use href="#skull"></use></svg>'+s.left:'');
-  $('enemies').hidden=s.phase!=='wave';
+  const count=preview?dir?.incoming:s.phase==='wave'?s.left:undefined;
+  set('enemies',count!=null?'<svg><use href="#skull"></use></svg>'+count.toLocaleString('en-US'):'');
+  $('enemies').hidden=count==null;
   $('banner').style.opacity=now<bannerUntil?1:0;
   $('notices').hidden=now>noticeUntil;
   const brief=innerWidth<840||innerHeight<550;

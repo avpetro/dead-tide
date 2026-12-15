@@ -1,7 +1,17 @@
+// Easiest to hardest. The same choices are used before launch and during play.
+export const difficultyInfo={
+  easy:['Easy','30% less damage taken · Slower pursuit'],
+  survival:['Survival','Standard damage'],
+  siege:['Siege','+15% damage taken'],
+  nightmare:['Nightmare','+30% damage taken'],
+  impossible:['Impossible','2× health and damage · 30% faster pursuit']
+};
+export const difficulties=Object.keys(difficultyInfo);
+
 // The menu and all hosts read the same time budget. The Station includes
 // an extra trip from the radio desk to the roof after calling in a drop.
 export function resupplySeconds(map,difficulty){
-  const seconds=difficulty==='nightmare'?45:difficulty==='siege'?60:75;
+  const seconds=difficulty==='nightmare'||difficulty==='impossible'?45:difficulty==='siege'?60:difficulty==='easy'?90:75;
   return seconds+(map==='fortress'?15:0);
 }
 export function breakClock(seconds){
@@ -35,7 +45,7 @@ export function roomOptions(m,map,hunt,seed){
         return {difficulty:event.difficulty,weekly:event.id,seed:event.seed,endless:false};
     }
   }
-  const difficulty=['siege','nightmare'].includes(m.difficulty)?m.difficulty:'survival';
+  const difficulty=difficulties.includes(m.difficulty)?m.difficulty:'survival';
   const options={difficulty,weekly:'',seed:seed??Math.floor(Math.random()*4294967295),endless:map==='fortress'||!hunt&&m.endless===true};
   if(map==='fortress')options.protectGenerator=m.protectGenerator!==false;
   return options;

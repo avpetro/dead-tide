@@ -132,6 +132,13 @@ export function attractor(g,e){
   }
   return target;
 }
+// Only actual revives reclaim the wallet, never automatic wave respawns.
+export function saveWallet(p){
+  const saved=p.cashAtRisk||0;
+  if(saved)p.points+=saved;
+  p.cashAtRisk=null;
+  return saved;
+}
 export function recover(g,all){
   let waiting=false;
   for(const p of all){
@@ -140,7 +147,7 @@ export function recover(g,all){
     p.recover+=DT;
     if(p.recover>=1.999){
       p.bag.life--;p.grace=2;p.recover=0;p.revive=0;p.hp=60;p.since=0;
-      g.emit('revived',{name:p.name,id:p.id,self:true});
+      g.emit('revived',{name:p.name,id:p.id,self:true,saved:saveWallet(p)});
     }else waiting=true;
   }
   return waiting;

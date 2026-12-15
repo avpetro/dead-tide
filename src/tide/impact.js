@@ -4,7 +4,7 @@
 import {sound} from 'tide/audio.js';
 
 const white='#fffcf2',red='#ff563b',gold='#ffc052',mint='#9ff6dc';
-const names={wretch:'Wretch',skitter:'Skitter',reel:'Reel',blister:'Blister',brute:'Brute',
+const names={canker:'Canker',wretch:'Wretch',skitter:'Skitter',reel:'Reel',blister:'Blister',brute:'Brute',
   breaker:'Breaker',brood:'Broodmother',maw:'Maw',warden:'Boss'};
 const causes={drone:'Drone',wire:'Wire',sentry:'Sentry',burst:'Burst',collapse:'Collapse',melee:'Melee',storm:'Storm'};
 const css=`
@@ -116,7 +116,7 @@ export function impactFeedback(e,p,s,me=p){
     if(now-lastKill>1350){cash=0;chain=0}
     lastKill=now;
     cash+=e.bonus;chain++;
-    const special=Object.hasOwn(names,e.strain)?names[e.strain]:Object.hasOwn(names,e.kind)?names[e.kind]:'';
+    const special=e.bloom?'Bloom Canker':Object.hasOwn(names,e.strain)?names[e.strain]:Object.hasOwn(names,e.kind)?names[e.kind]:'';
     const detail=Object.hasOwn(causes,e.cause)?causes[e.cause]:e.assisted?'Sentry':e.head?'Headshot':'';
     const color=e.assisted?mint:e.head?gold:red;
     receipt([special,detail].filter(Boolean).join(' · ')||'Kill',chain,cash,color,delay);

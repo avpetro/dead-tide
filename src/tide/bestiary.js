@@ -38,9 +38,16 @@ const files=[
     'Move across the rush. Use the pause between bursts to put more space between you.'],
   ['brute','Brute','Breach',
     'Broad shoulders, heavy steps. A brute can tear apart a fresh barricade in two blows.',
-    'Move before the boards give way. Keep a second exit clear.']
+    'Move before the boards give way. Keep a second exit clear.'],
+  ['canker','Canker','Wave 3+  /  Acid spit',
+    'At Blackpine, watch for a green shoulder sac. A Canker can hit rooftop sentries from 40 m away and will turn on survivors.',
+    'Hit the head or the swelling sac to interrupt the spit. Once the acid is airborne, get clear of the green ring.'],
+  ['bloom','Bloom Canker','Wave 7+  /  Acid splash',
+    'Orange spines crown its swollen shoulder. Its acid splashes everyone within 3.4 m of impact, almost twice the reach of a regular Canker.',
+    'Spread out around your defenses. The orange ring stays where it first appears, so move out before you start repairs.']
 ];
-const groups=[['Special infected',0,4],['Bosses',4,7],['The horde',7,11]];
+const groups=[['Special infected',0,4],['Bosses',4,7],['The horde',7,11],['Ranged infected',11,13]];
+const species=id=>id==='bloom'?'canker':id;
 const serial=i=>String(i+1).padStart(2,'0');
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const css=`
@@ -209,6 +216,12 @@ function turntable(canvas,ruler){
       pose.act=elapsed<2.58?'rage':'roam';
       pose.wind=pose.act==='rage'?Math.min(1,elapsed/.78):0;
     }
+    if(dt>0&&pose.kind==='canker'){
+      const elapsed=(performance.now()-cryAt)*.001;
+      pose.wind=elapsed/(pose.bloom?1.9:1.55);
+      pose.act=pose.wind<1?'spit':'';
+      if(!pose.act)pose.wind=0;
+    }
     model.update(dt,time,pose.act==='roam'?.86:0,0,0,0,0,0,undefined,0,pose,time);
   }
   function loop(stamp){
@@ -230,8 +243,9 @@ function turntable(canvas,ruler){
   return {
     show(id,boss,seed){
       clear();
-      model=boss?createWarden(id):createActor(id,seed);
-      pose=boss?{kind:'warden',strain:id}:{kind:id,act:({wretch:'rage',blister:'prime',reel:'cast'})[id]||'',wind:id==='blister'?.63:id==='wretch'?.51:.7};
+      const kind=species(id),bloom=id==='bloom';
+      model=boss?createWarden(id):createActor(kind,seed,bloom);
+      pose=boss?{kind:'warden',strain:id}:{kind,bloom,act:({wretch:'rage',blister:'prime',reel:'cast',canker:'spit'})[kind]||'',wind:id==='blister'?.63:id==='wretch'?.51:.7};
       cryAt=-Infinity;
       time=1.5;angle=yaw=turn=-.28;close=false;dirty=true;
       scene.add(model.root);animate(0);model.root.updateMatrixWorld(true);
@@ -323,7 +337,7 @@ export function installGuide({audio,volume}){
     sob.hidden=index>3||cue.disabled;
     sob.querySelector('span').textContent=index===0?'Sobs':'Roam';
     sob.dataset.playing='false';
-    cue.querySelector('span').textContent=cue.disabled?'Sound muted':['Shriek','Swell','Leap','Cast'][index]||'Listen';
+    cue.querySelector('span').textContent=cue.disabled?'Sound muted':species(files[index][0])==='canker'?'Spit':['Shriek','Swell','Leap','Cast'][index]||'Listen';
   }
   function magnify(on){
     zoom.setAttribute('aria-pressed',String(on));
@@ -359,8 +373,10 @@ export function installGuide({audio,volume}){
   };
   function hear(button,act,duration){
     if(button.dataset.playing==='true')return;
-    resetCue();audio?.();previewInfected(files[index][0],act);
-    if(index===0)viewer?.call(act==='preview');
+    const [id]=files[index],kind=species(id);
+    resetCue();audio?.();previewInfected(kind,act);
+    if(kind==='wretch'||kind==='canker')viewer?.call(act==='preview');
+    if(kind==='canker')duration=id==='bloom'?1900:1550;
     button.dataset.playing='true';
     timeout=setTimeout(resetCue,duration);
   }

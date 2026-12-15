@@ -1,3 +1,4 @@
+import {tickAcid} from 'tide/canker.js';
 import {aimHeight} from 'tide/moat.js';
 // Blackpine's authority lives on the same clock as the horde. Static site
 // geometry is shared. Clients only receive occupied slots and radio status.
@@ -35,7 +36,9 @@ function resetBank(g,q){
   g.banks[q.index]={left:unit?unit.limit:0,ready:0};
 }
 export function keepWave(g){
-  if(g.keep)for(const q of stations)resetBank(g,q);
+  if(!g.keep)return;
+  g.keep.acid=[];g.keep.nextAcid=0;
+  for(const q of stations)resetBank(g,q);
 }
 // Surviving field sites recover a quarter of their full durability on
 // wave clear. No free reinstallation and no changes to roof equipment.
@@ -64,6 +67,7 @@ export function keepState(g){
   for(const [i,saved] of k.rebuild)rebuild[i]={...saved};
   return {
     ...(rebuild?{rebuild}:{}),
+    ...(g.phase==='wave'&&k.acid?.length?{acid:k.acid.map(q=>q.fx)}:{}),
     ...(k.flight?{flight:{at:k.flight.at}}:{}),
     deliveries,drones:k.drones.map(({slot,launched,frost})=>frost?{slot,launched,frost}:{slot,launched}),
     units:k.units.map(u=>u&&{kind:u.kind,hp:u.hp,max:u.max,level:u.level,
@@ -370,7 +374,12 @@ function raid(g,q,u,e){
   if(dx*dx+dz*dz>2.05**2||e.nextSiege>g.age)return;
   e.nextSiege=g.age+(g.buffs.freeze>0?1.5:.76);
   if(!e.act&&!e.victim&&e.kind!=='warden')e.attack=.4;
-  u.hp-=e.kind==='warden'?120:e.kind==='brute'?53:24;
+  damageStation(g,q.index,e.kind==='warden'?120:e.kind==='brute'?53:24);
+}
+function damageStation(g,index,loss){
+  const q=stations[index],u=g.keep.units[index];
+  if(!u)return;
+  u.hp-=loss;
   if(u.hp>0&&!(u.hit>g.age-3)&&!(g.keep.warn>g.age)){
     g.emit('build',{id:u.owner,post:q.index,kind:u.kind,action:'attack'});
     g.keep.warn=g.age+1.5;
@@ -461,6 +470,8 @@ export function tickKeep(g){
     k.cargo.landed=true;
     g.emit('cargo',{id:k.cargo.id,action:'land'});
   }
+  if(g.phase==='wave')tickAcid(g,damageStation);
+  else if(k.acid?.length)k.acid.length=0;
   // Run local contact checks at 10 Hz over built stations only. Even a fast
   // runner crosses a field strip in several checks. No path grid rebuilds.
   if(g.phase!=='wave'||g.age+1e-6<k.next)return;

@@ -90,7 +90,7 @@ export function serverLink(){
         clearTimeout(handshake);
         handshake=setTimeout(()=>{if(channel===ws)reconnect('timeout')},Math.min(9000,3000+attempt*1000));
       }
-      send({...m,wire:2,recovery:true});
+      send({...m,wire:2,recovery:true,canker:true});
     };
     channel.onerror=()=>{if(channel===ws)reconnect('socket error')};
     channel.onclose=({code}={})=>{

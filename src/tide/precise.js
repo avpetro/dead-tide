@@ -48,7 +48,7 @@ function body([x,y,z,dx,dy,dz],bottom,top,rx,rz){
 
 export function traceEnemy(e,time,p,y0,dx,slope,dz,limit){
   const x=p.x-e.x,z=p.z-e.z,along=-x*dx-z*dz;
-  const reach=e.kind==='warden'?2.35:(e.kind==='brute'||e.kind==='blister')?1.24:
+  const reach=e.kind==='warden'?2.35:(e.kind==='brute'||e.kind==='canker'||e.kind==='blister')?1.24:
     (e.kind==='skitter'||e.kind==='wretch')?1.1:.75;
   if(along< -reach||along>limit+reach||Math.abs(x*dz-z*dx)>reach)return;
   const r=e.pose??=makePose(e.kind,e.id),boss=r.boss;
@@ -64,6 +64,15 @@ export function traceEnemy(e,time,p,y0,dx,slope,dz,limit){
   local(ray,pose.hip,...pose.position);
   local(ray,pose.chest,0,boss?.16:.075,0);
   torso=Math.min(torso,boss?body(ray,-.28,.93,.81,.56):body(ray,-.19,.49,.366,.255));
+  // The Canker's exposed shoulder swells while preparing a lob. Use
+  // chest-local coordinates just like the skinned model on the client.
+  let gland=Infinity;
+  if(e.kind==='canker'){
+    const k=e.bloom?1.15:1;
+    ray[0]+=.194;
+    gland=ellipsoid(ray,.505,-.04,.19*k,.235*k,.2*k);
+    ray[0]-=.194;
+  }
   if(e.kind==='blister'){
     // Include the distended belly and asymmetric sacs above the collar.
     torso=Math.min(torso,ellipsoid(ray,.131,.055,.39,.37,.366),
@@ -82,6 +91,6 @@ export function traceEnemy(e,time,p,y0,dx,slope,dz,limit){
   const wide=r.brute||r.stance;
   const shell=boss?ellipsoid(ray,.27,.023,.434,.434,.45):
     ellipsoid(ray,.093,.037,wide?.121:.109,wide?.159:.136,.126);
-  const t=Math.min(torso,shell);
-  if(t<limit)return {t,head:core<Math.min(torso,limit)};
+  const t=Math.min(torso,shell,gland);
+  if(t<limit)return {t,head:core<Math.min(torso,gland,limit)||(e.act==='spit'&&gland===t)};
 }

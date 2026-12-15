@@ -2,7 +2,7 @@
 // spawn coordinates and floor references appear in the full-size field atlas.
 import {arenaFor,LIMIT,starts,startingCredits} from 'tide/shared.js';
 import {fieldKits} from 'tide/field-kits.js';
-import {breakClock,resupplySeconds} from 'tide/schedule.js';
+import {breakClock,resupplySeconds,difficultyInfo} from 'tide/schedule.js';
 import {connectionReport} from 'tide/ledger.js';
 import {installGuide} from 'tide/bestiary.js';
 
@@ -21,11 +21,6 @@ const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
 let district='ashfield',protectGenerator=stored('protect-generator','1')!=='0';
 const terrain={fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
 const districtPatch={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
-const difficultyInfo={
-  survival:['Survival','Standard damage'],
-  siege:['Siege','+15% damage taken'],
-  nightmare:['Nightmare','+30% damage taken']
-};
 const glyphs={
   rescue:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
   repair:'M21 6a6 6 0 0 1-7.8 7.8l-7 7a2.55 2.55 0 1 1-3.6-3.6l7-7A6 6 0 0 1 17.4 2.4L13 6.8l3.7 3.6Z',
@@ -183,7 +178,7 @@ function setup(options){
       '<div>'+title('01','Mode')+'<div id="dt-runs" class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>modes[id])+'</div>'+
       '<button id="dt-generator" type="button" role="switch" aria-checked="true" aria-describedby="dt-run-desc" hidden>Protect the generator<b aria-hidden="true"></b></button>'+
       '<p id="dt-run-desc"></p></div>'+
-      '<div>'+title('02','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier" class="dt-front-tabs" role="group" aria-label="Difficulty">'+buttons('tier',difficultyInfo,(id,i)=>'<i aria-hidden="true">'+'<b></b>'.repeat(i+1)+'</i>'+difficultyInfo[id][0])+'</div>'+
+      '<div>'+title('02','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier" class="dt-front-tabs" role="group" aria-label="Difficulty">'+buttons('tier',difficultyInfo,id=>difficultyInfo[id][0])+'</div>'+
       '<select id="dt-weeks" hidden aria-label="Challenge week"></select><p id="dt-tier-desc"></p></div>'+
       '<div>'+title('03','Support kit <span class="dt-hotkey">T</span>')+'<div id="dt-kits" class="dt-front-tabs" role="group" aria-label="Starting support kit">'+buttons('dtkit',Object.fromEntries(kitOrder.map(k=>[k,1])),id=>svg(id)+fieldKits[id].name)+'</div><p id="dt-kit-desc"></p></div>'+
       '<label id="dt-size">Squad size <select id="dt-capacity"><option value="4">4 players</option><option value="5">5 players</option></select></label>'+
@@ -193,7 +188,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.4</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.5</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;

@@ -22,11 +22,16 @@ export function attackCore(g,e,t){
   if(e.cool>0)return true;
   e.attack=.42;e.cool=g.buffs.freeze>0?2.2:1.25;e.victim=null;
   const loss=(e.kind==='brute'?30:12)+Math.min(14,Math.floor(g.wave/2));
+  damageCore(g,loss);
+  return true;
+}
+export function damageCore(g,loss){
+  const c=g.core;
+  if(!c||c.hp<=0)return;
   c.hp=Math.max(0,c.hp-loss);c.hit=g.age;
   if(g.age-c.warning>5){
     c.warning=g.age;g.emit('breachCore',{hp:c.hp});
   }
-  return true;
 }
 export function coreState(g){
   if(g.core)return {hp:g.core.hp,underAttack:g.age-g.core.hit<2};

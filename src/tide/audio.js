@@ -1167,6 +1167,23 @@ function infectedVoice(kind,act,level,stereo,distance){
       sample('growl',bus,.29,pitch*1.39,distance);
       air(0,.44,.42*tail,360,2960,.63,.071);
     }
+  }else if(kind==='canker'){
+    if(idle){
+      sample('growl',bus,.68,pitch*.83,distance);
+      gurgle(.08,.22,4,.79);
+    }else if(act==='impact'){
+      sample('hit',bus,.5,pitch*.61,distance);
+      air(.01,.8,.59*tail,3440,1390,.72,.019,'bandpass',.42);
+      gurgle(.012,.116,5,1.16);
+    }else if(act==='release'){
+      air(0,.36,.86*tail,895,3130,.84);
+      cry(0,.24,239,270,59,622,.41,22);
+    }else{
+      // A bubbling intake crescendos before the projectile leaves the sac.
+      cry(.01,1.22,101,187,265,627,.46,13);
+      gurgle(.1,.206,9,1.03);
+      air(.19,1.15,.51*tail,585,2870,1.1,.69,'bandpass',.18);
+    }
   }else if(kind==='blister'){
     if(act!=='burst'&&sample(idle?'blister':'swell',bus,1,pitch,distance))return bus;
     if(act==='burst'){
