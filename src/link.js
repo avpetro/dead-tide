@@ -27,7 +27,7 @@ export function apply(room,p,m,bufferSize=5){
   if(m.type==='mark')room.mark(p);
   if(m.type==='interact')room.interact(p,m);
   if(m.type==='start')room.begin(p.id);
-  if(m.type==='ready')room.skip();
+  if(m.type==='ready')room.skip(p,m);
   if(m.type==='shop')room.shop(p,m.open);
   if(m.type==='buy')room.buy(p,m.item);
   if(m.type==='pause'&&room.solo){room.paused=!!m.on;p.queue=[]}

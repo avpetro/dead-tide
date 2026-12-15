@@ -8,7 +8,7 @@ import {generatorTarget,maintain,attackCore,coreState} from 'tide/stronghold.js'
 import {reelTarget} from 'tide/reel.js';
 import {workPost,tickPosts,bankState,resetPosts} from 'tide/holdouts.js';
 import {operationAction,operationState,beginEvac,signal,initOperation,tickOperation,lateSpawn,protectedBar} from 'tide/operations.js';
-import {roomOptions} from 'tide/schedule.js';
+import {roomOptions,resupplySeconds} from 'tide/schedule.js';
 import {atStore} from 'tide/stores.js';
 import {finishBy} from 'tide/finishes.js';
 import {resetRuins,tickRuins,chipStructure} from 'tide/ruins.js';
@@ -16,7 +16,7 @@ import {roofStep,roofMount,mountEdge,roofHeight} from 'tide/roofs.js';
 import {facadeStep,startLadder,tickWires,strideFactor} from 'tide/climbers.js';
 import {wallRoutes,wingTransfer,haulTime,shortcut,intercept} from 'tide/traversal.js';
 import {quote,fit} from 'tide/attachments.js';
-import {startingCredits,traitPower} from 'tide/shared.js';
+import {startingCredits,traitPower,boostedDamage,extendBoost} from 'tide/shared.js';
 import {freshBag,stockOrder,syncComet} from 'tide/stock.js';
 import {initKit,fieldState,refreshKit,restoreAlly,finishRepair,activateKit,buyField,rewardGift} from 'tide/field-actions.js';
 import {useItem,launchComet,stepItems,attractor,recover} from 'tide/actions.js';
@@ -253,6 +253,7 @@ export class Match{
       e.abandoned={x:leaving.x,z:leaving.z,floor:leaving.floor,hp:0};
       e.victim=null;e.repath=0;
     }
+    this.breakReady?.delete(id);
     this.players.delete(id);if(this.host===id)this.host=this.players.keys().next().value??null;
     if(this.phase==='wave'){
       const all=[...this.players.values()];
@@ -290,6 +291,7 @@ export class Match{
       this.options={...this.options,seed:(this.options.seed+0x9e3779b9)>>>0};
     }
     if(this.hunt)this.huntIndex=this.huntIndex==null?this.options.seed%3:(this.huntIndex+1)%3;
+    this.breakReady=new Set();
     this.run=campaign(this);this.spawned=0;this.rush=0;
     this.relay=null;this.waveTitle='';this.total=0;
     this.found=0;this.lead=this.hunt||this.arena.id==='fortress'?-1:nextLead(0);this.echoAt=undefined;
@@ -301,8 +303,14 @@ export class Match{
     this.core=this.keep&&this.options.protectGenerator!==false?{hp:1000,hit:-20,warning:-20}:null;
     this.emit('start');
   }
-  skip(){
-    if(this.solo&&!this.hunt&&!this.paused&&!this.shopping&&this.phase==='break')this.timer=Math.min(this.timer,DT);
+  skip(p,m){
+    if(this.hunt||this.paused||this.shopping||this.phase!=='break')return;
+    if(this.solo){this.timer=Math.min(this.timer,DT);return}
+    // Votes belong to the sender and the current break. Replayed requests
+    // cannot toggle a player twice or carry a vote across waves.
+    if(this.timer<=3||m?.wave!==this.wave||typeof m.ready!=='boolean'||this.players.get(p.id)!==p)return;
+    if(m.ready)this.breakReady.add(p.id);
+    else this.breakReady.delete(p.id);
   }
   use(p){
     const st=nearby(p,[...this.players.values()],this.arena,this.bars,this.solid);
@@ -410,7 +418,7 @@ export class Match{
       const level=current.level+1;
       current.level=level;restock(current);
       p.reload=0;p.swap=.22;p.points-=cost;
-      this.emit('forged',{id:p.id,text:guns[p.gun].name+' upgraded to level '+level,level});
+      this.emit('forged',{id:p.id,gun:p.gun,text:guns[p.gun].name+' upgraded to level '+level,level});
       return;
     }
     if(item==='armor'){
@@ -442,13 +450,14 @@ export class Match{
     else if(spec)this.fire(p,spec,i.aim);
   }
   damage(p,e,raw,head=false,assisted=false,cause){
-    if(e.hp<=0)return;
+    if(e.hp<=0)return 0;
     if(this.players.size>1&&!assisted){
       e.contributors??=new Map();
       e.contributors.set(p.id,this.age);
     }
     if(e.strain==='breaker'&&e.rest>0)raw*=1.42;
-    e.hp-=raw*(head?(e.kind==='warden'||e.kind==='wretch'?1.75:2.45):1)*(this.buffs.surge>0?2:1);e.hurt=.18;
+    const dealt=boostedDamage(raw*(head?(e.kind==='warden'||e.kind==='wretch'?1.75:2.45):1),this.buffs);
+    e.hp-=dealt;e.hurt=.18;
     if(e.kind==='wretch'&&raw>0)wakeWretch(this,e,p);
     if(e.hp<=0){
       onSlain(this,e,p);
@@ -478,6 +487,7 @@ export class Match{
         this.items.push({x:drop.x,z:drop.z,floor:drop.floor||0,id:++this.uid,kind,life:19});
       }
     }
+    return dealt;
   }
   statusHit(p,e,g){
     // Refresh the duration, keeping the next tick. Rapid hits cannot
@@ -488,7 +498,7 @@ export class Match{
     if(g.chill){
       for(const q of this.foes){
         if(q.hp>0&&(q===e||sameLevel(e,q)&&dist(e,q)<3.4&&clear(e,q,0,this.solid)))
-          q.chillUntil=this.age+(q===e?2.3:1.25);
+          q.chillUntil=Math.max(q.chillUntil||0,this.age+(q===e?2.3:1.25));
       }
     }
   }
@@ -504,11 +514,11 @@ export class Match{
   }
   fire(p,g,aim){
     const pellets=g.pellets||1,spread=g.spread*(aim?.48:1),y0=1.6-.58*(p.crouch||0)+p.y+p.floor;
-    let hit=false,critical=false,kills=0,point,surface;
+    let hit=false,critical=false,kills=0,total=0,point,surface;
     const damage=(e,raw,head=false)=>{
       if(e.hp<=0)return;
       hit=true;critical||=head;
-      this.damage(p,e,raw,head);
+      total+=this.damage(p,e,raw,head);
       if(e.hp<=0)kills++;
     };
     for(let k=0;k<pellets;k++){
@@ -536,15 +546,19 @@ export class Match{
         if(!target&&contactBox)surface=contactBox;
       }
       if(target){
-        damage(target,traitPower(p,target,g,this.age),head);
+        damage(target,traitPower(p,target,g,this.age,this.buffs),head);
         if(g.burn||g.chill)this.statusHit(p,target,g);
       }
     }
-    this.emit('shot',{id:p.id,gun:p.gun,seq:p.ack,held:!p.input.tap,hit,critical,kills,point,surface:surface?true:undefined});
+    // Sum only confirmed contacts. A burst produces one number, including
+    // any finishing hit's full value, irrespective of the target's health.
+    this.emit('shot',{id:p.id,gun:p.gun,seq:p.ack,held:!p.input.tap,hit,critical,kills,
+      damage:hit?Math.round(total):undefined,point,surface:surface?true:undefined});
     // Finish this action against one snapshot before changing the geometry.
     if(surface)chipStructure(this,p,surface,point,g.power,pellets);
   }
   startWave(size){
+    this.breakReady.clear();
     this.phase='wave';this.wave++;keepWave(this);
     this.total=this.left=this.hunt?6+size*3:waveSize(this.wave,size,this.keep);
     this.run.bossAt=opening(this,this.wave);this.run.bossSpawned=false;
@@ -817,7 +831,11 @@ export class Match{
       this.alarm=Math.max(0,left-DT);
       if(left>7.5&&this.alarm<=7.5||left>4&&this.alarm<=4)this.emit('ring');
     }
-    this.age+=DT;for(const key in this.buffs)this.buffs[key]=Math.max(0,this.buffs[key]-DT);
+    this.age+=DT;
+    // A drop collected at the end of a wave should last into the next one.
+    if(this.phase==='wave')for(const key in this.buffs){
+      if(this.buffs[key]>0)this.buffs[key]=Math.max(0,round(this.buffs[key]-DT));
+    }
     if(this.drawbridges)tickBridges(this);
     tickRuins(this);
     if(this.banks)tickPosts(this);
@@ -930,7 +948,7 @@ export class Match{
       for(const q of this.items)if(!p.vault&&p.y<1.4&&q.life>0&&sameLevel(p,q)&&dist(p,q)<1.8&&clear(p,q,0,this.solid)){
         if(q.kind==='heal'){for(const x of alive)if(x.hp>0)x.hp=100}
         else if(q.kind==='ammo'){for(const x of all)refill(x)}
-        else this.buffs[q.kind]=q.kind==='freeze'?9:16;
+        else extendBoost(this.buffs,q.kind);
         q.life=0;this.emit('buff',{kind:q.kind});
       }
     }
@@ -946,6 +964,7 @@ export class Match{
     tickOperation(this,alive);
     if(this.phase==='won')for(const p of all)breakHold(this,p);
     this.foes=this.foes.filter(e=>e.hp>0);
+    if(this.phase==='break'&&this.timer>3&&this.breakReady.size===all.length)this.timer=3;
     if(this.phase==='break'&&this.timer<=2.4&&this.director?.wave!==this.wave+1)this.plan(alive,this.wave+1);
     if(this.phase==='break'&&(this.timer-=DT)<=0){
       this.startWave(all.length);
@@ -980,7 +999,7 @@ export class Match{
         }
         // A single maintenance pass at the transition, regardless of team size.
         if(this.keep){serviceBridges(this);serviceField(this)}
-        resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=difficultyFor(this).rest+(this.keep?6:0);this.alarm=0;this.alarmUsed=false;this.emit('clear',{wave:this.wave});
+        resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=resupplySeconds(this.arena.id,this.options.difficulty);this.alarm=0;this.alarmUsed=false;this.emit('clear',{wave:this.wave});
         for(const p of all){p.hp=100;p.points+=150;p.revive=0;p.grace=3;
           for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
       }
@@ -988,6 +1007,7 @@ export class Match{
   }
   state(){
     return {type:'state',defeat:this.defeat,tapes:this.keep?this.tapes:undefined,
+      breakReady:this.phase==='break'&&!this.solo&&!this.hunt?[...this.breakReady]:undefined,
       ready:this.phase==='lobby'?[...this.players.values()].filter(q=>q.ready).map(q=>q.id):undefined,keep:keepState(this),core:coreState(this),options:this.options,operation:operationState(this),signals:this.signals||[],
       ...(['over','won'].includes(this.phase)?{record:this.record||null,log:this.op?.events||[]}:{}),found:this.found,lead:this.lead,capacity:this.capacity,solo:this.solo,alarm:round(this.alarm||0),alarmUsed:!!this.alarmUsed,map:this.arena.id,hunt:this.hunt,bars:this.bars.slice(),drawbridges:bridgeState(this),repair:this.repair.map(round),host:this.host,phase:this.phase,wave:this.wave,timer:round(Math.max(0,this.timer)),paused:this.paused,
       echoAt:this.age-this.echoAt<4.8?round(this.echoAt):undefined,
@@ -997,7 +1017,7 @@ export class Match{
       lures:this.lures.map(q=>({id:q.id,x:round(q.x),z:round(q.z),floor:q.floor,life:round(q.life)})),
       supports:this.supports.map(s=>({...s,life:round(s.life),arrive:round(s.arrive)})),
       title:this.waveTitle,total:this.total,relay:null,pressure:pressureState(this),
-      left:this.foes.length+this.left,age:round(this.age),buffs:this.buffs,items:this.items,
+      left:this.foes.length+this.left,age:round(this.age),buffs:{...this.buffs},items:this.items,
       players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
       enemies:this.foes.map(e=>({id:e.id,burning:e.burn?true:undefined,chilled:e.chillUntil>this.age?true:undefined,act:e.act,prey:e.prey,aimRange:e.act&&e.aimRange?round(e.aimRange):undefined,wind:e.act?round(e.wind):undefined,strain:e.strain,
         floor:round((e.floor||0)+(e.air||0)-2.1*(e.rise||0)),x:round(e.x),z:round(e.z),yaw:round(e.yaw),kind:e.kind,gait:e.pose?round(e.pose.cycle):undefined,climb:e.crossing?round(e.crossing.t)*(e.crossing.up?1:-1):undefined,...(e.kind==='warden'?{hp:Math.ceil(e.hp),max:e.max,duck:e.duck||undefined,charge:round(e.charge),rest:e.rest>0?round(e.rest):undefined}:{}),speed:round(e.speed),hurt:round(e.hurt),attack:round(e.attack)})),
