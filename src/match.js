@@ -1,3 +1,4 @@
+import {saveMatch,restoreMatch} from 'tide/checkpoint.js';
 import {swimDepth} from 'tide/moat.js';
 import {initBridges,serviceBridges,crankBridge,bridgeState,damageBridge,tickBridges} from 'tide/drawbridges.js';
 import {slash} from 'tide/melee.js';
@@ -149,6 +150,26 @@ function init(p,hunt,arena){
   initKit(p);
 }
 export class Match{
+  checkpoint(){return saveMatch(this)}
+  static restore(data){
+    const g=restoreMatch(Match,data);
+    // Rebind reserved climb lanes to this instance's lazily built edges.
+    // The crowd and ladder checks compare route objects by identity.
+    for(const e of g.foes){
+      const old=e.edge||e.crossing?.ladder;
+      if(!old||e.targetMount||old.transfer)continue;
+      const platform=e.crossing?e.targetDeck:deck(e,g.arena)||e.targetDeck;
+      if(!platform)continue;
+      const edge=edges(g.arena,platform).find(q=>q.low.x===old.low.x&&q.low.z===old.low.z&&
+        q.high.x===old.high.x&&q.high.z===old.high.z);
+      if(!edge||edge===old)continue;
+      if(e.goal===old.low)e.goal=edge.low;
+      if(e.goal===old.high)e.goal=edge.high;
+      if(e.edge)e.edge=edge;
+      else Object.assign(e.crossing,{ladder:edge,low:edge.low,high:edge.high});
+    }
+    return g;
+  }
   constructor(code,solo=false,map='pier',hunt=false,capacity=5){
     this.capacity=solo?1:map==='fortress'||capacity===4?4:5;
     this.arena=arenaFor(map);this.hunt=map!=='fortress'&&hunt===true;
