@@ -94,7 +94,7 @@ test('difficulty adjusts danger and resupply, endless can pass wave eight',()=>{
     assert.equal(g.wave,9);
     assert.equal(g.extracting,false);
   }
-  assert.deepEqual(timers,[24,18,12]);
+  assert.deepEqual(timers,[75,60,45]);
   assert.ok(damage[0]<damage[1]&&damage[1]<damage[2]);
 });
 

@@ -10,6 +10,9 @@ const hooks=registerHooks({
 const {impactFeedback}=await import('tide/impact.js');
 const {advanceView,guestView,GuestActions}=await import('tide/guest-actions.js');
 const {actionState,beginMelee}=await import('tide/action-clock.js');
+const {damageText,forgedText,boostText}=await import('tide/power-readout.js');
+const {stats}=await import('tide/shared.js');
+const {workbench}=await import('tide/workbench.js');
 hooks.deregister();
 
 function snapshot(){
@@ -66,17 +69,21 @@ test('only confirmed local hits light the reticle and a burst has a single actua
   };
   const p={id:1},send=(type,fields={})=>impactFeedback({id:1,type,...fields},p,{},p);
   send('start');
-  send('shot',{hit:true,preview:true});
+  send('shot',{hit:true,preview:true,damage:120});
+  send('shot',{id:2,hit:true,damage:140});
   send('shot',{hit:false});
   send('kill',{id:2,bonus:19});
   assert.deepEqual(nodes,{});
-  send('shot',{hit:true,alreadyPlayed:true});
+  send('shot',{hit:true,alreadyPlayed:true,damage:164});
+  assert.equal(nodes['.hit-number'].textContent,'164 DMG');
   const mark=nodes['.mark'],white=mark.style.color;
   assert.equal(mark.plays,1);
   send('kill',{bonus:19});
   assert.notEqual(mark.style.color,white);
   send('kill',{bonus:65,head:true,kind:'wretch'});
-  send('shot',{hit:true,kills:2,critical:true});
+  send('shot',{hit:true,kills:2,critical:true,damage:246});
+  assert.equal(nodes['.hit-number'].textContent,'246 DMG');
+  assert.equal(nodes['.hit-number'].plays,2);
   assert.equal(mark.plays,3);
   assert.equal(nodes['.label'].textContent,'Wretch · Headshot');
   assert.equal(nodes['.count'].textContent,'×2');
@@ -92,4 +99,18 @@ test('only confirmed local hits light the reticle and a burst has a single actua
   send('kill',{bonus:19,cause:'melee'});
   assert.equal(nodes['.label'].textContent,'Melee');
   assert.equal(nodes['.payout'].textContent,'+$19');
+});
+
+test('upgrade, saved boost and magazine previews use the equipped damage modifiers together',()=>{
+  const clip={id:'spark',level:2,magType:'ion'},buffs={surge:18.6};
+  const p={gun:'ripper',loadout:[{id:'ripper',level:0}],storedMags:{spark:'ion'},points:1000};
+  assert.equal(damageText(stats(clip),{}),'82');
+  assert.equal(damageText(stats(clip),buffs),'164');
+  assert.equal(forgedText({gun:'spark',level:3},p,buffs),'Courier Lv 3 · 164 → 208 DMG');
+  assert.equal(boostText({phase:'break',buffs}),'2× damage · 19s saved');
+  assert.equal(boostText({phase:'wave',buffs}),'2× damage · 19s');
+  assert.equal(boostText({phase:'wave',buffs:{surge:0}}),'');
+  const bench=workbench({...p,loadout:[clip]},0,false,{},buffs);
+  assert.match(bench,/164 DMG · 15 rounds/);
+  assert.match(bench,/136 DMG · 21 rounds/);
 });

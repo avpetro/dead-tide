@@ -122,3 +122,26 @@ test('Blackpine publishes the host rule and guests cannot change it',async t=>{
     await list(rooms=>!byCode(rooms),'closed station');
   }
 });
+
+test('A squad can see and undo each break vote before a unanimous early start',async t=>{
+  const host=connect(t,'host','Resupply',undefined,false);
+  await waitFor([host],()=>host.world,'private lobby');
+  const guest=connect(t,'join','Runner',host.ticket.code,false);
+  const team=[host,guest];
+  await waitFor(team,()=>team.every(c=>c.world?.players.length===2),'both seats');
+  host.send({type:'start'});
+  await waitFor(team,()=>team.every(c=>c.world.phase==='break'),'prepare');
+  const vote=(c,ready)=>c.send({type:'ready',wave:c.world.wave,round:c.world.round,ready});
+  vote(guest,true);
+  await waitFor(team,()=>team.every(c=>c.world.breakReady?.includes(guest.ticket.id)),'guest vote');
+  assert.ok(team.every(c=>c.world.timer>3));
+  vote(guest,false);
+  await waitFor(team,()=>team.every(c=>c.world.breakReady?.length===0),'undo');
+  vote(host,true);
+  await waitFor(team,()=>team.every(c=>c.world.breakReady?.[0]===host.ticket.id),'host vote');
+  assert.ok(team.every(c=>c.world.timer>3));
+  vote(guest,true);
+  await waitFor(team,()=>team.every(c=>c.world.breakReady?.length===2&&c.world.timer<=3),'short countdown');
+  await waitFor(team,()=>team.every(c=>c.world.phase==='wave'&&c.world.wave===1),'first wave');
+  assert.ok(team.every(c=>!c.world.breakReady?.length));
+});

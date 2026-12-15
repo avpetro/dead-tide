@@ -14,6 +14,7 @@ const {arenas}=await import('tide/shared.js');
 const {districtMesh}=await import('tide/sculpt.js');
 const {streetLamp,paving}=await import('tide/street-kit.js');
 const T=await import('three');
+const {mapLife}=await import('tide/map-life.js');
 hook.deregister();
 
 test('all street runs leave ramps and building interiors clear in every district',()=>{
@@ -73,5 +74,42 @@ test('back lots have painted closed roofs above the eaves and grounded foundatio
       }
     }
     mesh.material.dispose();
+  }
+});
+
+test('street markings stay outside stairs and rooms, fireflies stay over the marsh',t=>{
+  // Record floor rectangles before batching. Keep the actual district assets
+  // and water shader inputs, with a stand-in for offscreen texture painting.
+  const brush=new Proxy({},{get:()=>()=>brush});
+  globalThis.document={createElement:()=>({getContext:()=>brush})};
+  globalThis.window={art:{}};
+  t.after(()=>{delete globalThis.document;delete globalThis.window});
+  t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture());
+  for(const id of ['town','blackwater','pier']){
+    const a=arenas[id],scene=new T.Scene();
+    const keep=[...a.ramps,a.hall,...a.houses.flatMap(h=>[h,...h.wings])];
+    let floor=true,marks=0;
+    const k=new Proxy({
+      at(x,y,z,angle,fn){fn()},
+      position(x,y,z){return {x,y,z}},
+      flush(){floor=false},
+      plane(x,y,z,w,d){
+        if(!floor||y<=0)return;
+        for(const b of keep){
+          const overlap=x-w/2<b.x1-.001&&x+w/2>b.x0+.001&&z-d/2<b.z1-.001&&z+d/2>b.z0+.001;
+          assert.ok(!overlap,id+' / road markings overlap '+(b.name||'ramp'));
+        }
+        marks++;
+      }
+    },{get:(o,name)=>o[name]??(()=>{})});
+    mapLife({scene,a,k,light:{sky:{},lamp(){}},materials:{plain:()=>new T.MeshStandardMaterial()}});
+    assert.ok(marks>0,id);
+    if(id==='blackwater'){
+      const p=scene.getObjectByName('Fireflies').geometry.attributes.position;
+      const pools=a.props.filter(b=>b.detail==='basin');
+      assert.ok(p.count>0);
+      for(let i=0;i<p.count;i++)assert.ok(pools.some(b=>
+        Math.abs(b.x-p.getX(i))+.69<b.w/2&&Math.abs(b.z-p.getZ(i))+.45<b.d/2));
+    }
   }
 });
