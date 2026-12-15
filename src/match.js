@@ -138,7 +138,8 @@ function equip(p,id){
 }
 function init(p,hunt,arena){
   const [x,z]=arena.starts[p.slot];
-  p.markAt=p.liftAt=p.crouch=p.emoteAt=p.nextEmote=0;p.emote='';
+  p.markAt=p.liftAt=p.crouch=p.emoteAt=p.nextEmote=p.splatterUntil=0;
+  p.emote='';p.crankLatch=false;
   Object.assign(p,{x,y:0,z,floor:0,vx:0,vy:0,vz:0,ledge:0,queuedJump:0,gaps:0,yaw:0,pitch:0,hp:100,speed:0,
     primarySlot:hunt?2:1,gun:hunt?'ripper':'spark',loadout:[gunState('spark',p.finish),gunState('ripper',p.finish)],readyAt:{},reload:0,reloadSeq:0,
     bag:freshBag(),cacheWave:0,itemDelay:0,recover:0,perks:[],licenses:[],cargo:'',savedWave:-1,
@@ -256,7 +257,12 @@ export class Match{
     if(this.phase==='wave'){
       const all=[...this.players.values()];
       if(this.keep)this.stopDefense(all);
-      else if(!all.some(p=>p.hp>0||p.bag.life))this.phase='over';
+      else if(!all.some(p=>p.hp>0)){
+        // The last standing player can leave before the next simulation
+        // tick. Resolve the remaining squad's rescue fields first.
+        rescueWipe(this,all);
+        if(!all.some(p=>p.hp>0||p.bag.life))this.phase='over';
+      }
     }
   }
   // The station only falls with its generator or its last survivor. Return
@@ -829,6 +835,9 @@ export class Match{
     for(const p of all)if(!p.hp&&(p.vault||p.y>0))move(p,idle,this.solid);
     const revivers=new Set,rescues=new Set,repairs=new Set;
     for(const p of alive){
+      // The roster predates this tick's actions. Another player's Blister
+      // burst can down a survivor before their own turn starts.
+      if(!p.hp)continue;
       p.grace-=DT;p.since+=DT;
       if(p.since>(p.perks.includes('medic')?2:5)+(twistAt(this)==='Fever'?4:0))p.hp=Math.min(100,p.hp+DT*8);
       // A delayed input can spend one previously unused host tick. The
@@ -858,6 +867,7 @@ export class Match{
             p.input=older;p.ack=older.seq;
             move(p,older,this.solid);
             if(older.fire||older.load)this.act(p,older);
+            if(!p.hp)continue; // downPlayer already cleared the catch-up clock
             p.missed--;
           }
         }
@@ -905,7 +915,7 @@ export class Match{
       this.act(p,i);
       i.deploy=i.buy=i.switch=i.load=i.jump=false;
       i.slot=0;i.item='';
-      if(p.held)continue;
+      if(!p.hp||p.held)continue;
       if(i.use&&!pinned&&!p.vault&&p.y<.8){
         const victim=all.find(q=>q.hp<=0&&sameLevel(p,q)&&dist(q,p)<2.65&&clear(p,q,0,this.solid));
         if(!victim)this.mend(p,repairs);
@@ -917,7 +927,7 @@ export class Match{
         }
       }
       for(const q of this.items)if(!p.vault&&p.y<1.4&&q.life>0&&sameLevel(p,q)&&dist(p,q)<1.8&&clear(p,q,0,this.solid)){
-        if(q.kind==='heal'){for(const x of alive)x.hp=100}
+        if(q.kind==='heal'){for(const x of alive)if(x.hp>0)x.hp=100}
         else if(q.kind==='ammo'){for(const x of all)refill(x)}
         else this.buffs[q.kind]=q.kind==='freeze'?9:16;
         q.life=0;this.emit('buff',{kind:q.kind});
