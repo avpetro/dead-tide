@@ -1,4 +1,4 @@
-# Dead Tide v1.2
+# Dead Tide v1.3
 
 A first-person survival game for one to four players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -26,7 +26,7 @@ Enemies approach from 24 directions. With protection on, some head for the gener
 | Upstairs gallery | Face the stairwell and press **Space** at a railing to vault down to 1F. Walk into a ladder to climb. Use **Space** at the northeast hatch to descend. |
 | Twelve windows | Press **K** to cover an opening with four boards for $100 or one kit. Replace damaged planks for $15 each or brace an intact window for $250. Braces double durability until the last board falls. |
 | Rooftop helipad | Press **E** at the central **H** to launch a drone for $4,500. Choose **1** for the high-damage Strike drone or **2** for the Patrol drone. Patrol deals half damage and slows up to six infected per hit. Mix or match two patrols for the whole squad. They circle the tree line in opposite directions every wave for the rest of the run. |
-| Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. The mounted display shows condition and warns when the post takes damage. Reserves refresh between waves. |
+| Eight rooftop circles | Press **E**, then click a choice or press **1** for a sentry ($1,450), **2** for a minigun ($425), or **3** for a Comet ($675). Use **P** to mount or leave a manual post. The mounted display shows condition and warns when the post takes damage. Automatic sentries have unlimited ammo. Manual posts refill between waves. |
 | Sixteen field circles | Press **E** and click or choose **1** for barbed wire ($125) or **2** for a fence ($225). Anyone can pay for repairs. The builder can remove a defense without a refund. |
 
 ### Radio orders
@@ -49,7 +49,7 @@ Use **E** at a field circle or **K** at a handwheel. Each purchase restores full
 
 Each wave clear restores a quarter of maximum durability to surviving perimeter defenses for free. Listen for heavier cracks when a drawbridge falls to 45% or below. If it falls, raise it for $150 at its previous tier. Rebuilding the same destroyed fence or wire at the same site also keeps its tier for the base price. Switching types or deliberately dismantling a defense forfeits its upgrades. At the end of a wave the final two stragglers can vault a fence after three seconds.
 
-Rooftop posts still have three tiers. Press **E** at a post to upgrade its durability, damage and capacity. The menu highlights the first affordable build or repair. Use **Enter** to choose it. Only the builder can dismantle an active defense until they leave the match. Order personal upgrades at the radio.
+Rooftop sentries keep firing until destroyed or dismantled. Press **E** at any rooftop post to upgrade its durability and damage through three tiers. Manual posts also gain capacity. The separate $510 portable sentry has unlimited ammo for its 20-second deployment (30 seconds with Engineer), ending at wave clear. The menu highlights the first affordable build or repair. Use **Enter** to choose it. Only the builder can dismantle an active defense until they leave the match. Order personal upgrades at the radio.
 
 ### The moat and late waves
 
@@ -111,7 +111,7 @@ Hold **M** for the map. Find **M2** for an upstairs window minigun, **MR** for a
 * **Storm bell** — Aim the gold ring at a nearby surface. Click to call down a delayed burst inside it. Each bell has five charges per wave.
 * **Boarding** — Press **K** near an upstairs window to spend $100 or use a prepaid kit from the radio or district trader. Infected break the four boards one at a time. While at least one board remains, press **K** again to replace missing boards for $15 each. Everyone sees the same damage.
 
-The squad shares each post's charge. Only one survivor can occupy it at a time. All posts recharge during the next break. The final straggler gets a direction, elevation and distance hint when out of easy reach.
+The squad shares each manual post's charge. Only one survivor can occupy it at a time. Manual posts recharge during the next break. The final straggler gets a direction, elevation and distance hint when out of easy reach.
 
 ![The infected lineup from the game](docs/infected.jpg)
 
@@ -177,9 +177,9 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
-For a direct game, everyone opens the v1.2 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
+For a direct game, everyone opens the v1.3 HTML file locally. One player chooses **Play co-op → Host private**, selects a map and creates the lobby, then shares the room code. Friends choose **Play co-op → Join with code**. This needs internet access for peer discovery, and some networks block direct connections. Keep the host in the match.
 
-For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.2** before joining.
+For the online lobby directory, the site owner must deploy the included server and client together. The directory uses Cloudflare and runs independently of local files. Check the hosted **/health** endpoint for version **1.3** before joining.
 
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options, then open the lobby. Friends on the same site click **Search for game**, look for that name or map, then click **Join**. No code is required. Open squads hold four survivors. The list refreshes every four seconds and includes ongoing games with a free seat. The **Lobby only** filter hides games in progress. When the list is empty **Quick play** creates or joins a shared squad. Names in an open squad are public.
 
@@ -191,9 +191,11 @@ Cloudflare runs the online simulation at 40 Hz. Turn on **Show FPS, resolution a
 
 ### When the connection drops
 
-Keep the same game tab open. During an active online match, the game retries for up to 20 seconds. The server reserves your survivor for 25 seconds after it detects a broken connection. Your equipment, cash and orders stay with that survivor. Your squad keeps playing, so your survivor can still take damage. If everyone loses connection, the simulation waits for a player to return during that short window.
+Keep the same game tab open. During an active online match, the game retries for up to 75 seconds. The server reserves your survivor for 100 seconds after it detects a broken connection. Your equipment, cash and orders stay with that survivor. Your squad keeps playing, so your survivor can still take damage. If everyone loses connection, the simulation waits for a player to return during that short window.
 
-Leaving deliberately releases your place. A reload, a new tab or a server restart can also end recovery. Use your invite to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
+During an active match the server keeps a private recovery checkpoint about every five seconds and at wave changes. If the room restarts, the same tab can reconnect to that checkpoint. The last few seconds of progress may roll back. Ordinary reconnects use the live match. Expired seats cannot reclaim a run.
+
+Leaving deliberately releases your place. A reload or a new tab can end recovery. Use your invite to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
 
 ## Graphics and responsiveness
 
