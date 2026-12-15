@@ -1,3 +1,4 @@
+import {environmentLight} from 'tide/field-light.js';
 import {swimDepth,aimHeight} from 'tide/moat.js';
 import {makeSwimFX} from 'tide/swim-fx.js';
 import {drawTapes} from 'tide/tapes-art.js';
@@ -161,6 +162,8 @@ export async function graphics(onGraphicsChange){
     arena=arenaFor(map);
     if(!levels.has(arena.id)){
       const area=new T.Scene();
+      area.environmentIntensity=arena.id==='vesper'?.045:.14;
+      environmentLight(area);
       const env=buildCrossroads(area,arena);
       const landmark=env.hall;
       const keep=arena.id==='fortress',noop=()=>{};

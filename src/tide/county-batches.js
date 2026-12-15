@@ -54,7 +54,7 @@ export function sceneryBatches(scene){
     for(let i=0;i<source.count;i++){
       source.getMatrixAt(i,mat);
       box.copy(geometry.boundingBox).applyMatrix4(mat).getCenter(center);
-      if(layer)center.setFromMatrixPosition(mat);
+      if(layer||source.parent.userData.shrub)center.setFromMatrixPosition(mat);
       if(layer===2)box.expandByScalar(mat.elements[5]*.8);
       const col=Math.floor(center.x/span),row=Math.floor(center.z/span);
       const key=col*65536+row;
@@ -84,16 +84,21 @@ export function sceneryBatches(scene){
       t.matrices=new Float32Array(t.matrices);t.colors=new Float32Array(t.colors);
     }
   }
-  return (frustum,shadow,mask,eye,ready)=>{
+  return (frustum,shadow,mask,eye,ready,lite=false)=>{
     for(const {mesh,tiles} of groups.values()){
       let dirty=false;
       for(const t of tiles){
         let active=t.parent.visible;
         if(t.layer){
-          const close=(t.x-eye.x)**2+(t.z-eye.z)**2<105**2;
+          const close=(t.x-eye.x)**2+(t.z-eye.z)**2<(lite?78:105)**2;
           active=t.layer===1?close:ready&&!close;
         }else if(t.parent.userData.range){
-          active=(t.x-eye.x)**2+(t.z-eye.z)**2<t.parent.userData.range**2;
+          const r=t.parent.userData.range;
+          const range=lite?(r<65?r*.33:r*.7):r;
+          const dist=(t.x-eye.x)**2+(t.z-eye.z)**2;
+          active=dist<range**2;
+          const variant=t.parent.userData.shrub;
+          if(variant)active=active&&variant===(!lite&&dist<24**2?1:2);
         }
         const visible=active&&((frustum.intersectsBox(t.box)&&!mask.hidden(t.box))||
           !!(shadow&&mesh.castShadow&&shadow.intersectsBox(t.box)));

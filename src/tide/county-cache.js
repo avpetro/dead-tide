@@ -111,10 +111,10 @@ export function countyShadows(root){
 // A normal scene background shades every pixel before the buildings.
 // Drawing the panorama at the far plane lets early depth reject hidden sky.
 export function countySky(world,sky){
-  const intensity={value:1};
+  const intensity={value:1},sun={value:new T.Vector3()},wind={value:0},storm={value:0};
   sky.wrapS=T.RepeatWrapping;
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{sky:{value:sky},intensity},depthWrite:false,
+    uniforms:{sky:{value:sky},intensity,sun,wind,storm},depthWrite:false,
     vertexShader:`varying vec3 direction;
       void main(){
         vec2 ray=position.xy/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
@@ -124,15 +124,32 @@ export function countySky(world,sky){
     fragmentShader:`#include <common>
       varying vec3 direction;
       uniform sampler2D sky;
-      uniform float intensity;
+      uniform float intensity,wind,storm;
+      uniform vec3 sun;
       void main(){
-        vec2 uv=equirectUv(normalize(direction));
-        gl_FragColor=vec4(texture2D(sky,uv).rgb*intensity,1.);
+        vec3 ray=normalize(direction);
+        vec2 uv=equirectUv(ray);
+        uv.x+=wind;
+        vec3 encoded=texture2D(sky,uv).rgb;
+        vec3 radiance=encoded*encoded/max(vec3(.03),1.-encoded*encoded);
+        float scattering=exp(-max(0.,ray.y)*5.);
+        float warm=1.-smoothstep(.07,.54,sun.y);
+        vec3 daylight=mix(vec3(.84,.94,1.),vec3(1.,.58,.32),warm*scattering);
+        float d=max(0.,dot(ray,sun));
+        vec3 halo=mix(vec3(1.,.82,.58),vec3(1.,.45,.21),warm)*
+          (pow(d,18.)*.5+pow(d,490.)*1.9+smoothstep(.99996,.999994,d)*16.);
+        vec3 color=radiance*daylight*.76+halo*(1.-storm);
+        color=mix(color,vec3(dot(color,vec3(.21,.72,.07)))*vec3(.67,.75,.87),storm*.85);
+        color=mix(color,vec3(.71,.78,.8),scattering*.43);
+        gl_FragColor=vec4(color*intensity,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   }));
   mesh.frustumCulled=false;mesh.renderOrder=1000;
   world.add(mesh);
-  return intensity;
+  return (amount,direction,cloud,t)=>{
+    intensity.value=amount;sun.value.copy(direction);storm.value=cloud;
+    wind.value=t*.00041;
+  };
 }

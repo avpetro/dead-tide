@@ -34,6 +34,7 @@ export function countyMotion(){
     for(const e of g.foes)update(e.id,e,now,interval);
     for(const q of g.players)update('p'+q.id,q,now,interval);
     for(let i=0;i<g.vehicles.length;i++)update('v'+i,g.vehicles[i],now,interval);
+    if(g.drums)for(let i=0;i<g.drums.length;i++)update('d'+i,g.drums[i],now,interval);
     for(const [key,t] of tracks)if(t.time!==time)tracks.delete(key);
     return true;
   }

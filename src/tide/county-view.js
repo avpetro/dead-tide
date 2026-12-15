@@ -1,3 +1,6 @@
+import {contactMaterial,scanGeometry} from 'tide/field-props.js';
+import {atmosphere,environmentLight} from 'tide/field-light.js';
+import {rainfall,assetRevision,fieldMap,fieldMaterial,scalableSurfaces} from 'tide/field-materials.js';
 import {vehicleBody} from 'tide/county-vehicles.js';
 import {countyMotion} from 'tide/county-motion.js';
 import {wallMask} from 'tide/county-batches.js';
@@ -95,7 +98,7 @@ function marker(parent,build){
   const root=new T.Group(),b=batch(root);build(b);b.finish();parent.add(root);return root;
 }
 export function countyView(canvas,g,prefs){
-  let quality=prefs.quality;
+  let quality=prefs.quality,lite=false;
   const renderer=new T.WebGLRenderer({canvas,antialias:quality>1,powerPreference:'high-performance'});
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(73,1,.08,4300);
   renderer.autoClear=false;
@@ -107,7 +110,7 @@ export function countyView(canvas,g,prefs){
   sun.castShadow=quality>0;
   Object.assign(sun.shadow.camera,{left:-49,right:49,top:49,bottom:-49,near:2,far:245});sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias=.025;sun.shadow.bias=-.00028;
-  const sky=new T.TextureLoader().load(window.art.daylight);sky.colorSpace=T.SRGBColorSpace;
+  const sky=fieldMap('clouds');sky.colorSpace=T.NoColorSpace;
   scene.fog=new T.FogExp2(0xcad9d9,.0019);
   const world=new T.Group(),moving=new T.Group();
   scene.add(world,moving);
@@ -156,7 +159,54 @@ export function countyView(canvas,g,prefs){
   const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xffaf38,transparent:true,opacity:.55}),96);
   const effects=[],tmp=new T.Object3D();
   moving.add(sparks);sparks.frustumCulled=false;
+  const barrels=new T.InstancedMesh(scanGeometry('barrel'),fieldMaterial('barrel'),16);
+  const contacts=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),contactMaterial(),96);
+  barrels.castShadow=barrels.receiveShadow=true;
+  for(const o of [barrels,contacts]){
+    o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.frustumCulled=false;
+    moving.add(o);
+  }
+  function contact(x,y,z,w,d,rotation){
+    if(contacts.count>=contacts.instanceMatrix.count)return;
+    tmp.position.set(x,y+.052,z);tmp.scale.set(w,1,d);
+    tmp.rotation.set(0,rotation,0);tmp.updateMatrix();contacts.setMatrixAt(contacts.count++,tmp.matrix);
+  }
   countyShadows(scene);
+  const refresh=()=>{backdrop.invalidate();shadowDirty=true};
+  const integrate=atmosphere(scene,canvas,refresh);
+  // Only the glass and painted panels need filtered reflections on the
+  // lightweight path. Avoid PMREM sampling for each background prop.
+  const hdr={environment:null},reflectors=new Set();
+  scene.traverse(({material:m})=>{
+    if(!m?.userData?.reflective)return;
+    m.userData.probeIntensity??=m.envMapIntensity;
+    reflectors.add(m);
+  });
+  function reflections(){
+    scene.environment=lite?null:hdr.environment;
+    for(const m of reflectors){
+      m.envMap=lite?hdr.environment:null;
+      m.needsUpdate=true;
+    }
+  }
+  environmentLight(hdr,()=>{reflections();refresh()});
+  const finishQuality=scalableSurfaces(scene,scanGeometry);
+  // SwiftShader evaluates every material tap on CPU cores. Use the same
+  // meshes and mapped finishes with a single specular lobe for the foreground.
+  const foreground=[];
+  gear.scene.traverse(o=>{
+    const m=o.material;
+    if(!m?.isMeshStandardMaterial)return;
+    const fast=new T.MeshPhongMaterial({
+      color:m.color,map:m.map,vertexColors:m.vertexColors,side:m.side,
+      shininess:Math.max(6,70*(1-m.roughness)),specular:new T.Color().setScalar(.025+.12*m.metalness),
+      transparent:m.transparent,opacity:m.opacity,emissive:m.emissive,
+      emissiveIntensity:m.emissiveIntensity,emissiveMap:m.emissiveMap
+    });
+    foreground.push([o,m,fast]);
+  });
+  let surfaces=-1,solarTime=-1;
+  const direction=new T.Vector3();
   const distant=horizonCrowd(renderer,moving,limit);
   const smooth=new T.Vector3(),goal=new T.Vector3(),origin=new T.Vector3();
   // Local movement uses predicted physics positions. Only smooth chassis
@@ -201,6 +251,9 @@ export function countyView(canvas,g,prefs){
   function resize(scale=ratio){
     backdrop.invalidate();
     quality=prefs.quality;
+    lite=!quality||quality===1&&software;
+    finishQuality(lite);reflections();
+    for(const [o,m,fast] of foreground)o.material=software&&lite?fast:m;
     // Software drivers emulate anisotropic texture taps on the CPU.
     // Retain mipmaps and all source textures, plus full filtering on High.
     if(software){
@@ -237,16 +290,31 @@ export function countyView(canvas,g,prefs){
       heading=v.yaw-steering*(1-phase);
       yaw+=heading-v.yaw;
     }
-    const distanceLimit=prefs.visibility||[200,320,500,800][quality];
+    const distanceLimit=prefs.visibility||(lite?200:[200,320,500,800][quality]);
     const horizon=T.MathUtils.smoothstep(alt,5,60);
     const range=T.MathUtils.lerp(distanceLimit,Math.max(distanceLimit,plane?1320:1050),horizon);
     const day=clamp(Math.min((g.time%720+45)/45,(510-g.time%720)/60),0,1)+clamp((g.time%720-666)/54,0,1);
-    ridge.material.color.setScalar(.14+day*.86);sun.intensity=.45+day*2.45;light.intensity=.92+day*.94;
-    scene.backgroundIntensity=.065+day*.95;scene.fog.color.copy(dim).lerp(bright,day);
-
+    // Keep the existing 12-minute cycle. Update the cached light field
+    // in small time steps so a stationary view still reuses static depth.
+    const t=Math.floor(g.time/(lite?8:3))*(lite?8:3);
+    const angle=(t%720+65)*Math.PI/560;
+    const elevation=.16+.84*Math.max(0,Math.sin(angle));
     const storm=clamp(Math.min((g.time%360-190)/30,(302-g.time%360)/30),0,1);
-    sun.intensity*=1-.7*storm;scene.backgroundIntensity*=1-.61*storm;
-    skyLight.value=scene.backgroundIntensity;
+    direction.set(-Math.cos(angle),elevation,.49).normalize();
+    ridge.material.color.setRGB(.76,.81,.89).multiplyScalar(.12+day*.9);
+    sun.intensity=(.27+day*(2.04+1.48*elevation))*(1-.78*storm);
+    light.intensity=.32+day*(scene.environment?.34:1.06);
+    sun.color.setRGB(1,.58+.34*elevation,.35+.5*elevation).lerp(dim,1-day);
+    scene.environmentIntensity=(.075+.44*day)*(1-.45*storm);
+    for(const m of reflectors)m.envMapIntensity=lite?scene.environmentIntensity:m.userData.probeIntensity;
+    scene.backgroundIntensity=(.057+day*.95)*(1-.61*storm);
+    scene.fog.color.copy(dim).lerp(bright,day*(1-storm*.37));
+    ridge.userData.haze.value.copy(scene.fog.color).convertLinearToSRGB();
+    skyLight(scene.backgroundIntensity,direction,storm,t);
+    rainfall(storm);integrate(direction,day,quality);
+    if(solarTime!==t||surfaces!==assetRevision()){
+      solarTime=t;surfaces=assetRevision();shadowDirty=true;
+    }
     const far=range/(1+storm*1.55);
     scene.fog.density=2.62/far;
     rain.visible=storm>.05&&!buildings.some(a=>a.open&&Math.abs(a.x-p.x)<a.w/2&&Math.abs(a.z-p.z)<a.d/2&&p.y<a.h);
@@ -275,14 +343,24 @@ export function countyView(canvas,g,prefs){
     if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
     cam.updateMatrixWorld();
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    // The sun direction is fixed. A stationary world keeps the same depth
-    // map through day/night and changes of camera angle. Leave headroom
-    // around the player so crossing a metre boundary never causes a redraw.
-    if(shadowAnchor.distanceToSquared(goal)>64){
+    // Leave headroom around the player when repositioning the shadow map.
+    if(shadowAnchor.distanceToSquared(goal)>64||shadowDirty){
       shadowAnchor.copy(goal).floor();
-      sun.position.copy(shadowAnchor);sun.position.x-=45;sun.position.y+=72;sun.position.z+=42;
+
+      sun.position.copy(shadowAnchor).addScaledVector(direction,107);
       sun.target.position.copy(shadowAnchor);shadowDirty=true;
     }
+    contacts.count=barrels.count=0;
+    if(g.drums)for(let i=0;i<g.drums.length;i++){
+      const d=motion.pose('d'+i,now);
+      if(cam.position.distanceToSquared(d)>Math.min(far,115)**2)continue;
+      tmp.position.set(d.x,d.y,d.z);tmp.rotation.set(0,d.yaw,0);tmp.scale.setScalar(1);
+      tmp.updateMatrix();barrels.setMatrixAt(barrels.count++,tmp.matrix);
+      contact(d.x,ground(d.x,d.z),d.z,1.25,1.25,0);
+      const body=g.drums[i];
+      if(body.vx||body.vz||body.vy)shadowDirty=true;
+    }
+    barrels.instanceMatrix.needsUpdate=true;
     const self=fleet[p.seat];
     for(const [i,a] of fleet.entries()){
       const vehicle=g.vehicles[i];
@@ -298,6 +376,15 @@ export function countyView(canvas,g,prefs){
       const bank=flying(vehicle)&&location.y>ground(pos.x,pos.z)+1?-.29:0;
       a.root.rotation.set(0,-bearing,T.MathUtils.damp(a.root.rotation.z,bank*clamp(turn,-1,1),5,dt),'YXZ');
       a.heading=bearing;
+      if(close&&pos.y-ground(pos.x,pos.z)<.4&&vehicle.kind!=='boat'){
+        const size=vehicle.kind==='atv'?.54:vehicle.kind==='bus'?1.28:1;
+        contact(pos.x,ground(pos.x,pos.z)+.052,pos.z,5.4*size,8.75*size,-bearing);
+        const sin=Math.sin(bearing),cos=Math.cos(bearing);
+        for(const w of a.fine.axles){
+          const x=pos.x+w.x*cos-w.z*sin,z=pos.z+w.x*sin+w.z*cos;
+          contact(x,ground(x,z)+.056,z,2.14*w.r,2.96*w.r,-bearing);
+        }
+      }
       if((vehicle.driver||a.moving)&&pos.distanceToSquared(goal)<100**2)shadowDirty=true;
       a.moving=!!vehicle.driver;
       if(a.rotor&&vehicle.driver)a.rotor.rotation[vehicle.kind==='heli'?'y':'z']+=dt*32;
@@ -326,7 +413,7 @@ export function countyView(canvas,g,prefs){
       renderer.shadowMap.needsUpdate=true;shadowAt=g.time;shadowDirty=false;
     }
     mask.update(cam.position);
-    woods(cam.position,far,frustum,shadow,mask,day);
+    const flowing=woods(cam.position,far,frustum,shadow,mask,day,g.time,lite);
     for(const a of actors.values())a.root.visible=false;
     if(g.rescue&&!actors.has(-1)){
       const a=createActor('player',4);actors.set(-1,a);moving.add(a.root);
@@ -347,6 +434,7 @@ export function countyView(canvas,g,prefs){
       const a=actors.get(q.id);
       a.root.visible=true;
       const pos=a.root.position.copy(pose);
+      contact(pos.x,pos.y+.05,pos.z,1.56,1.02,0);
       // Use the same rig, textures and bones at both distances.
       const focus=Math.max(4,canvas.height*(quality>1?.012:.006)*cam.projectionMatrix.elements[5]);
       a.setFar(pos.distanceToSquared(cam.position)>focus*focus);
@@ -354,6 +442,7 @@ export function countyView(canvas,g,prefs){
       a.update(dt,g.time,q.speed,0,0,q.down?1:0);
     }
     for(const [id,a] of actors)if(id!==-1&&!g.players.some(q=>q.id===id)){moving.remove(a.root);a.dispose();actors.delete(id)}
+    contacts.instanceMatrix.needsUpdate=true;
     crowd.begin();distant.begin(day);
     const detail=ratio<.78||quality===0?16:quality>1?39:27;
     const budget=detail*2,rangeSq=Math.min(320,far)**2;
@@ -398,7 +487,7 @@ export function countyView(canvas,g,prefs){
     hits=p.kills;
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
-    backdrop.draw(cam,vp,!!shadow);
+    backdrop.draw(cam,vp,!!shadow||flowing);
     if(!v&&!p.down&&!p.climb){
       gear.update(dt,{time:g.time,motion:reduced.matches?0:prefs.cameraMotion*(prefs.steady?.25:1),map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});
       renderer.clearDepth();

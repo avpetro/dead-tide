@@ -1,3 +1,4 @@
+import {drums,updateDrums} from 'tide/field-physics.js';
 import {routeTo,places,stairs,caches,water,ground,blocked,visible,floorAt,nearest,distance,clamp,random,river,width} from 'tide/county-land.js';
 
 export const step=.05,limit=1500;
@@ -25,7 +26,7 @@ export function county(options={}){
   }
   return {version:1,density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
     sites:places.map((s,i)=>({...s,id:i,level:0,hp:0,cool:0,shots:0,role:0})),
-    vehicles,herds,players:[],foes:[],taken:{},next:1,serial:0,events:[],victory:false};
+    vehicles,drums:drums(),herds,players:[],foes:[],taken:{},next:1,serial:0,events:[],victory:false};
 }
 export function join(g,name,bot=false,site=0){
   const s=g.sites[site],id=g.next++;
@@ -412,6 +413,7 @@ export function tick(g,inputs={},dt=step){
     }
   }
   g.foes=g.foes.filter(e=>e.hp>0);
+  updateDrums(g,inputs,dt);
 }
 
 // The background herd ledger stays on the host. Send positions only for

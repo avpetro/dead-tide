@@ -85,3 +85,35 @@ The creature calls in v19 use these [CC0 1.0](https://creativecommons.org/public
 - [Zombie Growl](https://freesound.org/people/finnskog/sounds/787943/) by finnskog
 - [Sea Creature Roar](https://freesound.org/people/Bikkit99/sounds/837799/) by Bikkit99
 - [Female Scream](https://freesound.org/people/IENBA/sounds/850699/) by IENBA
+
+## Blackpine County field scans and lighting
+
+Poly Haven releases the following assets under [CC0 1.0](https://polyhaven.com/license). Commercial use is permitted and attribution is optional. Dead Tide simplifies the meshes, repacks material channels, compresses the maps and filters the panoramas. The [asset manifest](assets/field/manifest.json) lists the source files, checksums, licenses and artist roles.
+
+| Source | Artists |
+| --- | --- |
+| [Farm Field](https://polyhaven.com/a/farm_field) | Dimitrios Savva, Jarod Guest |
+| [Farm Field Puresky](https://polyhaven.com/a/farm_field_puresky) | Dimitrios Savva, Jarod Guest |
+| [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni |
+| [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) | Rob Tuytel, Rico Cilliers |
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
+| [Red Bricks 02](https://polyhaven.com/a/red_bricks_02) | Rob Tuytel |
+| [Distressed Painted Planks](https://polyhaven.com/a/distressed_painted_planks) | Rob Tuytel |
+| [Grey Roof 01](https://polyhaven.com/a/grey_roof_01) | Rob Tuytel |
+| [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) | Jenelle van Heerden, Dimitrios Savva |
+| [Concrete Floor Worn 02](https://polyhaven.com/a/concrete_floor_worn_02) | Dimitrios Savva |
+| [Mud Forest](https://polyhaven.com/a/mud_forest) | eye-candy.xyz |
+| [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
+| [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) | James Ray Cock |
+| [Barrel 03](https://polyhaven.com/a/barrel_03) | Serhii Khromov |
+| [Grass Bermuda 01](https://polyhaven.com/a/grass_bermuda_01) | Rico Cilliers |
+| [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers |
+| [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) | Rob Tuytel |
+| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen |
+| [Shrub 02](https://polyhaven.com/a/shrub_02) | Rico Cilliers |
+| [Bark Debris 01](https://polyhaven.com/a/bark_debris_01) | Greg Zaal, Jenelle van Heerden |
+| [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers |
+| [Rusty Painted Metal](https://polyhaven.com/a/rusty_painted_metal) | Amal Kumar |
+| [Caged Hanging Light](https://polyhaven.com/a/caged_hanging_light) | Ulan Cabanilla |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
+| [Withered Grass](https://polyhaven.com/a/withered_grass) | Charlotte Baglioni |

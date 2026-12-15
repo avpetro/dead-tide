@@ -43,15 +43,22 @@ test('the packaged client plays an active wave with four seats and one quiet con
   // The county title painting is a PNG, served beside the arena textures.
   assert.ok(served.includes('./county.png'));
   urls.add('./county.png');
+  // Verify every streamed scan and the floating-point environment probe.
+  const field=JSON.parse(served.match(/window\.fieldArt=(.+);/)[1]);
+  for(const [name,url] of Object.entries(field)){
+    if(name==='models.bin')continue;
+    assert.match(url,/^\.\/field\/[\w.-]+-[a-f0-9]{12}\.(bin|webp)$/);
+    urls.add(url);
+  }
   const inline=new Map();
   for(const url of urls){
     const response=await fetch(new URL(url,base));
     assert.equal(response.status,200);
-    const mime=url.endsWith('.png')?'image/png':'image/jpeg';
+    const mime={png:'image/png',jpg:'image/jpeg',webp:'image/webp',bin:'application/octet-stream'}[url.split('.').pop()];
     assert.equal(response.headers.get('content-type').split(';')[0],mime);
     inline.set(url,'data:'+mime+';base64,'+Buffer.from(await response.arrayBuffer()).toString('base64'));
   }
-  assert.equal(served.replace(/\.\/(?:textures\/[\w.-]+\.jpg|county\.png)/g,url=>inline.get(url)),page);
+  assert.equal(served.replace(/\.\/(?:textures\/[\w.-]+\.jpg|field\/[\w.-]+\.(?:bin|webp)|county\.png)/g,url=>inline.get(url)),page);
   const sessions=[];
   function connect(name,code){
     const link=serverLink();

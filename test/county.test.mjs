@@ -18,6 +18,9 @@ const {wallMask,sceneryBatches,tiledSurface}=await import('tide/county-batches.j
 const {countyBackdrop}=await import('tide/county-cache.js');
 const {countyMotion}=await import('tide/county-motion.js');
 const {vehicleBody}=await import('tide/county-vehicles.js');
+const {cpuVolume,computeVolume}=await import('tide/field-light.js');
+const {updateDrums,drums}=await import('tide/field-physics.js');
+const {scanGeometry}=await import('tide/field-props.js');
 hook.deregister();
 const input=(g,p,i)=>tick(g,{[p.id]:{...idle,...i}});
 const stand=(p,a)=>Object.assign(p,{x:a.x,z:a.z,y:a.y??ground(a.x,a.z)});
@@ -378,4 +381,63 @@ test('county draw distance persists and invalid values return to Automatic',()=>
   assert.equal(load('1100'),1100);
   assert.equal(load('0'),0);
   assert.equal(load('n/a'),0);
+});
+
+test('the atmospheric volume thins with altitude and remains available without a GPU device',async()=>{
+  const a=cpuVolume();
+  assert.equal(a.length,64*32*16*4);
+  const at=(x,y,z)=>4*(x+64*(y+z*32));
+  assert.equal(a[at(0,31,3)],0);
+  assert.ok(a[at(60,16,0)]>a[at(60,16,15)]);
+  assert.ok(a[at(30,8,2)]>a[at(15,8,2)]);
+  assert.ok(a[at(34,22,4)+1]>0);
+  const fallback=await computeVolume(null);
+  assert.equal(fallback.backend,'CPU');
+  assert.deepEqual(a,fallback.data);
+});
+test('the scanned models have valid triangles, ground pivots and source records',()=>{
+  const manifest=JSON.parse(readFileSync('assets/field/manifest.json','utf8'));
+  assert.equal(manifest.license,'CC0-1.0');
+  const old=globalThis.window;
+  globalThis.window={fieldArt:{'models.bin':'data:application/octet-stream;base64,'+readFileSync('assets/field/models.bin').toString('base64')}};
+  try{
+    for(const [id,asset] of Object.entries(manifest.assets)){
+      assert.ok(Object.keys(asset.authors).length);
+      assert.match(asset.url,/^https:\/\/polyhaven\.com\/a\//);
+      for(const source of Object.values(asset.sources)){
+        assert.match(source.md5,/^[a-f0-9]{32}$/);
+        assert.match(source.url,/^https:\/\/dl\.polyhaven\.org\//);
+      }
+      if(asset.size)for(const role of ['','-nh','-arm']){
+        const buffer=readFileSync('assets/field/'+id+role+'.webp');
+        assert.equal(buffer.toString('ascii',8,12),'WEBP');
+      }
+      for(const key of Object.keys(asset.models||{})){
+        const geo=scanGeometry(key);
+        assert.equal(geo.boundingBox.min.y,0,key);
+        assert.ok(geo.boundingSphere.radius>0&&geo.boundingSphere.radius<6,key);
+        assert.ok(geo.index.array.every(i=>i<geo.attributes.position.count));
+        assert.equal(geo.index.count%3,0);
+      }
+    }
+  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old}
+});
+test('drums settle under gravity, collide, respond to contact and load in legacy saves',()=>{
+  const g=county(),p=join(g,'Pusher'),d=g.drums[0];
+  for(const a of drums())assert.ok(!blocked(a.x,a.y,a.z,.316),JSON.stringify(a));
+  const z=d.z;
+  Object.assign(p,{x:d.x,z:z-.6,yaw:Math.PI,speed:4});
+  updateDrums(g,{[p.id]:{...idle,f:1}},.05);
+  assert.ok(d.vz>0&&d.z>z);
+  d.y=2;
+  for(let i=0;i<70;i++)updateDrums(g,{},.05);
+  assert.equal(d.y,ground(d.x,d.z));
+  assert.equal(Math.abs(d.vz),0);
+  Object.assign(g.drums[1],{x:d.x+.65,z:d.z,vx:-2});
+  updateDrums(g,{},.05);
+  assert.ok(d.vx<0);
+  delete g.drums;
+  input(g,p,{});
+  assert.equal(g.drums.length,drums().length);
+  assert.equal(unpackCounty(server.countyPacket(g,p)).drums.length,g.drums.length);
 });

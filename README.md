@@ -1,4 +1,4 @@
-# Dead Tide v2.2
+# Dead Tide v2.3
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -7,6 +7,8 @@ A first-person survival game for up to five players. Explore Blackpine County, d
 ## Blackpine County
 
 **Alpha · Under construction**. The county is playable and may have performance issues or bugs. Choose **Settings** on the county menu or press **Esc → Settings** during play. Mouse sensitivity, aim speed, field of view, camera motion, graphics, render resolution, sound and key bindings are shared with the arenas. Use **Show FPS and ping** to see frame rate, rendered size and public game latency. **Low bandwidth for co-op** halves the county update frequency for your connection. The simulation still runs at 20 Hz. Movement between updates is smoothed locally.
+
+Version 2.3 adds [scanned scenery and HDR lighting](docs/field-rendering.md). [View 12 in-game screenshots](docs/field-v23/). In **Settings → Graphics**, High and Ultra show the full material detail. Performance keeps the scans with simpler lighting. Adaptive uses the lighter materials on software renderers. Turn on the FPS display to check the frame time and resolution. A 60 FPS frame takes about 16.7 ms.
 
 **County view distance** controls the range at ground level. Automatic follows the graphics preset. Choose a shorter distance to reduce the number of objects drawn on slower devices. Haze blends the horizon into the mountains, visibility increases at altitude and storms shorten the view.
 

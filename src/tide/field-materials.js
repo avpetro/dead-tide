@@ -1,0 +1,266 @@
+import * as T from 'three';
+import {roads,trees,fields,buildings} from 'tide/county-land.js';
+
+const maps=new Map(),materials=new Map(),pending=[];
+const sources={
+  pendant:'caged_hanging_light',asphalt:'asphalt_02',iron:'corrugated_iron',concrete:'concrete_floor_worn_02',
+  dark_paneled_wood:'distressed_painted_planks',timber:'distressed_painted_planks',
+  grass:'grass_bermuda_01',grassB:'grass_bermuda_01',tuft:'grass_medium_01',bush:'shrub_02',
+  fern:'fern_02',stump:'tree_stump_01',bark:'bark_debris_01',rock:'rock_moss_set_01',
+  stone:'rock_moss_set_01',crate:'wooden_crate_01',barrel:'barrel_03'
+};
+let revision=0;
+export function assetRevision(){return revision}
+// Install complete neutral pixels first so a delayed map never turns the
+// scene black. All surfaces sharing a scan reuse one decoded texture.
+export function fieldMap(name,role=''){
+  const file=name+role+'.webp';
+  if(maps.has(file))return maps.get(file);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle=role==='-arm'?'#ffe500':role==='-nh'?'#808080':'#c5bdad';
+  ctx.fillRect(0,0,1,1);
+  const texture=new T.Texture(canvas);
+  if(!role)texture.colorSpace=T.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.needsUpdate=true;texture.name=file;maps.set(file,texture);
+  const image=new Image();image.decoding='async';
+  pending.push(new Promise(resolve=>{
+    image.onload=()=>{
+      // WebGL2 texStorage is immutable. A 1x1 bootstrap allocation must
+      // be released before the scan's larger mip chain can be uploaded.
+      texture.dispose();texture.image=image;texture.needsUpdate=true;revision++;resolve();
+    };
+    image.onerror=()=>{console.warn('Missing field scan',file);resolve()};
+  }));
+  image.src=window.fieldArt[file];
+  return texture;
+}
+
+export function streamField(){
+  for(const file of Object.keys(window.fieldArt)){
+    const match=file.match(/^(.+?)(-arm|-nh)?\.webp$/);
+    if(match)fieldMap(match[1],match[2]||'');
+  }
+  return Promise.all(pending);
+}
+
+// Physical masks for compacted shoulders, foundations, organic litter
+// and foot traffic. World coordinates make the detail stable across LODs.
+let groundMask;
+function soilMap(){
+  if(groundMask)return groundMask;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=2048;
+  const c=canvas.getContext('2d');
+  c.fillStyle='#050505';c.fillRect(0,0,2048,2048);
+  c.lineJoin=c.lineCap='round';
+  for(const t of trees){
+    const r=t.h*.34;
+    c.fillStyle='#898989';c.beginPath();c.arc(t.x,t.z,r,0,Math.PI*2);c.fill();
+  }
+  for(const [x,z,w,d] of fields){c.fillStyle='#dddddd';c.fillRect(x-2,z-2,w+4,d+4)}
+  for(const b of buildings){
+    c.fillStyle='#aaaaaa';c.fillRect(b.x-b.w/2-1.5,b.z-b.d/2-1.5,b.w+3,b.d+3);
+  }
+  const paths=[...roads,[[400,476],[400,523]],[[373,490],[387,501],[406,496],[423,481]],[[1680,368],[1680,405]]];
+  for(const [j,line] of paths.entries()){
+    c.beginPath();
+    for(const [x,z] of line)c.lineTo(x,z);
+    const width=j>=roads.length?4:j===8?4:10;
+    for(const [r,tint] of [[6,'#535353'],[3,'#9d9d9d'],[0,'#eeeeee']]){
+      c.lineWidth=width+r;c.strokeStyle=tint;c.stroke();
+    }
+  }
+  // Pack sky visibility into green. Soft boundaries follow the footprint
+  // even when solar shadows are disabled or outside the local shadow map.
+  const light=document.createElement('canvas');light.width=light.height=2048;
+  const occlusion=light.getContext('2d');
+  occlusion.fillStyle='white';occlusion.fillRect(0,0,2048,2048);
+  for(const b of buildings){
+    for(let edge=3;edge>=0;edge--){
+      const shade=69+edge*50;
+      occlusion.fillStyle='rgb('+shade+','+shade+','+shade+')';
+      occlusion.fillRect(b.x-b.w/2-edge,b.z-b.d/2-edge,b.w+2*edge,b.d+2*edge);
+    }
+  }
+  const pixels=c.getImageData(0,0,2048,2048),sky=occlusion.getImageData(0,0,2048,2048).data;
+  for(let i=1;i<sky.length;i+=4)pixels.data[i]=sky[i];
+  c.putImageData(pixels,0,0);
+  const map=new T.CanvasTexture(canvas);
+  map.flipY=false;
+  return groundMask=map;
+}
+
+const surfaceGLSL=`
+  varying vec3 terrainPosition;
+  varying vec3 surfaceAxis;
+  varying vec3 surfacePoint;
+  uniform sampler2D channels;
+  uniform float weather;
+  // Lattice offsets change sample phase without stretching the texture
+  // derivatives. Use analytic gradients so tile boundaries keep their mips.
+  vec2 phase(vec2 p){
+    vec3 h=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
+    h+=dot(h,h.yzx+19.19);
+    return fract((h.xx+h.yz)*h.zy);
+  }
+  vec3 phaseBlend(sampler2D tex, vec2 uv) {
+    vec2 cell=floor(uv*.42),t=smoothstep(.1,.9,fract(uv*.42));
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    vec3 a=textureGrad(tex,uv+phase(cell),dx,dy).rgb;
+    vec3 b=textureGrad(tex,uv+phase(cell+vec2(1,0)),dx,dy).rgb;
+    vec3 c=textureGrad(tex,uv+phase(cell+vec2(0,1)),dx,dy).rgb;
+    vec3 d=textureGrad(tex,uv+phase(cell+vec2(1,1)),dx,dy).rgb;
+    return mix(mix(a,b,t.x),mix(c,d,t.x),t.y);
+  }
+  vec3 projectStone(sampler2D tex,vec3 pos,vec3 axis){
+    vec3 w=pow(abs(axis),vec3(5.));
+    w/=max(.0001,dot(w,vec3(1.)));
+    return texture2D(tex,pos.zy).rgb*w.x+texture2D(tex,pos.xz).rgb*w.y+texture2D(tex,pos.xy).rgb*w.z;
+  }`;
+const terrainGLSL=`
+  uniform sampler2D soil,loam,loamNormal,loamArm;
+  vec2 p=terrainPosition.xz;
+  vec2 landUV=p*.164;
+  // Height-dependent transition from scanned grass into exposed soil.
+  vec3 macro=texture2D(map,p*.0091).rgb;
+  vec3 n1=texture2D(normalMap,landUV).rgb;
+  vec3 n2=texture2D(loamNormal,landUV*1.26).rgb;
+  float erosion=texture2D(soil,p/2048.+(macro.rg-.1)*.007).r;
+  float wet=smoothstep(.28,.86,erosion+.49*(n2.b-n1.b)+.42*(macro.r-.1));
+  vec3 albedo=mix(phaseBlend(map,landUV)*vec3(1.,1.42,.87),texture2D(loam,landUV*1.26).rgb,wet);
+  diffuseColor.rgb*=albedo*(.79+1.95*macro.rgb);
+  vec3 packedNH=mix(n1,n2,wet);
+  vec3 arm=mix(texture2D(channels,landUV).rgb,texture2D(loamArm,landUV*1.26).rgb,wet);
+  float shelter=texture2D(soil,p/2048.).g;
+  arm.r*=shelter*(1.-.24*wet);
+`;
+// Separate GLSL declarations from the main function.
+const split=terrainGLSL.indexOf('vec2 p=');
+const rain={value:0};
+export function rainfall(amount){rain.value=amount}
+export function fieldMaterial(key){
+  if(materials.has(key))return materials.get(key);
+  const id=sources[key]||key,land=key==='grass_ground',prop=['pendant','crate','barrel','grass','grassB','tuft','bush','rock','stone','fern','stump','bark'].includes(key);
+  const leaves=['grass','grassB','tuft','bush','fern'].includes(key);
+  const map=fieldMap(id),normalMap=fieldMap(id,'-nh'),arm=fieldMap(id,'-arm');
+  if(land||key==='asphalt')map.anisotropy=4;
+  const m=new T.MeshStandardMaterial({map,normalMap,vertexColors:land,metalness:1,roughness:1,
+    side:leaves?T.DoubleSide:T.FrontSide,alphaTest:leaves?.19:0});
+  if(leaves)m.emissive.setHex(0x1d210b);
+  if(key==='pendant'){
+    m.emissiveMap=fieldMap(id+'-lit');m.emissiveMap.flipY=false;
+    m.emissive.setHex(0xffcc86);m.emissiveIntensity=3;
+  }
+  m.normalScale.setScalar(land?.77:prop?.66:.86);
+  if(prop)map.flipY=normalMap.flipY=arm.flipY=false;
+
+  const extra=land?{soil:{value:soilMap()},loam:{value:fieldMap('forest_ground_04')},
+    loamNormal:{value:fieldMap('forest_ground_04','-nh')},loamArm:{value:fieldMap('forest_ground_04','-arm')}}:key==='concrete'?{shelterMap:{value:soilMap()}}:{};
+  const scale={asphalt:.18,concrete:.21,red_bricks_02:.285,grey_roof_01:.28,leafy_grass:.34,withered_grass:.62,iron:.36,distressed_painted_planks:.28}[key]||.37;
+  m.customProgramCacheKey=()=>'field/'+(prop?'scan':key);
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,extra,{channels:{value:arm},weather:rain});
+    const architecture=!land&&!prop;
+    const declarations=land?terrainGLSL.slice(0,split):key==='concrete'?'uniform sampler2D shelterMap;':'';
+    const shelter=key==='concrete'?`
+      float roof=texture2D(shelterMap,terrainPosition.xz/2048.).g;
+      diffuseColor.rgb*=mix(1.,roof,smoothstep(.8,1.,surfaceAxis.y)*(1.-smoothstep(.2,.6,terrainPosition.y)));
+    `:'';
+    const project=architecture?`
+      vec3 dim=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      surfacePoint=position*dim*${scale};
+      surfaceAxis=normal;
+      terrainPosition=(instanceMatrix*vec4(position,1.)).xyz;
+      vec2 span=abs(normal.y)>.7?dim.xz:(abs(normal.z)>.7?dim.xy:dim.zy);
+      ${key==='iron'||key==='withered_grass'?'if(abs(normal.y)<.7)span.x=dim.x*3.141593;':''}
+      ${key==='leafy_grass'?'span=dim.xz;':''}
+      vMapUv=uv*span*${scale}+fract(instanceMatrix[3].xz*.137);
+      vNormalMapUv=vMapUv;`:land?`
+      terrainPosition=position;
+      vNormalMapUv=position.xz*.164;`:'';
+    s.vertexShader='varying vec3 terrainPosition,surfaceAxis,surfacePoint;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n'+project);
+    const simple=s.fragmentShader.includes('#define LAMBERT');
+    const body=land?terrainGLSL.slice(split):prop?`
+      #include <map_fragment>
+      vec3 packedNH=texture2D(normalMap,vNormalMapUv).rgb;
+      vec3 arm=texture2D(channels,vMapUv).rgb;`:`
+      vec3 packedNH=texture2D(normalMap,vNormalMapUv).rgb;
+      vec3 eyeDirection=normalize(vViewPosition);
+      vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition);
+      vec2 parallax=dFdx(vMapUv)*dot(eyeDirection,dx)/max(.00001,dot(dx,dx))+
+                    dFdy(vMapUv)*dot(eyeDirection,dy)/max(.00001,dot(dy,dy));
+      vec2 q=vMapUv+(packedNH.b-.5)*.058*parallax*(1.-smoothstep(5.,24.,length(vViewPosition)));
+      vec3 base=${key==='asphalt'||key==='mud_forest'?'phaseBlend(map,q)':key==='concrete'?'projectStone(map,surfacePoint,surfaceAxis)':'texture2D(map,q).rgb'};
+      vec3 arm=texture2D(channels,q).rgb;
+      float chips=smoothstep(.15,.8,packedNH.b+.12*arm.r);
+      float dirt=1.-smoothstep(.05,.95,terrainPosition.y+.24*chips);
+      float streak=texture2D(map,q*vec2(.317,.105)).r;
+      diffuseColor.rgb*=base*vec3(${key==='distressed_painted_planks'?'2.35':key==='asphalt'?'1.24':key==='timber'?'1.76':'1.12'})*(.88+.43*streak);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.72,.62,.55),dirt*(1.-chips));
+      arm.r*=.86+.14*chips;`;
+    if(simple){
+      // On a CPU rasterizer, avoid the BRDF and derivative tangent frame.
+      // Keep the albedo, ambient occlusion and the painted ground transition.
+      s.vertexShader=s.vertexShader.replaceAll('vNormalMapUv=vMapUv;','').replace('vNormalMapUv=position.xz*.164;','');
+      const albedo=land?`
+        vec2 st=terrainPosition.xz;
+        vec2 wear=texture2D(soil,st/2048.).rg;
+        float wet=smoothstep(.23,.92,wear.r);
+        vec3 grass=texture2D(map,st*.164).rgb*vec3(1.,1.42,.87);
+        diffuseColor.rgb*=mix(grass,texture2D(loam,st*.21).rgb,wet)*(.87+.78*grass.r)*wear.g;`:prop?`
+        #include <map_fragment>
+        diffuseColor.rgb*=mix(.44,1.,texture2D(channels,vMapUv).r)*${leaves?'1.52':'1.'};`:`
+        vec3 scan=texture2D(map,vMapUv).rgb;
+        float mud=1.-smoothstep(0.,.96,terrainPosition.y+.15*scan.r);
+        diffuseColor.rgb*=scan*${key==='distressed_painted_planks'?'2.35':key==='asphalt'?'1.24':key==='timber'?'1.76':'1.12'}*
+          mix(.58,1.,texture2D(channels,vMapUv).r)*(1.-.25*mud);`;
+      s.fragmentShader=surfaceGLSL+declarations+'\n'+s.fragmentShader
+        .replace('#include <map_fragment>',albedo+shelter+'\n diffuseColor.rgb*=1.-weather*.15;');
+      return;
+    }
+    s.fragmentShader=surfaceGLSL+declarations+'\n'+s.fragmentShader
+      .replace('#include <map_fragment>',body+shelter+(leaves?'\n diffuseColor.rgb*=1.5;':'')+'\n diffuseColor.rgb*=1.-weather*.15;')
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(arm.g*(1.-weather*.44),.21,1.);')
+      .replace('#include <metalnessmap_fragment>','float metalnessFactor=arm.b;')
+      .replace('#include <normal_fragment_maps>',`
+        vec2 slope=packedNH.rg*2.-1.;
+        vec3 detail=vec3(slope*normalScale,sqrt(max(.001,1.-dot(slope,slope))));
+        normal=normalize(tbn*detail);`)
+      .replace('#include <aomap_fragment>',`
+        reflectedLight.indirectDiffuse*=mix(.17,1.,arm.r);
+        reflectedLight.indirectSpecular*=mix(.47,1.,arm.r);
+        `);
+  };
+  materials.set(key,m);
+  return m;
+}
+
+// Preserve all surface assignments. Constrained devices use the same scan,
+// UV layout and occlusion data with simpler diffuse lighting.
+export function scalableSurfaces(root,geometryFor){
+  const pairs=new Map(),draws=[];
+  root.traverse(o=>{
+    const m=o.material;
+    if(!m?.isMeshStandardMaterial||!m.customProgramCacheKey().startsWith('field/'))return;
+    if(!pairs.has(m)){
+      const fast=new T.MeshLambertMaterial({map:m.map,
+        side:m.side,vertexColors:m.vertexColors,alphaTest:m.alphaTest,emissive:m.emissive,
+        emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity});
+      fast.onBeforeCompile=m.onBeforeCompile;
+      fast.customProgramCacheKey=()=>m.customProgramCacheKey()+'/fast';
+      pairs.set(m,fast);
+    }
+    const geo=o.geometry;
+    const prefix='Poly Haven / ';
+    const scan=geo.name.startsWith(prefix)?geo.name.slice(prefix.length):null;
+    const reduced=scan&&geometryFor(scan+'Low');
+    draws.push([o,m,pairs.get(m),geo,reduced||geo]);
+  });
+  return lite=>{
+    for(const [o,m,f,geo,reduced] of draws){
+      o.material=lite?f:m;
+      o.geometry=lite?reduced:geo;
+    }
+  };
+}

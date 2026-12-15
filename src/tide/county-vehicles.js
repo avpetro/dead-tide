@@ -1,9 +1,34 @@
+import {fieldMap} from 'tide/field-materials.js';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Baked vertex colours let every fixed panel, light, rail and window share
 // one draw. Wheels share a second draw with a per-axle rotation.
-const paint=new T.MeshPhongMaterial({vertexColors:true,shininess:24,specular:0x414b52});
+const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:.27});
+// The measured paint pattern stays in local space even on spinning wheels.
+// The vertex finish distinguishes rubber, glass, chrome and enamel in one draw.
+paint.userData.reflective=true;
+paint.onBeforeCompile=s=>{
+  s.uniforms.patina={value:fieldMap('rusty_painted_metal')};
+  s.uniforms.agedMetal={value:fieldMap('rusty_painted_metal','-arm')};
+  s.vertexShader='attribute vec2 finish;varying vec2 polish;varying vec3 panel,axis;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    panel=position;axis=normal;polish=finish;`);
+  s.fragmentShader='uniform sampler2D patina,agedMetal;varying vec3 panel,axis;varying vec2 polish;\n'+s.fragmentShader
+    .replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 w=pow(abs(axis),vec3(4.));w/=max(.0001,dot(w,vec3(1.)));
+      vec3 dirt=texture2D(patina,panel.zy*.62).rgb*w.x+texture2D(patina,panel.xz*.62).rgb*w.y+
+        texture2D(patina,panel.xy*.62).rgb*w.z;
+      float wear=texture2D(agedMetal,(panel.xy+panel.z*vec2(.77,.35))*.64).g;
+      float grime=(1.-smoothstep(.35,1.41,panel.y))*(.25+.75*wear);
+      diffuseColor.rgb*=.66+.92*dirt;
+      float faded=dot(diffuseColor.rgb,vec3(.25,.63,.12));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(faded),.13);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.081,.047),grime*.42);`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(polish.x+.22*(wear-.5)+.16*grime,.11,.98);')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=polish.y;');
+};
 const rubber=0x161b20,trim=0x2d3942,chrome=0xafbfbe,glass=0x284757,sky=0x7498a5;
 const bone=0xffe5b6,amber=0xf79a20,red=0xef3925,sea=0x176761,half=Math.PI/2;
 const colors={pickup:amber,rig:0x427779,tractor:0x599344,combine:0xd94b21,atv:red,bus:0xf5a018,plane:bone,heli:0xe45922,boat:sea};
@@ -11,19 +36,21 @@ const cube=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,20);
 const corners=new RoundedBoxGeometry(1,1,1,1,.16);
 const globe=new T.SphereGeometry(.5,24,12);
 function builder(){
-  const positions=[],normals=[],colors=[],indices=[];
+  const positions=[],normals=[],colors=[],finishes=[],indices=[];
   const v=new T.Vector3(),n=new T.Vector3(),matrix=new T.Matrix3(),c=new T.Color(),part=new T.Object3D();
   function add(geo,x,y,z,w,h,d,color,rx=0,ry=0,rz=0){
     part.position.set(x,y,z);part.rotation.set(rx,ry,rz,'YXZ');part.scale.set(w,h,d);
     part.updateMatrix();matrix.getNormalMatrix(part.matrix);
     const {position,normal}=geo.attributes,base=positions.length/3;
     c.setHex(color);
+    const finish=color===glass||color===sky?[.13,.72]:color===rubber?[.92,.015]:
+      color===chrome?[.29,.9]:color===trim?[.64,.34]:[.42,.38];
     for(let i=0;i<position.count;i++){
       v.fromBufferAttribute(position,i).applyMatrix4(part.matrix);
       n.fromBufferAttribute(normal,i).applyNormalMatrix(matrix);
       positions.push(v.x,v.y,v.z);normals.push(n.x,n.y,n.z);
       const shade=.88+.12*n.y;
-      colors.push(c.r*shade,c.g*shade,c.b*shade);
+      colors.push(c.r*shade,c.g*shade,c.b*shade);finishes.push(...finish);
     }
     if(geo.index)for(const i of geo.index.array)indices.push(base+i);
     else for(let i=0;i<position.count;i++)indices.push(base+i);
@@ -33,6 +60,7 @@ function builder(){
     for(const [key,list] of Object.entries({position:positions,normal:normals,color:colors})){
       geo.setAttribute(key,new T.Float32BufferAttribute(list,3));
     }
+    geo.setAttribute('finish',new T.Float32BufferAttribute(finishes,2));
     geo.setIndex(indices);geo.computeBoundingSphere();
     return geo;
   }
@@ -245,5 +273,5 @@ export function vehicleBody(kind){
     };
     spin(0);
   }
-  return {root,spin};
+  return {root,spin,axles};
 }

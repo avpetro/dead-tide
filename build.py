@@ -64,7 +64,28 @@ def build():
     for folder in ("public", "hosted"):
         output = ROOT / folder / "index.html"
         output.parent.mkdir(exist_ok=True)
-        html = base
+        # Keep the portable game self-contained. The hosted version streams
+        # the same immutable, content-versioned material files on demand.
+        field = {}
+        field_dir = ASSETS / "field"
+        for file in sorted(field_dir.iterdir()):
+            if file.suffix not in (".webp", ".bin"):
+                continue
+            blob = file.read_bytes()
+            if folder == "public" or file.name == "models.bin":
+                mime = "image/webp" if file.suffix == ".webp" else "application/octet-stream"
+                field[file.name] = "data:" + mime + ";base64," + base64.b64encode(blob).decode("ascii")
+            else:
+                dest = "field/" + file.stem + "-" + hashlib.sha256(blob).hexdigest()[:12] + file.suffix
+                (output.parent / "field").mkdir(exist_ok=True)
+                (output.parent / dest).write_bytes(blob)
+                field[file.name] = "./" + dest
+        if folder == "hosted":
+            for old in (output.parent / "field").iterdir():
+                if old.is_file() and re.fullmatch(r".+-[a-f0-9]{12}\.(webp|bin)", old.name) and "./field/" + old.name not in field.values():
+                    old.unlink()
+            (output.parent / "field/manifest.json").write_bytes((field_dir / "manifest.json").read_bytes())
+        html = base.replace("__FIELD_ASSETS__", json.dumps(field, separators=(",", ":")))
         if folder == "hosted":
             (output.parent / "textures").mkdir(exist_ok=True)
             (output.parent / "county.png").write_bytes((ASSETS / "menu/county.png").read_bytes())

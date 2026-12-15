@@ -1,3 +1,5 @@
+import {streamField} from 'tide/field-materials.js';
+import {warmLight} from 'tide/field-light.js';
 import {inputClock} from 'tide/input-clock.js';
 import {bindings,moving,keyLabel} from 'tide/bindings.js';
 import {captureMouse,mouseLook,cursorLook} from 'tide/mouse-look.js';
@@ -24,7 +26,7 @@ const controls=()=>'<p>'+keyLabel('W')+keyLabel('A')+keyLabel('S')+keyLabel('D')
   '<p>'+keyLabel('E')+' to interact or board · Walk up stairs or press '+keyLabel('E')+' for a guided climb · '+keyLabel('M')+' to navigate · '+keyLabel('H')+' to heal · '+keyLabel('K')+' to recruit at a shelter</p>'+
   '<p>At your radio, '+keyLabel('T')+' cycles shelter roles. Infirmaries heal, workshops service vehicles, and watch posts extend sentry range.</p>'+
   '<p>Drive with movement keys. Hold forward to take off. '+keyLabel('Space')+' climbs and '+keyLabel('C')+' descends. '+keyLabel('B')+' repairs your ride or returns parked vehicles home at a shelter.</p>';
-document.title='Dead Tide v2.2 • Blackpine County';
+document.title='Dead Tide v2.3 • Blackpine County';
 const dialog=$('dialog'),prefs=preferences(read,true);
 setFeedbackVolume(prefs.hitVolume);
 document.body.className='county';
@@ -73,7 +75,7 @@ dialog.onclick=e=>{
 };
 let g,p,id,view,socket,playing=false,mode='start',yaw=0,pitch=0,look=0,seat=-1,fire=false,aim=false,edges={},mark=null;
 let pingAt=-Infinity,nonce=0,ping;
-let last=0,seq=0,pending=[],fps=0,frames=0,hud=0,clock=0,lastSave=0,ratio=1,frameID;
+let last=0,seq=0,pending=[],fps=0,frameMs=0,frames=0,hud=0,clock=0,lastSave=0,ratio=1,frameID;
 // Sample movement and send input independently of slow GPU frames, as
 // in the arenas. The animation loop and timer consume one shared clock.
 const steps=inputClock(step,()=>{
@@ -83,6 +85,15 @@ const steps=inputClock(step,()=>{
 const draw=(el,html)=>{if(el.lastHTML!==html){el.innerHTML=html;el.lastHTML=html}};
 const text=(id,value)=>{const e=$(id);if(e.textContent!==value)e.textContent=value};
 const status=s=>$('cStatus').textContent=s;
+// Decode while the player chooses a starting point. Keep the start on a
+// real click for pointer capture. Slow or offline fetches may finish later.
+const starts=['cNew','cLoad','cHost','cFind'].map($).filter(Boolean);
+for(const button of starts)button.disabled=true;
+status('Loading scenery…');
+Promise.race([Promise.all([streamField(),warmLight()]),new Promise(resolve=>setTimeout(resolve,5000))]).finally(()=>{
+  for(const button of starts)button.disabled=false;
+  status('');
+});
 const nickname=()=>$('cName').value.replace(/[^a-zA-Z0-9 _.-]/g,'').trim()||'Survivor';
 $('cName').value=read('name','').slice(0,16);
 $('cHome').onclick=()=>location.assign(location.pathname);
@@ -320,7 +331,7 @@ function ui(){
   draw($('cInfo'),'<b>'+(here?near.name:'Blackpine County')+'</b>'+n+'/5 claimed · '+g.stock+' supplies<br><span>'+
     (night(g.time)?'Night':'Day')+' '+(1+Math.floor(g.time/720))+' · '+g.kills.toLocaleString()+' kills</span>');
   draw($('cHealth'),'<b>'+Math.ceil(p.hp)+' HP</b>'+keyLabel('H')+'  Heal · 1 supply<i style="width:'+p.hp+'%"></i>');
-  text('cSquad',(socket?'CO-OP':'SOLO')+(prefs.showFPS&&fps?' · '+fps+' FPS'+(socket&&ping!=null?' · '+ping+' ms':'')+'\n'+canvas.width+' × '+canvas.height:'')+'\n'+g.players.filter(a=>a!==p).map(a=>a.name+'  '+(a.down?'DOWN':Math.ceil(a.hp)+' HP')).join('\n'));
+  text('cSquad',(socket?'CO-OP':'SOLO')+(prefs.showFPS&&fps?' · '+fps+' FPS'+(socket&&ping!=null?' · '+ping+' ms':'')+'\n'+canvas.width+' × '+canvas.height+' · '+frameMs+' ms/frame':'')+'\n'+g.players.filter(a=>a!==p).map(a=>a.name+'  '+(a.down?'DOWN':Math.ceil(a.hp)+' HP')).join('\n'));
   const weapon=v?fleet[v.kind]:p.reload?'Reloading':'Jackal · '+p.ammo+' / 36';
   draw($('cGear'),'<b>'+weapon+'</b>'+(v?Math.round(Math.abs(v.speed)*3.6)+' km/h · '+Math.ceil(v.fuel)+'% fuel · '+Math.round(v.hp)+'% body'+(flying(v)?'<br>'+Math.round(v.y-ground(p.x,p.z))+' m above ground':''):keyLabel('R')+' Reload · RMB Aim'));
   const d=distance(mark,p),a1=Math.atan2(mark.x-p.x,p.z-mark.z)-yaw,delta=Math.atan2(Math.sin(a1),Math.cos(a1));
@@ -351,6 +362,7 @@ function frame(now){
         if(cross.className!==icon)cross.className=icon;
         frames++;clock+=wall;
         if(clock>1){
+          frameMs=Math.round(1000*clock/frames);
           fps=Math.max(1,Math.round(frames/clock));clock=frames=0;
           if(!prefs.resolution&&(prefs.quality<2||prefs.prioritize)){
             fast=fps>=57?fast+1:0;
