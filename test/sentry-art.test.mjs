@@ -18,11 +18,12 @@ test('All roof orientations trace from the visible sentry tip, sharing art and r
   const scene=new Scene(),cam=new PerspectiveCamera(),draw=makeKeepFX(scene);
   const pads=keepSites().filter(q=>q.type==='roof'),p={x:0,z:0,hp:100,floor:pads[0].floor};
   const units=pads.map(()=>({kind:'sentry',hp:220,max:220}));
-  const state={keep:{units},banks:pads.map(()=>[25]),age:1};
+  const state={keep:{units},banks:pads.map(()=>[0,0]),age:1};
   const frame=(dt,steady=false)=>draw(state.age+=dt,state,p,{steady},()=>{},[],cam);
   frame(0);
   const rigs=scene.getObjectsByProperty('name','Roof sentry');
   assert.equal(rigs.length,pads.length);
+  assert.ok(rigs.every(r=>r.head.lights.visible));
   for(const q of pads){
     const rig=rigs[q.index],aim=new Vector3(q.x+q.dx*12+4,1.2,q.z+q.dz*12+3);
     const tip=draw.fire({post:q.index,point:aim.toArray()});

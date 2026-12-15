@@ -24,8 +24,16 @@ hooks.deregister();
 
 const host={type:'enter',mode:'host',name:'Host',wire:2,recovery:true,map:'fortress'};
 const join={...host,mode:'join',name:'Guest',code:'BAY123'};
-function setup(t){
-  const room=new SquadRoom({},{}),sockets=[],logs=[];
+function setup(t,ctx={}){
+  let room=new SquadRoom(ctx,{});
+  const sockets=[],logs=[];
+  function reset(){
+    clearTimeout(room.tick);
+    clearInterval(room.sweep);
+    for(const q of room.absent.values())clearTimeout(q.timer);
+    for(const c of room.links.values())clearTimeout(c.deadline);
+    return room=new SquadRoom(ctx,{});
+  }
   t.mock.method(console,'warn',m=>logs.push(m));
   t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:100000});
   t.mock.method(performance,'now',()=>Date.now());
@@ -84,7 +92,7 @@ function setup(t){
     const s=new Socket('wss://example.test/live?mode='+m.mode);
     s.open();s.post(m);return s;
   }
-  return {room,sockets,advance,connect,logs};
+  return {room,sockets,advance,connect,logs,reset};
 }
 
 test('a delayed burst after hitting the raised drawbridge neither boots the player nor replays old actions',t=>{
@@ -178,7 +186,7 @@ test('the final disconnected player gets a bounded pause, but explicit exits rel
   assert.equal(again.welcome.id,first.welcome.id);
   advance(100);
   assert.ok(room.game.age>age);
-  again.close(1006);advance(26000);
+  again.close(1006);advance(100100);
   assert.equal(room.game,null);
   assert.equal(connect({...join,resume:again.welcome.resume}).welcome,undefined);
   const second=connect(host);
@@ -268,6 +276,8 @@ test('a silent connection is retried and unanswered retries stop at the deadline
   advance(10000);
   assert.ok(link.reconnecting&&sockets.length>=2);
   advance(22000);
+  assert.equal(link.reconnecting,true);
+  advance(55000);
   assert.equal(link.readyState,3);
   assert.equal(messages.filter(m=>m.type==='error').length,1);
   const opened=sockets.length;
@@ -280,4 +290,145 @@ test('leaving while disconnected cancels a pending retry',async t=>{
   assert.ok(link.reconnecting);
   link.close();advance(30000);
   assert.equal(sockets.length,1);
+});
+
+
+function checkpointStore(){
+  const entries=new Map();
+  const kv={
+    get:key=>structuredClone(entries.get(key)),
+    put:(key,s)=>entries.set(key,structuredClone(s)),
+    delete:key=>entries.delete(key)
+  };
+  return {entries,storage:{kv,async setAlarm(){}},waitUntil(){}};
+}
+
+test('both survivors resume a wave-three checkpoint on a fresh worker after a 36s outage',t=>{
+  const ctx=checkpointStore(),{room,connect,advance,reset}=setup(t,ctx);
+  const sessions=[connect(host),connect(join)].map(q=>q.welcome);
+  const game=room.game;
+  room.receive([...room.links.values()][0],JSON.stringify({type:'start'}));
+  game.wave=2;game.startWave(2);
+  game.bars[1]=100;game.core.hp=850;
+  const a=game.players.get(sessions[0].id);
+  a.points=2500;a.inventory.spark.level=3;a.input.fire=true;
+  a.queue.push({seq:14,fire:true});
+  room.publish();
+  assert.equal(ctx.entries.size,1);
+  const fresh=reset();
+  advance(36000);
+  const denied=connect({...join,resume:'X'.repeat(32)});
+  assert.equal(denied.welcome,undefined);
+  assert.equal(fresh.absent.size,2);
+  const savedAge=fresh.game.age;
+  advance(250);
+  assert.equal(fresh.game.age,savedAge);
+  const returned=sessions.map(s=>connect({...join,resume:s.resume}));
+  const p=fresh.game.players.get(a.id);
+  assert.ok(!p.input.fire&&!p.queue.length);
+  assert.equal(fresh.game.wave,3);
+  assert.equal(fresh.game.core.hp,850);
+  assert.equal(fresh.game.bars[1],100);
+  assert.equal(p.points,2500);
+  assert.equal(p.loadout[0].level,3);
+  assert.equal(fresh.round,1);
+  assert.deepEqual(returned.map(q=>q.welcome.id),sessions.map(s=>s.id));
+  returned[0].post({type:'ping',nonce:1});
+  advance(500);
+  assert.ok(fresh.game.age>savedAge);
+  assert.equal(fresh.absent.size,0);
+  for(const q of returned){
+    const state=q.received.find(m=>m.type==='state');
+    assert.equal(state.wave,3);
+    assert.equal(state.players.length,2);
+    for(const s of sessions)assert.ok(!JSON.stringify(state).includes(s.resume));
+  }
+  const room2=reset();
+  assert.equal(connect({...join,resume:sessions[0].resume}).welcome,undefined);
+  for(const q of returned){
+    const again=connect({...join,resume:q.welcome.resume});
+    assert.ok(again.welcome.resumed);
+    again.post({type:'leave'});
+  }
+  assert.equal(room2.game,null);
+  assert.equal(ctx.entries.size,0);
+});
+
+test('a cold room never revives departed, defeated or expired seats',t=>{
+  const ctx=checkpointStore(),{connect,reset,advance}=setup(t,ctx);
+  for(const end of ['leave','over','expire']){
+    const a=connect(host);
+    a.post({type:'start'});
+    assert.equal(ctx.entries.size,1);
+    if(end==='leave')a.post({type:'leave'});
+    if(end==='over'){
+      const room=reset();
+      const q=connect({...join,resume:a.welcome.resume});
+      room.game.record={};room.game.core.hp=0;advance(50);
+      assert.equal(room.game.phase,'over');
+      assert.equal(ctx.entries.size,0);
+      q.post({type:'leave'});
+    }
+    reset();
+    if(end==='expire')advance(101000);
+    assert.equal(connect({...join,resume:a.welcome.resume}).welcome,undefined);
+    assert.equal(ctx.entries.size,0);
+  }
+});
+
+test('a single bad simulation tick rolls back once and the survivors can resume',t=>{
+  const ctx=checkpointStore(),{room,connect,advance}=setup(t,ctx);
+  t.mock.method(console,'error',()=>{});
+  const seat=connect(host);
+  seat.post({type:'start'});
+  room.game.step=()=>{throw Error('injected fault')};
+  advance(50);
+  assert.equal(room.absent.size,1);
+  const fresh=connect({...join,resume:seat.welcome.resume});
+  assert.equal(fresh.welcome.id,seat.welcome.id);
+  advance(500);
+  assert.ok(room.game.age>0);
+  room.game.step=()=>{throw Error('repeated fault')};
+  advance(50);
+  assert.equal(room.game,null);
+  assert.equal(ctx.entries.size,0);
+});
+
+test('a render stall can recover with a frame refresh, without changing sockets',async t=>{
+  const {socket,sockets,link,advance}=await play(t);
+  socket.silent=true;
+  advance(5400);
+  assert.ok(socket.sent.some(q=>q.type==='refresh'));
+  assert.ok(!link.reconnecting);
+  socket.silent=false;
+  advance(4000);
+  assert.equal(sockets.length,1);
+  assert.ok(!link.reconnecting);
+  link.close();
+});
+
+test('a going-away close and a slow handshake still recover the original seat',async t=>{
+  const {socket,sockets,link,advance}=await play(t);
+  socket.close(1001);
+  advance(6500);
+  assert.equal(sockets.length,2);
+  sockets[1].open();
+  assert.equal(sockets[1].welcome.id,socket.welcome.id);
+  assert.ok(!link.reconnecting);
+  link.close();
+});
+
+test('a whole squad on silent half-open sockets stops taking damage while offline',t=>{
+  const {room,connect,advance}=setup(t);
+  const a=connect(host),b=connect(join);
+  a.post({type:'start'});
+  advance(11600);
+  assert.equal(room.absent.size,2);
+  const age=room.game.age;
+  advance(34000);
+  assert.equal(room.game.age,age);
+  const seats=[a,b].map(c=>connect({...join,resume:c.welcome.resume}));
+  assert.deepEqual(seats.map(q=>q.welcome.id),[a.welcome.id,b.welcome.id]);
+  advance(100);
+  assert.ok(room.game.age>age);
 });

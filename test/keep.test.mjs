@@ -114,12 +114,43 @@ test('A sentry can see approaching packs but cannot shoot through the roof or wa
   g.foes=[below,witch,foe];g.phase='wave';g.wave=1;
   tickKeep(g);assert.ok(foe.hp<2000);
   assert.equal(below.hp,2000);assert.equal(witch.hp,2000);
-  assert.equal(g.banks[2].left,119);
+  assert.equal(g.banks[2].left,0);
   assert.equal(keepTarget(g,foe,p,28).index,2);
   assert.equal(keepTarget(g,foe,p,1),null);
   assert.equal(keepTarget(g,{...foe,order:3},p,28),null);
   const prev=foe.hp;g.age=.11;tickKeep(g);assert.equal(foe.hp,prev);
   g.age=.32;tickKeep(g);assert.ok(foe.hp<prev);
+});
+
+test('Rooftop sentries fire for an entire long wave at every tier with no charge drain',()=>{
+  const {g,p}=setup();
+  stand(p,2);p.points=10000;
+  assert.match(keepChoices(sites[2],keepState(g))[0].detail,/Unlimited ammo/);
+  use(g,p,2,'sentry');
+  g.phase='wave';g.wave=3;
+  const target=enemy(2,16);
+  target.hp=1e6;g.foes=[target];
+  for(const [level,damage] of [33,41,50].entries()){
+    if(level){
+      const upgrade=keepChoices(sites[2],keepState(g))[0];
+      assert.match(upgrade.detail,/\+25% base damage/);
+      assert.doesNotMatch(upgrade.detail,/rounds|charges|pack/);
+      const ready=g.banks[2].ready;
+      use(g,p,2,upgrade.id);
+      assert.equal(g.banks[2].ready,ready);
+    }
+    // Three minutes of 10 Hz checks, well past the previous 120–180 shot caps.
+    const hp=target.hp;
+    for(let i=0;i<1800;i++){g.age+=.1;tickKeep(g)}
+    assert.equal(hp-target.hp,600*damage);
+    assert.equal(g.banks[2].left,0);
+    assert.equal(g.keep.units[2].hp,220+level*110);
+  }
+  assert.equal(g.events.filter(e=>e.type==='assist').length,1800);
+  use(g,p,2,'remove');
+  const hp=target.hp;
+  g.age++;tickKeep(g);assert.equal(target.hp,hp);
+  use(g,p,2,'comet');assert.deepEqual(g.banks[2],{left:8,ready:0});
 });
 
 test('Wire slows without damaging across the span, while a fence stops an attacker until breached',()=>{
@@ -177,7 +208,8 @@ test('Room frames carry builds and timed deliveries without exposing mutable sta
   g.paused=false;
   for(let i=0;i<480;i++)g.step();
   assert.equal(g.state().keep.drop,true);assert.equal(remote.keep.drop,false);
-  assert.equal(g.state().banks[3][0],120);
+  assert.deepEqual(remote.banks[3],[0,0]);
+  assert.deepEqual(g.state().banks[3],remote.banks[3]);
 });
 
 function counter(g,p){
@@ -379,7 +411,8 @@ test('Roof sites have two upgrades and field sites have four. Respect occupancy,
     }
     if(limit)Object.assign(g.banks[i],{left:limit-3,ready:9});
     let spent=cost;
-    assert.equal(upgrades.length,limit?2:4);
+    const roof=sites[i].type==='roof';
+    assert.equal(upgrades.length,roof?2:4);
     for(let level=1;level<=upgrades.length;level++){
       const wrong='upgrade'+level+'-other',id='upgrade'+level+'-'+kind;
       use(g,p,i,wrong);u.hp=1;
@@ -389,7 +422,7 @@ test('Roof sites have two upgrades and field sites have four. Respect occupancy,
       use(g,p,i,id);use(g,friend,i,id);
       spent+=upgrades[level-1];
       assert.equal(p.points,10000-spent);assert.equal(friend.points,10000);
-      assert.equal(u.level,level);assert.equal(u.hp,limit?Math.round(max*(1+.5*level)):keepCatalog[kind].capacity[level]);
+      assert.equal(u.level,level);assert.equal(u.hp,roof?Math.round(max*(1+.5*level)):keepCatalog[kind].capacity[level]);
       assert.equal(u.max,u.hp);assert.equal(u.power,1+.25*level);
       if(limit){
         assert.equal(posts('fortress',keepState(g))[i].limit,limit*u.power);

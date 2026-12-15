@@ -15,7 +15,7 @@ const {arenaFor}=await import('tide/shared.js');
 const {buildStations}=await import('tide/stations.js');
 const {createImpacts}=await import('tide/impact-marks.js');
 const {buildEffects}=await import('tide/effects.js');
-const {releaseShadows}=await import('tide/render.js');
+const {releaseShadows,watchGraphics}=await import('tide/render.js');
 hook.deregister();
 
 test('drawbridge marks follow the timber on both sides through a knock and a breach',()=>{
@@ -94,5 +94,24 @@ test('changing maps releases dormant light buffers and leaves them ready to reba
       assert.equal(light.shadow.map,null);
       assert.equal(light.shadow.needsUpdate,true);
     }
+  }
+});
+
+test('a temporary graphics loss suspends draws until the renderer is restored and the fallback is ready',()=>{
+  const canvas=new EventTarget(),events=[];
+  // Three registers its handler when the renderer is created.
+  canvas.addEventListener('webglcontextrestored',()=>events.push('renderer'));
+  const lost=watchGraphics(canvas,()=>events.push('rebuild'),v=>events.push(v?'lost':'resume'));
+  for(let i=0;i<2;i++){
+    assert.equal(lost(),false);
+    const fault=new Event('webglcontextlost',{cancelable:true});
+    canvas.dispatchEvent(fault);
+    assert.ok(fault.defaultPrevented,'allow the browser to restore the context');
+    canvas.dispatchEvent(new Event('webglcontextlost'));
+    assert.ok(lost());
+    assert.deepEqual(events,['lost']);
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    assert.equal(lost(),false);
+    assert.deepEqual(events.splice(0),['lost','renderer','rebuild','resume']);
   }
 });

@@ -59,6 +59,16 @@ test('Clicks and numbers both validate station, price and current rescue state',
   assert.deepEqual(messages,['keep:0:sentry','keep:8:wire','keep:9:repair']);
 });
 
+test('A sentry always shows unlimited ammo, while a drained manual post needs the next wave',()=>{
+  const {s,walk,keep,hint}=setup();
+  walk(0);s.banks[0]=[0,0];
+  keep.units[0]={kind:'sentry',hp:110,max:220,attacked:true};
+  assert.match(hint(),/Under attack.*50% intact.*Unlimited ammo/);
+  assert.doesNotMatch(hint(),/rounds|Recharges|Mount/);
+  keep.units[0].kind='minigun';
+  assert.match(hint(),/Recharges next wave/);
+});
+
 test('An open build menu captures combat keys and closes on interruptions or fresh movement',()=>{
   const {walk,key,messages,hint}=setup();
   walk(0);
