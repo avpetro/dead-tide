@@ -2,6 +2,7 @@
 // spawn coordinates and floor references appear in the full-size field atlas.
 import {arenaFor,LIMIT,starts} from 'tide/shared.js';
 import {fieldKits} from 'tide/field-kits.js';
+import {breakClock,resupplySeconds} from 'tide/schedule.js';
 import {connectionReport} from 'tide/ledger.js';
 import {installGuide} from 'tide/bestiary.js';
 
@@ -12,18 +13,18 @@ const labels={
   fortress:['Northern woods','After midnight','Hold the station against endless waves from the woods. Start with $1,100 per survivor.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
-  town:['Fountain square','Sundown','Carry medicine through market alleys. Protect the courier.'],
-  blackwater:['Flooded marsh','Low visibility','Light the beacons and find your way across the flooded marsh.'],
-  pier:['Cargo terminal','High tide','Open cargo gates to cut a path through the container yards.']
+  town:['Fountain square','Sundown','Escort the courier across Fountain Square and along the market.'],
+  blackwater:['Flooded marsh','Low visibility','Follow the plank walks to Intake Works and light the beacons.'],
+  pier:['Cargo terminal','High tide','Take the cargo road. Open gates for shortcuts to the ferry.']
 };
 const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
 let district='ashfield',protectGenerator=stored('protect-generator','1')!=='0';
 const terrain={fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
 const districtPatch={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 const difficultyInfo={
-  survival:['Survival','24s','Standard damage'],
-  siege:['Siege','18s','+15% damage taken'],
-  nightmare:['Nightmare','12s','+30% damage taken']
+  survival:['Survival','Standard damage'],
+  siege:['Siege','+15% damage taken'],
+  nightmare:['Nightmare','+30% damage taken']
 };
 const glyphs={
   rescue:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
@@ -90,7 +91,7 @@ function describe(){
   $('dt-weeks').disabled=!weekly;
   $('dt-caption-tier').textContent=weekly?'Challenge week':'Difficulty';
   $('dt-tier-desc').textContent=weekly?(challenge.description||'Same encounters on every attempt.'):
-    (hunt?'':(mode==='fortress'?parseInt(entry[1])+6+'s':entry[1])+' to resupply · ')+entry[2];
+    (hunt?'':breakClock(resupplySeconds(arena.id,difficulty))+' between waves · ')+entry[1];
   $('dt-run-desc').textContent=weekly?arena.name+' · '+entry[0]+' · 8 waves':
     hunt?'Fight a boss now. Rematches rotate all three.':
     station?(protectGenerator?'Survive each wave and keep the generator running.':'The run ends only when all survivors die.'):
@@ -192,7 +193,7 @@ function setup(options){
   home.replaceChildren(mast,coop,controls,hint);
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.1</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.2</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;

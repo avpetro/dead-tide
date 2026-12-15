@@ -1,5 +1,7 @@
+import {breakClock} from 'tide/schedule.js';
 import {moatDepth} from 'tide/moat.js';
 import {bridgeHint} from 'tide/drawbridges.js';
+import {damageText,upgradeText,forgedText,boostText} from 'tide/power-readout.js';
 import {impactFeedback} from 'tide/impact.js';
 import {keepHint} from 'tide/keep-ui.js';
 import {tapeHint,playTape} from 'tide/tapes-sound.js';
@@ -287,7 +289,10 @@ export function feedback(e,p,s,me=p){
   if(e.type==='cargo'){
     if(e.paid&&e.id&&e.id!==me.id)return;
     const phase=e.paid?{order:'Helicopter inbound  ·  East roof in '+e.eta+'s',land:'Your delivery is on the roof  ·  E to collect',collect:'Delivery collected'}:{order:'Team supplies  ·  East roof in '+e.eta+'s',land:'Supplies landed on the roof',collect:'Squad resupplied'};
-    notice(phase[e.action],2400);
+    // A paid upgrade arrives before its cargo receipt in the same snapshot.
+    // Preserve the actual new ratings, even after switching slots in flight.
+    const upgrades=e.action==='collect'&&s.events?.filter(q=>q.id===me.id&&q.type==='forged');
+    notice(upgrades?.length?upgrades.map(q=>forgedText(q,me,s.buffs)).join('  /  '):phase[e.action],2400);
     if(e.action!=='order'&&(!e.paid||!s.events?.some(q=>q.type==='cargo'&&!q.paid&&q.action===e.action)))
       sound(e.action==='collect'?'pickup':'beacon',.78);
   }
@@ -393,7 +398,11 @@ export function feedback(e,p,s,me=p){
   }
   if(e.type==='surge'){notice(e.boss?bossName(s.pressure?.boss)+' approaching':'Reinforcements incoming',2050);sound('wave',.53)}
   if(e.type==='clear'){banner('Wave cleared');notice('+$150   •   Squad restored');sound('clear')}
-  if(e.type==='buff'){const b=drops[e.kind];notice(b.name+'   /   '+b.desc,2300);sound('pickup')}
+  if(e.type==='buff'){
+    const b=drops[e.kind],left=Math.ceil(s.buffs[e.kind]||0);
+    const detail=e.kind==='surge'?boostText(s):b.desc+(left?' · '+left+'s':'');
+    notice(b.name+'   /   '+(detail||b.desc),2300);sound('pickup');
+  }
   if(e.type==='down'){
     sound('down');
     const recall=me.hp>0&&e.id!==me.id&&me.points>=recallCost&&me.recallWave!==s.wave;
@@ -422,7 +431,7 @@ export function feedback(e,p,s,me=p){
     if(!e.alreadyPlayed&&Object.hasOwn(guns,e.gun))sound(e.gun==='rocket'?'launch':e.gun);
   }
   if(p.id!==me.id){if(e.type==='hurt')sound('hurt',.6);return}
-  if(e.type==='forged'){notice(e.text);sound('forge')}
+  if(e.type==='forged'){notice(forgedText(e,p,s.buffs));sound('forge')}
   if(e.type==='mended'){notice((e.rebuilt?'Barricade rebuilt':'Barricade repaired')+(e.bonus?' · +$'+e.bonus:''));sound('mend')}
   if(e.type==='hurt'){red=.87;sound('hurt')}
   if(e.type==='notice'){notice(e.text);sound('pickup',.65)}
@@ -540,7 +549,16 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const brief=innerWidth<840||innerHeight<550;
   const upcoming=brief?dir?.twist||'Resupply':dir?.twist?dir.twist+'   •   '+dir.hint:dir?.hint||'Resupply';
   const exit=evac&&a.mission?.exit;
-  $('hint').textContent=preview?(s.hunt?bossName(dir?.boss)+' arrives in ':upcoming+'   ·   ')+Math.ceil(s.timer)+'s'+(solo&&!s.hunt?'   ·   N Skip':''):
+  let shortcut='';
+  if(preview&&!s.hunt){
+    if(solo)shortcut='N Skip';
+    else if(s.breakReady&&s.timer>3){
+      const mine=s.breakReady.includes(p.id);
+      shortcut=(mine?'N Undo':'N Ready')+'  '+s.breakReady.length+'/'+s.players.length;
+    }
+  }
+  $('hint').textContent=preview?(s.hunt?bossName(dir?.boss)+' arrives in '+Math.ceil(s.timer)+'s':
+    [upcoming,breakClock(s.timer),shortcut].filter(Boolean).join('   ·   ')):
     exit?wayTo(p,exit,i.yaw)+'   '+exit.name+'   ·   '+Math.round(dist(p,exit))+' m':
     !boss&&dir?.warning?'Next wave   /   '+dir.warning:'';
   if(!evac&&!boss&&s.phase==='wave'&&s.left===1&&s.enemies.length===1){
@@ -629,7 +647,8 @@ export function hud(dt,s,p,i,solo,code,collisions){
   const mag=clip.magType!=='standard'&&parts.magType[clip.magType]?.name;
   const kit=[sight,mag&&mag+' mag'].filter(Boolean).join('  ·  ');
   const desc=sight?spec.desc.replace(/\s*·\s*\d+×$/,''):spec.desc;
-  set('gun',desc+'  /  '+(spec.pellets?spec.power+' × '+spec.pellets:spec.power)+' DMG'+
+  const output=damageText(spec,s.buffs)+(spec.special?' MAX DMG':' DMG');
+  set('gun',desc+'  /  '+(s.buffs.surge>0?'<span style="color:#ffad70">'+output+'</span>':output)+
     (kit?'<small class="fitted">'+kit+'</small>':''));
   const price=forgeCosts[clip.level];
   set('upgrade',spec.special?'<span>SLOT 3  •  B  •  SUPPLIES</span>':forgeCosts.map((_,j)=>'<i class="'+(j<clip.level?'full':'')+'"></i>').join('')+
@@ -663,7 +682,7 @@ export function hud(dt,s,p,i,solo,code,collisions){
       '<kbd>E</kbd>Sound '+st.name.toLowerCase()+'  /  $150<small>Draw zombies to the orange marker for 11 seconds</small>';
   }
   else if(st?.id==='forge'){
-    hint=spec.special?'Choose slot 1 or 2 to upgrade':st.level===tiers.length-1?spec.name+'  /  Fully upgraded':'<kbd>E</kbd>Upgrade '+spec.name+' to level '+(st.level+1)+'  /  $'+st.cost+'<small>'+benefits[st.level]+(p.points<st.cost?'  •  Need $'+(st.cost-p.points):'')+'</small>';
+    hint=spec.special?'Choose slot 1 or 2 to upgrade':st.level===tiers.length-1?spec.name+'  /  Fully upgraded':'<kbd>E</kbd>Upgrade '+spec.name+' to level '+(st.level+1)+'  /  $'+st.cost+'<small>'+upgradeText(clip,st.level+1,s.buffs)+'  ·  '+benefits[st.level]+(p.points<st.cost?'  •  Need $'+(st.cost-p.points):'')+'</small>';
   }
   else if(st?.id==='repair'){
     const percent=Math.floor(s.repair[st.bar]/1.6*100);
@@ -720,7 +739,11 @@ export function hud(dt,s,p,i,solo,code,collisions){
   $('help').textContent=suppressHelp?'':s.age<15?'X  Melee   ·   B  '+(s.keep?'Radio':'Trader')+'   ·   E  Interact   ·   M  Map':
     s.age<32?'Miniguns   ·   Hold M for windows and roofs   ·   P to mount':'';
   observerStrip(s,me,p,clip,i.board);
-  $('effects').textContent=(s.alarm>0?a.alarm.name+'  '+Math.ceil(s.alarm)+'s    ':'')+Object.entries(s.buffs).filter(([,n])=>n>0).map(([k,n])=>drops[k].name+'  '+Math.ceil(n)+'s').join('   •   ');
+  const effects=[];
+  if(s.alarm>0)effects.push(a.alarm.name+' '+Math.ceil(s.alarm)+'s');
+  if(s.buffs.surge>0)effects.push('<span style="color:#ffad70">'+boostText(s)+'</span>');
+  if(s.buffs.freeze>0)effects.push(drops.freeze.name+' '+Math.ceil(s.buffs.freeze)+'s'+(preview?' saved':''));
+  set('effects',effects.join('<br>'));
   set('team',s.players.filter(q=>q.id!==p.id).map(q=>squadRow(q,p,i.yaw,me)).join(''));
   $('board').hidden=!i.board;if(i.board)set('board','<h3>Squad</h3>'+rows(s,me.id,true));
   if(p.speed>0&&p.hp>0&&p.y===0&&!p.vault){

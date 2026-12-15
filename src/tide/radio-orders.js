@@ -81,7 +81,7 @@ export function deliverEquipment(g,p,line,shared){
     const {mag,stock}=stats(clip);
     Object.assign(clip,{mag,stock});
     if(p.gun===target)p.reload=0;
-    g.emit('forged',{id:p.id,text:guns[target].name+' upgraded to level '+clip.level,level:clip.level});
+    g.emit('forged',{id:p.id,gun:target,text:guns[target].name+' upgraded to level '+clip.level,level:clip.level});
     return true;
   }
   if(line.part){

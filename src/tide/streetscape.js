@@ -11,11 +11,11 @@ const sides=[-1,1],tints=[0x6e918e,0xb45039,0x446880,0xba893f,0x556e45,0x7d5448]
 const shopNames=['QUINCE  •  BAKERY','MAYFAIR PRESS','THE HERBARIUM','LANE RECORDS','RIBERA & SONS','GRAND  CINEMA'];
 
 function annex(k,light,type,w,d,h,i){
-  const {box,cyl,plane,sign,at,rod,shade}=k;
+  const {box,sign,at}=k;
   const shop=type==='shop',garage=type==='garage',shed=type==='shed';
   const c=tints[i%tints.length],coat=shop?'brick':shed?'iron':'clapboard';
   const trim=garage?white:shed?0xe49039:shop?0x513027:steel;
-  const name=shop?shopNames[i%shopNames.length]:garage?'CARPORT   '+(146+7*i):shed?'COLD STORAGE   '+(i+1):'FIELD LAB   '+(i+1);
+  const name=shop?shopNames[i%shopNames.length]:'CARPORT   '+(146+7*i);
   box(0,h*.5,0,w-.16,h-.04,d-.16,shop?white:garage?0xdeb78f:c,coat);
   box(0,h-.063,0,w,.126,d,steel,'cement');
   for(const j of sides){
@@ -37,14 +37,15 @@ function annex(k,light,type,w,d,h,i){
       }
       for(const u of sides)box(u*w*.39,1.16,0,.18,2.32,.18,trim,'trim');
       if(shop){
-        for(let n=0;n<17;n++){
-          const x=(n-8)*w*.91/17,c2=n%2?c:white;
-          box(x,2.12,.413,w*.91/17,.088,1.01,c2,'paint',0,.238);
-          box(x,1.938,.88,w*.91/17,.17,.064,c2,'trim');
+        const band=w*.91/7;
+        for(let n=0;n<7;n++){
+          const x=(n-3)*band,c2=n%2?c:0xc4b799;
+          box(x,2.12,.413,band,.088,1.01,c2,'paint',0,.238);
+          box(x,1.938,.88,band,.17,.064,c2,'trim');
         }
         light.lamp(0,1.85,.56,4.2,0xffac63,2.17);
       }
-      sign(name,0,2.46,.076,w*.65,.417,shop?'#531d23':garage?'#1f383d':'#233236','#fff0c2',shop?'serif':'Cond');
+      if(garage||shop)sign(name,0,2.46,.076,w*.65,.417,shop?'#531d23':'#1f383d','#fff0c2',shop?'serif':'Cond',0,garage);
       for(const side of sides){
         box(side*.311,1.12,.083,.274,.055,.12,black,'trim');
         box(side*w*.434,2.4,.04,.179,.114,.134,amber,'glow');
@@ -102,7 +103,7 @@ function containerDoors(materials){
   });
 }
 function cargo(k,b,w,d,n){
-  const {box,sign,at,plane}=k,tiers=b.h>4?2:1,h=b.h/tiers;
+  const {box,at,plane}=k,tiers=b.h>4?2:1,h=b.h/tiers;
   // Split the tall stacks into actual container-height courses while
   // retaining exactly the same solid volume and walkable top.
   for(let tier=0;tier<tiers;tier++)at(0,tier*h,0,0,()=>{
@@ -114,7 +115,6 @@ function cargo(k,b,w,d,n){
         box(j*(w*.5-.04),y,0,.096,.174,d,c,'iron');
       }
       for(let x=-w*.5+.31;x<w*.5-.18;x+=.342)box(x,h*.5,j*(d*.5-.072),.13,h-.263,.06,c,'trim');
-      sign((n+tier)%3?'NORTHSTAR / 13':'RIVERLINE',0,h*.62,j*(d*.5+.012),Math.min(w*.69,4),.572,'#233849','#d4e5da','Cond',j>0?0:PI);
       at(j*w*.5,0,0,j*H,()=>{
         plane(0,h*.5,.012,d-.119,h-.336,0xffffff,'freight',0,0,0,[paint%2*.5+.002,.502-(paint>>1)*.5,.496,.496]);
         for(const v of sides){
@@ -131,24 +131,24 @@ function cargo(k,b,w,d,n){
 }
 
 function market(k,light,w,d,h,i){
-  const {box,cyl,at,rod,bulb,sign}=k,c=tints[i%6];
+  const {box,cyl,bulb}=k,c=tints[i%6];
   const fruit=[0xb53424,0xefbe52,0x65933b];
   box(0,.53,0,w,1.06,d,0xb28362,'wood');
   for(const j of sides)for(const v of sides){
     cyl(j*(w*.5-.06),h*.5,v*(d*.5-.07),.062,h,wood,'wood',6);
   }
-  if(h>1.78)for(let j=0;j<15;j++){
-    const x=(j-7)*(w+.33)/15;
+  const band=(w+.35)/7;
+  if(h>1.78)for(let j=0;j<7;j++){
+    const x=(j-3)*band,tint=j%2?c:0xc4b799;
     for(const v of sides){
-      box(x,h-.24,v*d*.301,(w+.35)/15,.098,d*.705,j%2?c:white,'paint',0,.367*v);
-      box(x,h-.51,v*d*.619,(w+.35)/15,.237,.054,j%2?c:white,'trim');
+      box(x,h-.24,v*d*.301,band,.098,d*.705,tint,'paint',0,.367*v);
+      box(x,h-.51,v*d*.619,band,.237,.054,tint,'trim');
     }
   }
   for(let j=-1;j<=1;j++){
     box(j*w*.311,1.134,0,w*.301,.19,d*.86,0xa68852,'wood');
     for(let q=-1;q<=1;q++)for(const v of sides)bulb(w*(j*.311+.085*q),1.24,v*d*.17,.17,.147,.148,fruit[j+1],'paint',0,0,0,6);
   }
-  for(const v of sides)sign(['ORANGES','PEARS','LOCAL FRUIT'][i%3],0,.64,v*(d*.5+.018),w*.62,.38,'#454132','#eeddb8','serif',v===1?0:PI);
   light.lamp(0,h-.81,0,4.79,0xffb760,1.48);
 }
 
@@ -307,9 +307,9 @@ function placeStreets(ctx,plants){
       else if(detail==='basin'){
         guard(k,w,d,marsh);
         if(marsh){
-          prop('rowboat',Math.min(1.2,d*.19),-.214,yaw+.49);
-          for(let n=0;n<19;n++){
-            const p=k.position((rand()-.5)*w*.91,-.061,(rand()-.5)*d*.83);
+          if(w>=18&&b.w>b.d)prop('rowboat',Math.min(1.2,d*.19),-.214,yaw+.49);
+          for(let n=0;n<8;n++){
+            const p=k.position((rand()-.5)*w*.8,-.061,sides[n%2]*(.27+rand()*.12)*d);
             packProp(scene,'lily',p.x,p.y,p.z,.083+rand()*.094,rand()*TAU);
           }
         }else prop('buoy',1.28,-.11);
@@ -400,14 +400,22 @@ function placeStreets(ctx,plants){
           const u=w*((j+.5)/n-.5),r=Math.min(d,w/n)*.471;
           cyl(u,h*.5,0,r,h,0x709687,'iron',16);
           for(const y of [.16,h*.53,h-.186])cyl(u,y,0,r+.064,.123,y<1?iron:gold,'trim',16);
-          sign('HIGH  WATER',u,h*.61,r+.01,1.31,.283,'#4a3322','#ffc589');
           rod([u-r*.62,h,0],[u-r*.62,h+.48,0],.099,iron);
           ring(u,h*.52,r+.07,.239,.046,red,'trim');
         }
       }else if(detail==='market')market(k,light,w,d,h,i);
       else if(detail==='fence'){
-        for(let u=-w*.5+.1;u<w*.5;u+=.37)box(u,h*.5,0,.334,h,.119,white,'clapboard');
-        for(const y of [.334,h-.31])box(0,y,.093,w,.136,.12,wood,'wood');
+        if(ash||hotel){
+          for(let u=-w*.5+.1;u<w*.5;u+=.37)box(u,h*.5,0,.334,h,.119,white,'clapboard');
+          for(const y of [.334,h-.31])box(0,y,.093,w,.136,.12,wood,'wood');
+        }else{
+          // Match the opaque cover to its actual full collision envelope.
+          const tint=town?wood:marsh?0x456763:0x515e63,cap=town?0x533a2a:marsh?0x75a699:0xc1783c;
+          box(0,(h-.11)*.5,0,w,h-.11,d*.7,tint,town?'wood':'iron');
+          box(0,h-.055,0,w,.11,d,cap,'trim');
+          const posts=Math.ceil(w/2.4);
+          for(let j=0;j<=posts;j++)box((j/posts-.5)*(w-.16),(h-.11)*.5,0,.15,h-.11,d,cap,'trim');
+        }
       }else if(detail==='lamp'){
         streetLamp(k,light,a,x,z,h);
       }else if(detail==='rock'){
@@ -588,10 +596,6 @@ function skyline(ctx,plants){
       const f=i*H;
       cable([51*Math.cos(f)-21*Math.sin(f),6,-21*Math.cos(f)-51*Math.sin(f)],[51*Math.cos(f)+21*Math.sin(f),6,21*Math.cos(f)-51*Math.sin(f)],1.41,true);
     }
-    for(const b of a.props.filter(p=>p.detail==='shop')){
-      const yaw=b.w>b.d?H:0,dx=b.w>b.d?-Math.sign(b.x)*b.w*.51:0,dz=b.d>b.w?-Math.sign(b.z)*b.d*.51:0;
-      add('awning',b.x+dx,1.68,b.z+dz,1.12,yaw+(dx<0||dz<0?PI:0));
-    }
     add('crypt',-54.7,-.23,-24,5.83,H);
     for(let i=0;i<14;i++)add(i%4?'gravestone':'cross',-53.87-2.1*(i%2),-.2,-20+2.6*i,i%4?1.42:1.86,H+.2*rand());
     for(let i=2;i<8;i+=3)add('dinette',54.32,-.22,i*13-46,3,rand()*PI);
@@ -611,7 +615,7 @@ function skyline(ctx,plants){
     }
     for(let i=0;i<3;i++)add('turbine',74,-1,34-i*29,26+4*i,H);
     waterTank(k,17,-63,.82);
-    for(const b of a.props.filter(b=>b.detail==='basin'))for(let i=0;i<16;i++){
+    for(const b of a.props.filter(b=>b.detail==='basin'))for(let i=0;i<8;i++){
       const x=b.x+(rand()-.5)*b.w,z=b.z+(rand()-.5)*b.d;
       add('grass',x,-.12,z,.27+rand()*.41,rand()*PI);
     }
@@ -659,12 +663,15 @@ function motion(ctx){
   const {scene,a}=ctx;
   if(a.id!=='pier'&&a.id!=='blackwater')return ()=>{};
   const marsh=a.id==='blackwater';
-  const n=marsh?780:26,rand=seed(14526);
+  // Keep each swarm above its basin even at maximum shader drift.
+  const pools=marsh?a.props.filter(b=>b.detail==='basin'):[];
+  const n=marsh?pools.length*20:26,rand=seed(14526);
   const points=new T.BufferGeometry(),xyz=new Float32Array(n*3);
   for(let i=0;i<n;i++){
-    xyz[i*3]=(rand()-.5)*(marsh?100:120);
-    xyz[i*3+1]=marsh?.26+rand()*1.87:14+rand()*16;
-    xyz[i*3+2]=(rand()-.5)*(marsh?100:120);
+    const b=marsh?pools[i%pools.length]:null;
+    xyz[i*3]=b?b.x+(rand()-.5)*(b.w-1.6):(rand()-.5)*120;
+    xyz[i*3+1]=b?.42+rand()*.64:14+rand()*16;
+    xyz[i*3+2]=b?b.z+(rand()-.5)*(b.d-1.2):(rand()-.5)*120;
   }
   points.setAttribute('position',new T.BufferAttribute(xyz,3));
   const material=new T.ShaderMaterial({

@@ -283,65 +283,57 @@ function vesper({a,house,hall,bridge,strip,prop,boards,mission,service}){
   mission([['Boiler Gallery',0,-1,-4],['West Lift',-21,14],['Grand Ballroom',0,-6,F]],['Winter Garden',-1,35]);
 }
 
-// Old Town has no straight cross street. Follow the awnings from south-west
-// market stalls through a tight square and out past the north coach depot.
+// The market boulevard and the hotel avenue form a circuit around the
+// fountain square. A team can cut through the square at either end.
 function town({a,house,structure,prop,boards,strip,mission,service}){
   a.starts=[[-17.3,34.6],[-19.3,35.7],[-15.3,35.7],[-16.2,37.7],[-18.4,37.7]];
   a.pads=perimeter([-20,-41,-7,2,36],[-41,-18,5,22,43],[37,28,4,-15,-37],[-37,-15,3,25,42]);
   a.breaches=[[-19,-30],[-27,-16],[-13,-8],[14,-18],[26,7],[8,19],[16,35],[-6,28],[-46,22],[-40,44],[35,-26],[-3,8]];
   a.openings=hatches(-6,2,-40,32).filter(r=>r.name!=='South');
-  strip('brick',-8,6,28,19);strip('road',-17,25,6,45);strip('road',-1,17,37,5);
-  strip('road',14,-3,6,45);strip('road',26,-19,28,6);strip('road',-21,-19,35,6);
-  strip('road',-19,-25,6,42);strip('road',42,29,6,40);strip('road',21,39,45,5);
+  strip('brick',-4,5,32,21);
+  strip('road',-18,1.5,5,89);strip('road',13,7,7,62);
+  strip('road',-2,17,36,6);strip('road',-7,-27,27,5);
+  strip('road',29,38,38,6);strip('road',43,20,6,36);
   {
-    const {partition:p,fit,place:t,ammo}=house('Fire Hall',-43,-26,-43,-24,-1,-1,-4.64,1,4.15,.62,3);
-    p(true,6.86,.34,13.3,[8]);p(false,8,.34,12.11,[3.2,9.4],F);
-    fit('hose',1.125,8,'+u');t('table',8.27,12.5,3.91,1.6,F);ammo(3,4,F);
-    p(false,8.64,6.98,12.1,[9.42]);fit('hose',7.672,4.7,'+u');
-    p(true,6.02,.34,7.89,[4.45],F);fit('radio',9.31,1.025,'+v',F);
+    const {partition:p,fit,ammo}=house('Fire Hall',-43,-26,-43,-24,-1,-1,-4.64,1,4.15,.62,3);
+    p(true,6.86,.34,13.3,[[8,4]]);p(false,8,.34,12.11,[[6.1,5]],F);
+    fit('hose',1.125,8,'+u');ammo(3,4,F);
+    fit('hose',7.672,4.12,'+u');fit('radio',9.31,1.025,'+v',F);
   }
   {
     const {partition:p,fit,place:t}=house('Fish Market',-43,-24,9,26,-1,1,-5.46,1,12,.66,3);
-    p(false,9.27,5.6,13.3,[9]);p(true,8.34,.34,10.2,[5.7],F);
+    // Keep the unloading benches on opposite ends of one central market aisle.
+    p(false,9.27,5.6,13.3,[[8.8,4.4]]);p(true,8.34,.34,10.2,[[5.7,4]],F);
     t('fish',5.46,6.36,4.32,1.54);t('fish',10.88,12.4,1.81,3.59);
-    t('table',3.84,11.3,1.55,4.2,F);
-    // Counter aisles feed separate unloading and wash rooms.
-    p(true,8.25,.34,5.88,[3.34]);p(true,7.47,9.38,16.66,[13.14]);
-    t('fish',11.21,5.51,1.23,4.01);p(false,7.44,8.45,13.26,[10.63],F);
-    p(false,10.32,5.42,13.18,[9.11],F);fit('rack',11,15.95,'-v',F);
+    fit('rack',11,15.95,'-v',F);
   }
   {
-    const {partition:p,fit,place:t,ammo}=house('Bell Court',-11,8,-24,-7,1,-1,-4.4,-1,5.7,0,3);
-    // The old bell shaft anchors a four-sided ambulatory and a split choir.
-    p(true,7.8,4.72,12.12,[8.37]);p(true,12.32,4.72,12.12,[8.37]);
-    p(false,4.72,7.8,12.32,[]);p(false,12.12,7.8,12.32,[]);
+    const {partition:p,fit,ammo}=house('Bell Court',-11,8,-24,-7,1,-1,-4.4,-1,5.7,0,3);
+    // Open nave with a broad aisle through the former enclosed bell shaft.
+    p(true,7.8,3.7,13.14,[[8.37,4.4]]);
     fit('seat',10.365,1.075,'+v',0,2.6);fit('seat',7.085,15.925,'-v',0,2.6);
-    p(true,6.3,5.44,16.66,[10.82],F);p(false,5.33,.34,14.2,[4.32,10.2],F);
-    p(false,12.08,6.4,14.2,[10.24],F);fit('seat',9.41,16.01,'-v',F,3.21);
-    t('table',4.42,8.8,3.62,1.37);fit('radio',7.097,7.255,'+u',F);ammo(3,13,F);
+    p(true,6.3,5.44,16.66,[[10.82,4]],F);
+    fit('radio',7.097,7.255,'+u',F);ammo(3,13,F);
   }
   {
     const {partition:p,fit,clue}=house('Grand Hotel',21,39,-15,3,1,1,-5.7,1,5,.1,3.1);
-    p(false,8,.34,12,[3.7,9.1]);p(false,10.11,.34,12,[6.76],F);
+    p(false,8,.34,12,[[6.2,5]]);p(false,10.11,.34,12,[[6.76,4.6]],F);
     fit('luggage',9.21,16.91,'-v');fit('seat',0.99,6.655,'+u',F,3.82);
     clue(9.1,13,'Guest register');
-    p(true,6.53,.34,7.89,[4.1]);p(true,4.31,8.11,17.66,[12.52]);
-    p(true,7.6,.34,10,[4.65],F);p(true,4.36,10.24,17.65,[14.19],F);
-    fit('luggage',9.345,1.005,'+v',F);
   }
   structure();
-  // A narrow public arcade replaces the conventional line of storefronts.
-  for(const [x,z,w,d] of [[-34,-10,11,5],[-25,-6,5,13],[-30,3,9,4],[-7,22,12,5],[3,24,5,11],
-    [-34,41,9,5],[-8,40,6,11],[11,30,5,13],[25,14,14,6],[35,20,6,17],[24,29,11,6],
-    [40,-34,6,15],[1,-36,5,13],[-12,-38,5,11],[21,45,10,5],[42,42,5,9],[-46,33,4,8]])prop('shop',x,z,w,d,2.89);
+  // Group stalls along the market edge. One low canopy doubles
+  // as a landing for the jump from the market roof.
+  for(const [x,z,w,d] of [[-34,-10,11,5],[-30,2,9,4],[-34,41,9,5],
+    [-8,40,6,11],[25,14,14,6],[35,20,6,17],[24,29,11,6],
+    [40,-34,6,15],[1,-36,5,13]])prop('shop',x,z,w,d,2.89);
   prop('fountain',-9,6,5.8,5.8,1.28);prop('statue',6,5,2,2,5.4);
-  for(const [x,z,w,d] of [[-17,2,4,2.2],[-16,11,5,2.2],[-22,30,5,2.2],[-35,32,5,2.2],[2,11,4.4,2.25],
-    [20,22,2.12,5.31],[28,23,2.1,5],[39,-21,5,2.2],[41,11,2.21,5.28],[-32,-20,4.8,2.13]])prop('market',x,z,w,d,2.72);
-  for(const [x,z,w,d] of [[-17,-8,1,9],[-17,-35,1,8],[27,36,9,1],[21,-22,10,1],[-39,-19,7,1],[7,41,1,8],
-    [-12,32,1,6],[32,-36,1,13],[9,11,1,9]])prop('fence',x,z,w,d,2.12);
-  boards(-17,-1.5,4,true);boards(9,4.5,4,true);boards(20.5,36,4);boards(14,-22,4);
-  for(const [x,z] of [[-14,6],[-4,6],[-3,-3],[12,11],[-19,-15],[17,33],[31,31],[42,-6],[-39,29],[-17,45]])prop('tree',x,z,.9,.9,5.6);
-  for(const [x,z] of [[-6,-1],[-12,14],[-20,22],[17,5],[17,-21],[31,10],[15,37],[-21,41],[-22,-20],[-41,-15]])prop('lamp',x,z,.43,.43,4.46);
+  for(const [x,z,w,d] of [[-32,-20,4.8,2.13],[-24,-7,2.1,5],[-15.6,2,3,2.2],
+    [-35,32,5,2.2],[20,22,2.12,5.31],[28,23,2.1,5]])prop('market',x,z,w,d,2.72);
+  for(const [x,z,w,d] of [[-39,-19,7,1],[26.5,33,7,1],[21,-22,10,1]])prop('fence',x,z,w,d,2.12);
+  boards(-24,-2,5,true);boards(9,4.5,4,true);boards(21,33,4);boards(14,-22,4);
+  for(const [x,z] of [[-14,6],[-4,6],[-3,-3],[17,33],[31,31],[42,-6],[-39,29]])prop('tree',x,z,.9,.9,5.6);
+  for(const [x,z] of [[-10,-3.4],[-12,13],[-21.5,23],[17,5],[17,-21],[31,10],[9,37],[-21,41],[-22,-20],[-41,-15]])prop('lamp',x,z,.43,.43,4.46);
   service('Chapel bell','chapel',-1,-4,15,17,[[-21,26],[16,-7],[-23,-37]],[[1,7],[-29,-16],[32,33],[7,-25],[-25,42]],
     [[-18,32],[-30,6],[11,-13],[35,-32],[15,43]]);
   mission([['Fish Market',-21,21],['Bell Court',-6,-4],['Grand Hotel',18,-10]],['Transit Depot',18,-36]);
@@ -353,40 +345,36 @@ function pier({a,house,structure,prop,boards,strip,mission,service,basin}){
   a.starts=[[19,27],[21.3,27.5],[17,27.5],[18.3,29.5],[20.4,29.6]];
   a.pads=pierGates;a.openings=[];
   a.breaches=[[-15,30],[-24,44],[-44,3],[-8,-5],[-20,-28],[3,-26],[24,-35],[39,6],[25,15],[40,35],[2,20],[-10,3]];
-  strip('rail',-8,21,70,3.2);strip('rail',-11,4,65,3.2);strip('rail',-10,-27,78,3.2);
-  strip('road',20,-4,10,91);strip('road',-21,29,59,5);strip('road',-16,-35,68,6);
+  // A continuous cargo road runs between the switches. Keep the rails
+  // parallel to the water cuts, stopping each track at the loading apron.
+  strip('rail',-16,20.5,55,3.2);strip('rail',-1,4,24,3.2);strip('rail',-3,-27,45,3.2);
+  strip('road',-3.5,31,37,6);strip('road',-1,-34,44,6);strip('road',17,-3,8,68);
   basin(-30,14,44,8);basin(-22,-15,60,9);
   {
     const {partition:p,fit,place:t,ammo}=house('Port Rescue',-45,-27,23,42,-1,1,-5.1,1,4.5,.65,3);
-    p(false,12.4,.34,12.6,[4.72,10]);t('lifeboat',7.8,7.44,5.36,2.45,0,1.4);
+    p(false,12.4,.34,12.6,[[6.5,5.35]]);t('lifeboat',7.8,7.44,5.36,2.45,0,1.4);
     fit('rack',6.322,2.19,'+u',F);ammo(3.1,14.2,F);
-    p(true,4.17,.34,10.37,[5.4]);fit('rack',6.185,17.865,'-v');
-    p(false,10.58,3.45,12.57,[6.41,10.61],F);p(true,5.5,.34,10.45,[5.32],F);
+    fit('rack',6.185,17.865,'-v');p(true,5.5,.34,10.45,[[5.97,3.65]],F);
   }
   {
     const {partition:p,fit,place:t}=house('Cold Store',-32,-13,-8,8,-1,-1,-4.88,-1,4.5,0,3.16);
-    p(true,7.44,.34,15.66,[3.2,12]);p(false,7.61,.34,13.83,[4.5,11.11],F);
+    // A single cold aisle connects the two loading doors.
+    p(false,7.61,.34,13.83,[[4.5,3.8],[11.11,3.8]],F);
     t('cooler',3.36,7.7,1.4,4.3,0,2.18);t('cooler',10.7,8.7,2.02,4.44,0,2.18);
-    t('table',8.6,11.3,4.65,1.28,F);
-    p(false,8.14,4.9,9.13,[7.11]);fit('rack',11.4,1.135,'+v');
-    p(true,7.03,.34,7.49,[4.15],F);p(true,5.06,7.72,15.66,[12.2],F);
+    fit('rack',11.4,1.135,'+v');
   }
   {
     const {partition:p,fit,clue}=house('Signal House',-44,-26,-43,-25,-1,-1,-5.63,1,13.5,.2,3);
-    p(false,8,.34,12,[5.27]);p(true,7.2,.34,17.66,[4,11],F);
+    p(false,8,.34,12,[[5.27,4]]);p(true,7.2,.34,17.66,[[4,3.4],[11,3.4]],F);
     fit('chart',4.255,16.79,'-v');fit('radio',1.025,8.91,'+u',F);
     clue(9.66,8.31,'Ferry radio');
-    p(true,8.49,8.11,17.66,[12.98]);fit('radio',9.52,1.11,'+v');
-    p(false,7.02,7.32,12.12,[9.69],F);p(false,13.08,.34,7.09,[4],F);
+    fit('radio',9.52,1.11,'+v');
   }
   {
     const {partition:p,fit,place:t,ammo}=house('Ferry Hall',28,45,11,29,1,1,-4.47,-1,12.7,-.57,2.9);
-    // Offset immigration booths split inbound and outbound passenger queues.
-    p(true,5.15,.34,11.23,[3.32,8.37]);p(true,8.78,6.91,17.66,[10.67,15.61]);
-    fit('luggage',1.09,8.42,'+u');fit('chart',11.545,9.5,'-u');
-    for(const z of [3.7,6])t('seat',9.67,z,4.72,1.13);
-    t('seat',4.59,14.43,4.23,1.23);p(true,8,4,17.64,[9.77],F);
-    p(false,8.37,8.12,12.23,[10.18],F);p(false,13.26,.34,7.89,[4.72],F);
+    // Passenger seating stays to one side of the open concourse.
+    fit('luggage',1.09,8.42,'+u');t('seat',9.67,3.7,4.72,1.13);
+    p(true,8,4,17.64,[[9.77,5]],F);
     fit('luggage',10.745,16.995,'-v',F);
     fit('luggage',1.005,9,'+u',F);ammo(10.75,5.3,F);
   }
@@ -394,18 +382,19 @@ function pier({a,house,structure,prop,boards,strip,mission,service,basin}){
   function box(x,z,tall=false,along=false,color=0){
     prop('container',x,z,along?2.65:10,along?10:2.65,tall?5.42:2.71,color);
   }
-  for(const [i,[x,z,tall,along]] of [[-16,25,1],[-16,36],[1,35,0,1],[6,44,1],[19,44,0,1],[33,36,1],[40,42],
-    [-42,-6],[-43,8],[0,6],[4,-7,1],[18,-5,1,1],[23,3,0,1],[30,-6],[42,-12,1,1],[31,-13,1],
-    [-13,-23,1],[-3,-23],[7,-23],[8,-38,0,1],[-4,-42,1],[-10,-32,0,1],[-21,-36,1,1],[-32,-47],[32,-45]].entries())box(x,z,tall,along,i%4);
-  for(const [x,z,w,d] of [[-4,24,4,9],[26,41,4,10],[47,36,4,8],[46,-4,4,9],[13,-33,4,10],[-46,-32,4,10]])prop('shed',x,z,w,d,2.82);
+  // Freight banks against the dock edges instead of across the road.
+  for(const [i,[x,z,tall,along]] of [[-16,25,1],[-16,36],[6,44,1],[33,35,1],[40,42],
+    [-42,-6],[-43,8],[4,-7,1],[30,-6],[42,-12,1,1],[31,-13,1],
+    [-13,-23,1],[-3,-23],[-4,-42,1],[-32,-47],[32,-45]].entries())box(x,z,tall,along,i%4);
+  for(const [x,z,w,d] of [[47,36,4,8],[46,-4,4,9],[-46,-32,4,10]])prop('shed',x,z,w,d,2.82);
   // Dedicated shortcuts are never the only link between two regions.
   for(const [index,[x,z,bottom,top]] of [[11,19,11,27],[12,-3,-12,7],[21,-27,-37,-18]].entries()){
     prop('fence',x,(bottom+z-2)/2,.62,z-2-bottom,2.35);
     prop('fence',x,(top+z+2)/2,.62,top-z-2,2.35);boards(x,z,4,true,index);
   }
-  for(const [x,z] of [[-22,37],[-8,32],[5,22],[6,30],[23,10],[30,33],[-39,-23],[-16,-28],[1,-35],[-37,42],[25,-43],[-7,6],
-    [31,2],[-4,-4],[37,-17],[27,-20],[23,-13],[-44,-2],[11,-46]])prop('crate',x,z,1.65,1.65,1.55);
-  for(const [x,z] of [[-26,32],[36,33],[-37,-45],[8,3],[18,-19],[41,-22],[-7,42]])prop('barrel',x,z,1.72,.93,1.2);
+  for(const [x,z] of [[-22,37],[5,23],[-39,-23],[-16,-28],[31,2],[-7,6],[37,-17],[11,-46]])
+    prop('crate',x,z,1.65,1.65,1.55);
+  for(const [x,z] of [[36,33],[-37,-45],[41,-22],[-7,42]])prop('barrel',x,z,1.72,.93,1.2);
   service('Fog horn','horn',16,23,-4,-30,[[25,28],[-5,1],[18,-39]],[[-22,32],[15,5],[24,-19],[-21,-29],[37,38]],
     [[15,30],[-21,20],[26,4],[-7,-28],[30,-23]]);
   mission([['Customs Gate',14,19],['Freight Gate',9,-3],['Ferry Gate',18,-27]],['Fish Auction',35,-34]);
@@ -419,55 +408,47 @@ function blackwater({a,house,structure,prop,boards,strip,mission,service,basin})
   a.breaches=[[-41,17],[-32,-3],[-4,-45],[17,-21],[41,-20],[18,18],[-4,20],[-16,37],[13,41],[42,2],[-17,-6]];
   a.openings=hatches(-24,17,-36,37);
   for(const [x,z,w,d] of [[-33,31,23,16],[-4,30,22,25],[-30,-14,29,23],[1,-32,28,26],[31,-32,26,23],[34,24,27,26],[0,0,23,21]])strip('grass',x,z,w,d);
-  for(const [x,z,w,d] of [[-33,6,6,47],[-26,14,33,5],[-12,19,6,18],[-14,-2,5,32],[-23,-26,6,35],[-9,-29,31,6],
-    [0,-11,7,24],[12,-15,30,5],[27,-25,6,27],[16,1,6,49],[25,9,27,6],[38,1,5,27],
-    [17,32,6,26],[2,44,37,6],[-22,37,27,7],[30,38,29,7]])strip('boardwalk',x,z,w,d);
-  basin(-23,6.5,16,6);basin(-24,23,9,13);basin(3,14,22,5);basin(31,-9,19,5);
-  basin(10,-29,6,23);basin(-13,-33,6,24);basin(11,30,5,17);basin(37,42,11,6);
+  // Two connected walks skirt the intake. Each branch leads to a beacon,
+  // a stair or a work yard, with a dry return route along the south bank.
+  for(const [x,z,w,d] of [[-31.5,14,4.5,40],[-22,13,26,5],[-12.5,-2,5,34],[-21,-17,5,27],
+    [-15,-26,14,4],[0,-13,6,8],[5.5,10.5,36,3],[1,-14.75,31,5],[17,-7,6,42],
+    [22,-15,14,5],[27,-23,6,20],[13.5,-18,4,9],[20,-21.5,17,4],[17,21,6,19],[1,46,42,5],
+    [-24.5,37,26,7],[-17,42,5,9],[21.25,35,3.5,26],[32,35,20,5]])strip('boardwalk',x,z,w,d);
+  basin(-22,6.5,14,6);basin(-24,23,9,13);basin(7,14,12,4);basin(31,-9,19,5);
+  basin(10.5,-32,5,17);basin(-13,-36,6,15);basin(11,30,5,17);
   {
     const {partition:p,fit,place:t,clue}=house('Boiler House',-8,7,-42,-24,1,1,-4.36,1,13.5,.1,3);
-    p(false,8,.34,10.32,[4.65]);t('pressure',6,12.6,2.52,2.52,0,2.83);
-    fit('radio',6.383,8.305,'-u',F);clue(8.63,11.9,'Pressure log');
-    p(true,7.56,.34,7.87,[4.34]);t('pressure',3.71,4.15,2.48,2.48,0,2.83);
-    p(false,12.42,.34,7.18,[4.58],F);p(true,7.18,.34,10.6,[4.81],F);
+    p(false,8,.34,10.32,[[4.65,4]]);t('pressure',6,12.6,2.52,2.52,0,2.83);
+    p(true,7.18,.34,10.6,[[4.81,3.5]],F);
+    fit('radio',6.383,8.6,'-u',F);clue(8.63,11.9,'Pressure log');
   }
   {
     const {partition:p,fit,place:t,ammo}=house('Workshop',-42,-24,-24,-7,-1,-1,-4.93,-1,4.5,.17,3);
-    p(true,7.47,5,16.66,[10.2]);p(false,7.51,.34,12.9,[4,10],F);
+    p(false,7.51,.34,12.9,[[4,3.6],[10,3.6]],F);
     t('lathe',4.04,8.5,1.9,4.63,0,1.71);fit('rack',12.16,7.945,'-u');
-    t('table',6,12,4.36,1.29,F);ammo(8.83,5.2,F);
-    p(false,4.41,.34,12.91,[3.75,10.26]);p(false,12.87,.34,7.35,[4.96]);
-    p(true,7.16,.34,7.4,[3.21],F);p(true,9.24,7.63,16.66,[11.75],F);
-    t('lathe',4.4,4.19,1.46,3.67,F,1.64);
+    ammo(8.83,5.2,F);t('lathe',4.4,4.19,1.46,3.67,F,1.64);
   }
   {
     const {partition:p,fit,place:t}=house('Grid Control',-11,6,22,40,-1,1,-4.79,1,5.14,0,3);
-    p(true,5.63,.34,17.66,[4.18,13],F);
+    // The breaker banks form a straight inspection aisle to the stairs.
+    p(true,5.63,.34,17.66,[[4.18,3.6],[13,3.6]],F);
     t('bank',6,6.62,4.52,1.48,0,2.32);t('bank',7.6,11.4,4.76,1.55,0,2.32);
     fit('radio',6.427,8.6,'+u',F);
-    // A double dogleg forces a choice between the two switch aisles.
-    p(false,4.84,.34,8.39,[4.36]);p(false,13.51,3.45,11.89,[7.53]);
-    p(true,10.25,.34,8.48,[4.08]);fit('rack',1.135,9.325,'+u');
-    p(false,5.64,5.74,11.93,[9.41],F);p(false,12.29,5.74,11.93,[8.12],F);
   }
   {
     const {partition:p,place:t,ammo}=house('Water Lab',23,42,14,32,1,-1,-5.17,-1,13.27,-.1,3);
-    p(false,11.12,.34,13.6,[5.68,11]);p(false,6.22,.34,13.6,[6],F);
+    p(false,11.12,.34,13.6,[[5.68,4.2],[11,3.4]]);p(false,6.22,.34,13.6,[[6,4.2]],F);
     t('sample',7.64,6,1.68,4.76,0,1.9);t('sample',7.45,11.3,4.35,1.57,F,1.9);
     ammo(3.15,14,F);
-    p(true,5.04,.34,11,[3.93,8.39]);p(true,10.82,.34,11,[6.7]);
-    t('sample',4.32,14.57,4.71,1.45,0,1.9);p(true,8.29,.34,6.11,[3.84],F);
-    p(true,10.87,6.34,17.66,[9.28,15.29],F);t('bank',5.57,3.26,3.12,1.57,F,2.32);
   }
   structure();
-  for(const [x,z,w,d] of [[-43,32,5,10],[-35,-32,9,5],[-25,0,10,4.1],[33,-28,5,9],[23,-36,11,5],
-    [39,-39,8,5],[45,9,4,9],[0,47,9,4]])prop('shack',x,z,w,d,2.81);
-  for(const [x,z] of [[-40,40],[-21,-15],[22,-27],[41,-30],[31,-38],[20,28],[-27,42],[-43,-42]])prop('tank',x,z,3.68,3.68,5.68);
-  for(const [x,z] of [[-14,22],[-38,23],[-18,-22],[16,-35],[30,0],[35,-14],[21,41],[-45,-21]])prop('pump',x,z,2.73,2.06,1.73);
-  for(const [x,z] of [[-46,-14],[-20,11],[-34,43],[-43,12],[-13,9],[20,-14],[22,5],[7,20],[-24,35],[-17,30],[16,-8],
-    [-34,-45],[32,35],[-8,-17],[32,-20],[27,-45],[-43,20],[44,22],[21,15],[41,34]])prop('tree',x,z,.89,.89,6.35);
-  for(const [x,z] of [[-36,20],[-12,-16],[-42,-28],[19,2],[5,-20],[28,-19],[37,12],[14,45],[-14,41],[-29,11]])prop('lamp',x,z,.5,.5,4.42);
-  for(const [x,z,w,d] of [[-16,16,10,.64],[-28,16,6,.64],[17,-18,5,.64],[27,-18,7,.64],[19,23,7,.64],[-8,-12,6,.64],[4,-12,10,.64]])prop('fence',x,z,w,d,1.93);
+  for(const [x,z,w,d] of [[-43,32,5,10],[-35,-32,9,5],[-25,0,10,4.1],[39,-39,8,5],[45,9,4,9]])prop('shack',x,z,w,d,2.81);
+  for(const [x,z] of [[-40,40],[22,-27],[41,-30],[31,-38],[-43,-42]])prop('tank',x,z,3.68,3.68,5.68);
+  for(const [x,z] of [[-38,23],[16,-35],[30,0],[-45,-21]])prop('pump',x,z,2.73,2.06,1.73);
+  for(const [x,z] of [[-46,-14],[-34,43],[-43,12],[-27,42],[-34,-45],[32,39],
+    [32,-20],[27,-45],[-43,20],[44,22],[41,34]])prop('tree',x,z,.89,.89,6.35);
+  for(const [x,z] of [[-36,20],[-15,-20],[-42,-28],[20,2],[5,-20],[31,-19],[37,12],[10,40],[-14,41],[-29,10]])prop('lamp',x,z,.5,.5,4.42);
+  for(const [x,z,w,d] of [[-17,16,8,.64],[-27,16,4,.64],[17,-18,5,.64],[27,-18,7,.64],[-8,-12,6,.64],[4,-12,10,.64]])prop('fence',x,z,w,d,1.93);
   boards(-23,16,4);boards(21.5,-18,4);boards(-3,-12,4);
   service('Plant siren','siren',13,-6,25,-22,[[-27,33],[-18,-11],[21,13]],[[6,-16],[-15,18],[21,36],[31,-14],[-31,-27]],
     [[-34,26],[-28,12],[19,11],[-29,-36],[31,-43]]);

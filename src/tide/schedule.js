@@ -1,3 +1,14 @@
+// The menu and all hosts read the same time budget. The Station includes
+// an extra trip from the radio desk to the roof after calling in a drop.
+export function resupplySeconds(map,difficulty){
+  const seconds=difficulty==='nightmare'?45:difficulty==='siege'?60:75;
+  return seconds+(map==='fortress'?15:0);
+}
+export function breakClock(seconds){
+  const n=Math.max(0,Math.ceil(seconds));
+  return [Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':');
+}
+
 // The same Monday gives everyone the same expedition, including archived weeks.
 const week=604800000,epoch=Date.UTC(2025,0,6);
 const rotation=[

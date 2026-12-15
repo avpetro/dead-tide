@@ -3,9 +3,9 @@ import {MAX_HORDE} from 'tide/frames.js';
 // Campaign tuning lives beside the simulation so a private room, a weekly
 // contract and an offline run all interpret a given seed in the same way.
 const rules={
-  survival:{rank:0,rest:24,damage:1,tempo:1},
-  siege:{rank:1,rest:18,damage:1.15,tempo:.945},
-  nightmare:{rank:2,rest:12,damage:1.3,tempo:.885}
+  survival:{rank:0,damage:1,tempo:1},
+  siege:{rank:1,damage:1.15,tempo:.945},
+  nightmare:{rank:2,damage:1.3,tempo:.885}
 };
 export function difficultyFor(game){
   return rules[game.options?.difficulty]||rules.survival;

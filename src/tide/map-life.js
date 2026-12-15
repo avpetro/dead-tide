@@ -75,7 +75,8 @@ function tide(materials,marsh,sky){
 function terrain({a,k,light,materials}){
   const {box,plane,at,shade,rod}=k,rand=seed(56116);
   const hotel=a.id==='vesper',marsh=a.id==='blackwater',pier=a.id==='pier';
-  const wet=marsh||pier;
+  const wet=marsh||pier,town=a.id==='town';
+  const interiors=wet||town?[a.hall,...a.houses.flatMap(h=>[h,...h.wings])]:[];
   const animate=wet?tide(materials,marsh,light.sky):null;
   function finish(alias,key,unit,gain,rough,strength){
     const m=materials.plain(alias,rough);
@@ -107,24 +108,28 @@ function terrain({a,k,light,materials}){
     const y=m==='water'?-.065:m==='turf'?-.028:0;
     floorPatch(k,holes,x0,x1,z0,z1,y,tint,m);
     if(!i)continue;
-    const across=w>d,angle=across?0:-H;
+    // Floor material continues under buildings, street paint stops at their walls.
+    const marks=holes.concat(interiors);
+    const across=w>d;
     function patch(u,v,width,depth,height,color,finish='paint'){
       const cx=x+(across?u:-v),cz=z+(across?v:u),dw=(across?width:depth)*.5,dd=(across?depth:width)*.5;
-      floorPatch(k,holes,cx-dw,cx+dw,cz-dd,cz+dd,height,color,finish);
+      floorPatch(k,marks,cx-dw,cx+dw,cz-dd,cz+dd,height,color,finish);
     }
     if(detail==='road'&&len>8){
-      const paint=pier?amber:0xd8c385;
+      const cargo=pier&&wide>=8;
       for(const j of pair){
-        patch(0,j*(wide/2-.12),len,.2,.017,0xbbbaa7,'cement');
-        patch(0,j*(wide/2-.53),len,.085,.012,pier?0xcd9247:white);
+        patch(0,j*(wide/2-.12),len,.2,.017,town?0xc5b297:0xbbbaa7,'cement');
+        if(town)patch(0,j*(wide/2-.31),len,.055,.012,gold,'brass');
+        else if(cargo||!pier)patch(0,j*(wide/2-.53),len,cargo?.16:.085,.012,cargo?0xe6a54d:white);
       }
-      if(wide>4.2)for(let u=-len/2+2;u<len/2-1;u+=4.42){
-        patch(u,0,2.01,.108,.011,paint);
+      if(town)continue;
+      if(cargo||(!pier&&wide>4.2))for(let u=-len/2+2;u<len/2-1;u+=4.42){
+        patch(u,0,2.01,.108,.011,pier?amber:0xd8c385);
       }
       if(!pier&&wide>5)for(let i=0;i<6;i++)patch(-len/2+1,(i-2.5)*.72,1.42,.32,.013,white);
-      for(let u=-len/2+2;u<len/2;u+=4.1)if(rand()>.35){
+      for(let u=-len/2+2;u<len/2;u+=pier?12.3:4.1)if(rand()>.35){
         const ax=x+(across?u:0),az=z+(across?0:u);
-        if(!holes.some(h=>ax>h.x0-2&&ax<h.x1+2&&az>h.z0-2&&az<h.z1+2))k.mark(6,ax,.027,az,1.7+rand()*2,1.6,rand()*PI,true,0xb58b73);
+        if(!marks.some(h=>ax>h.x0-2&&ax<h.x1+2&&az>h.z0-2&&az<h.z1+2))k.mark(6,ax,.027,az,1.7+rand()*2,1.6,rand()*PI,true,0xb58b73);
       }
     }else if(detail==='carpet'){
       for(const j of pair){
@@ -138,11 +143,11 @@ function terrain({a,k,light,materials}){
       }
       for(let u=-len/2+.5;u<len/2;u+=1.3)patch(u,0,.14,2.42,.016,oak,'wood');
     }else if(detail==='boardwalk'){
-      for(const j of pair){
-        patch(0,j*(wide*.5-.13),len,.26,.022,0xb79371,'wood');
-        for(let u=-len/2+.9;u<len/2;u+=4.3)patch(u,j*(wide*.5-.15),.49,.32,.026,amber);
+      // The timber edge and planks are already modeled in paving(). A
+      // short inset reflector on either side keeps the waterline readable.
+      for(const j of pair)for(let u=-len/2+1;u<len/2-.4;u+=6){
+        patch(u,j*(wide*.5-.51),.64,.12,.012,0xeab362);
       }
-      for(let u=-len/2+.45;u<len/2;u+=.63)patch(u,0,.034,wide-.51,.009,0x322b24);
     }
   }
   // Single rooted tufts instead of the whole sprig contact sheet.
@@ -171,7 +176,7 @@ function portals({k,a,light}){
   const height=hotel?3.19:town?3.73:ash?3.3:4.54;
   const tint=hotel?gold:town?0xdfb795:ash?0xb79b7b:pier?0x3a657d:0x33675a;
   const trim=hotel?'brass':town?'brick':ash?'clapboard':'iron';
-  for(const [index,g] of gates.entries()){
+  for(const g of gates){
     const r=radius,h=height,dep=g.depth+1.56;
     at(g.x,0,g.z,Math.atan2(g.dx,g.dz),()=>{
       box(0,-.091,-dep*.5,2*r,.177,dep,0x7c7c73,hotel?'marble':'cement');
@@ -180,15 +185,15 @@ function portals({k,a,light}){
       for(const j of pair){
         box(j*r,h*.5,-dep*.5,.43,h,dep,tint,trim);
         box(j*r,h*.5,-.49,.625,h,.69,hotel?oak:tint,hotel?'wainscot':trim);
-        for(let y=.31;y<2.88;y+=.42)box(j*r,y,-.121,.44,.205,.039,town||hotel?gold:y%1<.47?amber:dark,hotel?'brass':'trim',0,0,town||hotel?0:-.22);
+        for(let y=.31;y<(ash||hotel?2.88:1);y+=.42)box(j*r,y,-.121,.44,.205,.039,town||hotel?gold:y%1<.47?amber:dark,hotel?'brass':'trim',0,0,town||hotel?0:-.22);
         for(let q=1;q<=4;q++)box(j*(r-.23),h*.5,-dep*q/5,.13,h,.21,tint,trim);
         box(j*(r-.25),h+.3,-.09,.222,.223,.112,red,'glow');
         if(town)cyl(j*r,2.68,-.051,.105,.31,red,'glow');
       }
       if(town)arch(0,h-.1,-.35,r,.206,0xf3d3ad,'cement');
       box(0,h+.276,-.44,r*2+.66,.777,.694,tint,trim);
-      sign(hotel?g.name.toUpperCase():ash?'EVACUATION ONLY':town?'LA VIA   •   '+(index+1):pier?'BERTH   '+String(index+1).padStart(2,'0'):'DRAIN   '+(index+1),
-        0,h+.28,-.073,3.19,.519,hotel?'#312216':town?'#772d2b':ash?'#884221':'#162e3b','#ffedc2',hotel||town?'serif':'Cond');
+      if(hotel||ash)sign(hotel?g.name.toUpperCase():'EVACUATION ONLY',
+        0,h+.28,-.073,3.19,.519,hotel?'#312216':'#884221','#ffedc2',hotel?'serif':'Cond');
       box(0,h-.15,-dep*.38,1.42,.08,.175,red,'glow');
       light.lamp(0,h-.83,-dep*.36,4.51,0xff6427,1.8);
     });

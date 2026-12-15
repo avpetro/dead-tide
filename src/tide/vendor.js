@@ -25,7 +25,7 @@ export function sheetMetal(){
 function panels(site,index,rand){
   const sheet=document.createElement('canvas');sheet.width=1024;sheet.height=512;
   const c=sheet.getContext('2d');
-  const teal=['#153f38','#823513','#1c3841','#204237','#51281f','#1a3e35'][index],paper='#eadbb9',ink='#171f20';
+  const teal=index<3?'#146556':['#204237','#51281f','#1a3e35'][index-3],paper='#eadbb9',ink='#171f20';
   function board(y,h,base,ink,label,size,width=954){
     c.fillStyle=base;c.fillRect(0,y,1024,h);
     c.lineWidth=3;c.strokeStyle=ink;c.strokeRect(15,y+11,994,h-22);
@@ -252,12 +252,20 @@ export function buildVendor(scene,arena){
   box(dry,0xb08964,0,1.044,.821,4.48,.012,.617);
   box(dry,coal,0,2.592,1.04,4.52,.91,.09);
   sign(0,2.674,1.091,4.422,.687,0,215);
-  sign(0,2.223,1.093,2.28,.194,217,351);
+  if(index>=3)sign(0,2.223,1.093,2.28,.194,217,351);
   sign(0,.78,1.073,1.43,.226,353,511);
   sign(0,2.468,-1.059,4.12,.69,0,215,Math.PI);
   box(metal,0xd8d4c0,0,3.112,.526,4.63,.09,3.1,-.048);
-  for(let i=-8;i<=8;i++)box(metal,0xe7ddcc,.266*i,3.17,.528,.055,.06,3.1,-.048);
-  for(let i=0;i<34;i++)box(dry,i%2?ivory:trim,(i-16.5)*.135,3.077,2.055,.134,.173,.043);
+  // The same relief cross as the shop sign, visible from upper floors.
+  for(let i=-8;i<=8;i++)if(index>=3||Math.abs(i)>=4)box(metal,0xe7ddcc,.266*i,3.17,.528,.055,.06,3.1,-.048);
+  if(index<3){
+    box(lit,0x146556,0,3.077,2.055,4.59,.173,.043);
+    box(lit,0x146556,0,3.17,.526,1.82,.06,1.82,-.048);
+    box(lit,ivory,0,3.204,.526,.36,.012,1.42,-.048);
+    for(const side of [-1,1])box(lit,ivory,.445*side,3.204,.526,.53,.012,.36,-.048);
+  }else{
+    for(let i=0;i<34;i++)box(dry,i%2?ivory:trim,(i-16.5)*.135,3.077,2.055,.134,.173,.043);
+  }
   const fluorescence=new T.Color(index===0?0xffdfac:0xe5f9ff).multiplyScalar(3.45);
   for(const k of [-1,1]){
     const x=k*2.17;

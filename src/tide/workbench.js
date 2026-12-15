@@ -1,4 +1,5 @@
 import {parts,quote} from 'tide/attachments.js';
+import {damageText} from 'tide/power-readout.js';
 import {guns,stats} from 'tide/shared.js';
 
 const icons={
@@ -17,7 +18,7 @@ const icons={
 };
 const sights={dot:'Single red point · open view',holo:'Mint ring · open view',scope:'Magnified view · 2×',arc:'Gold chevron · open view',prism:'Cyan triangle · 3×'};
 const seconds=n=>Number(n.toFixed(2))+' s';
-export function workbench(p,slot,busy,badge){
+export function workbench(p,slot,busy,badge,buffs){
   const clip=p.loadout[slot],spec=stats(clip);
   function option(key,value){
     const code='fit:'+clip.id+':'+key+':'+value;
@@ -25,9 +26,9 @@ export function workbench(p,slot,busy,badge){
     const poor=cost>p.points;
     const icon=key==='sight'&&value==='standard'?'factory':value;
     const variant=stats({...clip,[key]:value});
-    const effect=({ion:' · +20% damage',surge:' · faster cycle',dense:' · slower cycle'})[value]||'';
+    const effect=({surge:' · faster cycle',dense:' · slower cycle'})[value]||'';
     const desc=key==='sight'?(value==='scope'&&spec.zoom===2?'Amber brackets · 2×':sights[value]||(spec.zoom?'Original '+spec.zoom+'× lens':'Original sight')):
-      variant.mag+' rounds · '+seconds(variant.reload)+' reload'+effect;
+      damageText(variant,buffs)+' DMG · '+variant.mag+' rounds · '+seconds(variant.reload)+' reload'+effect;
     const price=cost?'$'+cost.toLocaleString('en-US'):equipped?'Fitted':'Equip';
     const status=poor?'Short '+(cost-p.points):cost?'Unlock':equipped?'':'Owned';
     return `<button type="button" class="dt-option dt-extra ${equipped?'is-on':''} ${poor?'dt-poor':''}" data-fit="${code}"
@@ -51,7 +52,7 @@ export function workbench(p,slot,busy,badge){
       ${Object.keys(parts.sight).map(v=>option('sight',v)).join('')}
     </section>
     <section class="dt-category" style="--rows:6">
-      <header><h3>Magazines</h3><span class="dt-label">${spec.mag} rounds · ${seconds(spec.reload)}</span></header>
+      <header><h3>Magazines</h3><span class="dt-label">${damageText(spec,buffs)} DMG · Lv ${clip.level||0}</span></header>
       ${Object.keys(parts.magType).map(v=>option('magType',v)).join('')}
     </section>`;
 }

@@ -241,13 +241,9 @@ export function buildHall(scene,arena){
         box(x,y-.094,z,2.07,.069,.244,warm,lit);
       }
     }
-    sign('TICKETS   /   EXIT',4.27,.696,-6.89,4.592,-9.081,Math.PI);
-    sign('TRANSIT   DEPOT',6.3,.832,-.29,4.614,-9.081,Math.PI,'#e4daba','#18453e');
-    sign('EVACUATION    •    BAY    02',5.94,.764,6.35,4.592,-9.081,Math.PI,'#fff0ca','#923d1e');
-    sign('LAST  FERRY   /   PIER 13',5.15,.816,0,4.61,8.515,Math.PI,'#fff0cb','#843a20');
-    sign('EVACUATION    DEPOT',6.38,.787,0,4.603,9.076);
-    sign('CITY    TRANSIT',4.68,.809,11.04,4.339,0,H);
-    sign('BUS    TERMINAL',4.84,.799,-11.04,4.339,0,-H);
+    for(const side of [-1,1]){
+      sign('TRANSIT   DEPOT',6.3,.832,0,4.614,side*9.081,side>0?0:Math.PI,'#e4daba','#18453e');
+    }
     // The final relief coach sits with a broken windshield in bay two.
     const x=4.46;
     box(x,1.49,0,2.41,2.65,11.55,0x182426);
@@ -348,11 +344,6 @@ export function buildHall(scene,arena){
         for(const z of [-6,-2,2,6])pipe([x,4.86,z],[x,4.86,z+.12],.32,iron);
       }
     }
-  }
-  for(let i=0;i<270;i++){
-    const x=(r()-.5)*(hall.w-.37),z=(r()-.5)*(hall.d-.34);
-    const s=.035+r()**3*.238;
-    box(x,.036,z,s,.019+r()*.035,s*(.29+r()),[iron,brass,bone,blue,0x88816f][i%5],body,r()*6);
   }
   // A single, padded atlas keeps station signs to one draw even in the depot.
   const slot=144;

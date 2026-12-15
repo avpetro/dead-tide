@@ -98,7 +98,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.1 • '+arena.name;
+  document.title='Dead Tide v1.2 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -157,7 +157,7 @@ function showDialog(type){
         ['Fire','Left click or F'],['Aim','Right click'],['Reload','R'],['Switch slots','1 / 2 / 3 · Q · wheel'],['Quick melee','X or mouse 4'],['Equip Comet','3 · supplies'],['Grenade / lure','G / Z']]],
       ['Field',[
         ['Interact or sound alarm','E'],['Free pinned ally, revive or repair','Hold E'],['Escape a pin','Click fast or tap Space'],['Escape a Reel','Tap Space'],['Medkit / board or reinforce','H / K'],['Emotes','Hold U · move or 1–8'],
-        ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip solo break','N'],['Scoreboard / menu','Tab / Esc']]],
+        ['Starting kit','T'],['Ping / call for help','Y or middle mouse'],['Lift / vote','J'],['Spectate while down','← / → · J · mouse buttons'],['Vesper routing','4 / 5 / 6'],['Choose a perk','7 / 8'],['Deploy support','V'],['Skip break / ready up or undo','N'],['Scoreboard / menu','Tab / Esc']]],
       ['Supplies',[
         ['Locate '+storeFor(arena).name,'B'],['Trade, build or order supplies','E'],['Sights & magazines','Attachments tab'],
         ['Upgrade current slot','U'],['Armor, speed, ammo in shop','I / G / T'],['Close shop','B or Esc']]]
@@ -679,8 +679,9 @@ addEventListener('keydown',e=>{
     ctrl.torch=!ctrl.torch;
     notice(ctrl.torch?'Flashlight on':'Flashlight off',900);sound('click');return
   }
-  if(e.code==='KeyN'&&solo&&live&&screen==='play'&&state.phase==='break'&&!e.repeat){
-    send({type:'ready'});return
+  if(e.code==='KeyN'&&live&&screen==='play'&&state.phase==='break'&&!hunt&&!e.repeat){
+    if(solo||state.timer>3)send({type:'ready',wave:state.wave,ready:!state.breakReady?.includes(id)});
+    return
   }
   const wantsTrade=e.code==='KeyB'||e.code==='KeyE';
   if(wantsTrade&&!p?.held&&live&&screen==='play'&&!e.repeat&&p?.hp&&(e.code==='KeyB'||(shop.available()&&!nearRescue(p,state.players,collisions)&&

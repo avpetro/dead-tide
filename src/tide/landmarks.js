@@ -443,48 +443,18 @@ export function buildLandmarks(scene,arena){
         box(b.x,b.bottom+h/2,b.z,b.w+.017,h,b.d+.017,paint);
         box(b.x,b.bottom+.1,b.z,b.w+.06,.2,b.d+.06,dark);
         box(b.x,b.bottom+h+.09,b.z,b.w+.023,.07,b.d+.023,trim);
-        // Recessed displays face into side rooms. Street-side enamel badges
-        // remain legible from either approach to a corner.
+        // One ground-floor enamel crest on each long street-facing wall.
+        // Leave back walls and upstairs windows clear of glowing displays.
         const span=Math.max(b.w,b.d),vertical=b.d>b.w;
         const face=vertical?Math.sign(b.x-x):Math.sign(b.z-z);
         const angle=vertical?half*face:face>0?0:Math.PI;
-        if(b.kind==='wall'&&span>5.71&&(!b.bottom||span>8.35)){
-          place(b.x,b.z,angle,b.bottom);
-          if(!b.bottom||(!kitAvailable()&&(vertical?sx:sz)*face<0)){
-            const size=b.bottom?1.94:2.21;
-            box(0,1.98,.221,size+.15,size+.15,.09,trim);
-            plate(0,1.98,.28,size,size,16+style);
-            box(0,3.23,.38,size+.27,.12,.54,steel);
-            box(0,3.16,.46,size-.13,.057,.1,light,'lamp');
-            patch(0,2.72,.335,3.67,2.39,light,'glow',true);
-          }
-          if(span>7.25&&(!b.bottom||!kitAvailable())){
-            for(let j=-1;j<=1;j+=2){
-              const q=j*span*.34;
-              box(q,2.08,.221,1.47,1.32,.102,trim);
-              for(let i=-3;i<=3;i++)box(q,2.08+.162*i,.284,1.28,.094,.061,iron);
-            }
-          }
-          place(b.x,b.z,angle+Math.PI,b.bottom);
-          if(style===2||plant){
-            for(const y of [1.81,2.21,2.61]){
-              beam([-2.27,y,.29],[2.27,y,.29],.073,y===2.21?brass:lead);
-              for(const q of [-1,1])box(q*1.78,y,.28,.09,.19,.19,steel);
-            }
-            box(.1,2.19,.36,2.34,1.35,.19,lead);
-            plate(.1,2.48,.464,1.91,.46,4+style);
-            for(let k=-3;k<=3;k++)box(.1+.26*k,1.94,.46,.18,.14,.049,k%4===0?teal:red,'lamp');
-          }else if(style===3){
-            for(const q of [-1,0,1]){
-              box(q*1.58,2.19,.212,1.21,1.51,.064,brass);
-              plate(q*1.58,2.19,.253,1.06,1.31,19,0,q?0xa4b3cc:0xffeabc);
-            }
-          }else{
-            const sign=b.bottom?12:4+style;
-            box(0,2.02,.218,4.22,1.47,.12,trim);
-            plate(0,2.22,.282,3.88,.83,sign);
-            plate(0,1.59,.284,3.88,.23,14);
-          }
+        if(b.kind==='wall'&&!b.bottom&&span>5.71&&face===-(vertical?sx:sz)){
+          place(b.x,b.z,angle);
+          box(0,1.98,.221,2.36,2.36,.09,trim);
+          plate(0,1.98,.28,2.21,2.21,16+style);
+          box(0,3.23,.38,2.48,.12,.54,steel);
+          box(0,3.16,.46,2.08,.057,.1,light,'lamp');
+          patch(0,2.72,.335,3.67,2.39,light,'glow',true);
           place();
         }
 
@@ -581,8 +551,8 @@ export function buildLandmarks(scene,arena){
       }
       if(external){
         box(0,3.38,.17,span+.39,.51,.32,paint);
-        if(style!==3||plant||!g.front)plate(0,3.37,.343,span+.15,.49,g.board?10:4+style);
-        plate(0,3.35,-.19,1.85,.422,g.board?10:9,Math.PI);
+        if(g.front&&(style!==3||plant))plate(0,3.37,.343,span+.15,.49,style);
+        plate(0,3.35,-.19,1.85,.422,9,Math.PI);
         if(style===3&&!plant&&g.front){
           // Keep the marquee inside the sill vault's landing distance.
           box(0,3.56,.58,span+1.3,.16,.97,port?steel:brass);
@@ -601,10 +571,6 @@ export function buildLandmarks(scene,arena){
           plate(0,3.687,.85,span+.33,.128,14);
         }
         patch(0,.073,.32,span*1.47,4.8,light);
-      }else{
-        const number=g.floor?12:style%2?4+style:10;
-        plate(0,3.38,.145,1.88,.42,number);
-        plate(0,3.38,-.145,1.88,.42,number,Math.PI);
       }
     }
     // The ramp in the simulation follows the centre of each tread.
@@ -652,8 +618,7 @@ export function buildLandmarks(scene,arena){
     place(inward>0?a.x1:a.x0,z,half*inward);
     box(0,1.97,.27,4.31,1.74,.1,trim);
     plate(0,2.33,.332,4.08,.86,style);
-    plate(-1,1.62,.332,1.91,.48,13);
-    plate(1,1.62,.332,1.91,.48,style%2?11:10);
+    plate(0,1.62,.332,2.2,.48,13);
     box(0,2.94,.37,4.31,.089,.21,light,'lamp');
     patch(0,2.78,.51,6.2,3.4,light,'glow',true);
     place();

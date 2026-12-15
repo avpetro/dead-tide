@@ -1,3 +1,4 @@
+import {breakClock} from 'tide/schedule.js';
 import {dronePose} from 'tide/drone-flight.js';
 import {keepSites,deliveryFor} from 'tide/keep-sites.js';
 import {stationLevel,gateName,stationRoom} from 'tide/station-guide.js';
@@ -618,7 +619,7 @@ function live(a,s,p,yaw){
   else relayStatus(s.relay,basement);
   const wave=s.hunt?'BOSS HUNT':'WAVE '+String(s.wave+(s.phase==='break'?1:0)).padStart(2,'0');
   text(wave,693,113,'14px Mono',muted);
-  text(s.phase==='break'?Math.ceil(s.timer)+'s':'IN PLAY',925,113,'14px Mono',s.phase==='break'?amber:mint,'right');
+  text(s.phase==='break'?breakClock(s.timer):'IN PLAY',925,113,'14px Mono',s.phase==='break'?amber:mint,'right');
   if(!keep&&!basement)text(s.alarm>0?Math.ceil(s.alarm)+'s':s.alarmUsed?'USED':zone(a.alarm),924,367,'12px Mono',muted,'right');
   text('SQUAD',693,474,'13px Mono',muted);
   if(!s.breach||below(s.breach)!==basement){

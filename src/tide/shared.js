@@ -35,7 +35,7 @@ export const traits={
   halo:'Spotter · +20% squad hit damage on this target for 3s',
   rocket:'Heavy blast · dedicated third slot'
 };
-export function traitPower(p,e,g,age){
+export function traitPower(p,e,g,age,buffs){
   // Watchman boosts subsequent direct hits only. Timers belong to the infected
   // and cost no additional network fields or per-frame processing.
   const power=g.power*((e.haloUntil||0)>age?1.2:1);
@@ -46,7 +46,7 @@ export function traitPower(p,e,g,age){
       e.echoUntil=age+1.5;
       return power*(ringing?1.35:1);
     }
-    case 'nova': return power*(e.burn||e.chillUntil>age?1.4:1);
+    case 'nova': return power*(e.burn||e.chillUntil>age||e.slowUntil>age||buffs?.freeze>0?1.4:1);
     case 'halo': e.haloUntil=age+3;break;
     case 'spark': return power*(p.hp<40?1.35:1);
     case 'ripper': return power*(e.kind==='runner'||e.kind==='sprinter'?1.2:1);
@@ -64,11 +64,20 @@ export const startingCredits=hunt=>hunt?1350:250;
 export const prices={spark:0,ripper:0,breaker:1100,ranger:1650,volt:2250,tempest:3100,ember:3800,frost:4400,pulse:1450,echo:2050,nova:3350,halo:5100,ammo:85};
 export const colors=['#58E9FF','#FFE26A','#B0F56B','#EEA3FF','#A2B6FF'];
 export const drops={
-  surge:{name:'Overdrive',color:'#ffa04e',desc:'Double damage',icon:'×2'},
-  freeze:{name:'Deep freeze',color:'#7be6ff',desc:'Slows the horde',icon:'❄'},
+  surge:{name:'Overdrive',color:'#ffa04e',desc:'Double damage',icon:'×2',duration:20},
+  freeze:{name:'Deep freeze',color:'#7be6ff',desc:'Slows the horde',icon:'❄',duration:9},
   ammo:{name:'Full supply',color:'#ecdc8d',desc:'Ammo refilled',icon:'▰'},
   heal:{name:'Second wind',color:'#72ffaf',desc:'Squad healed',icon:'✚'}
 };
+// A second pickup buys more combat time for the squad. Keep the strength
+// constant so two nearby drops cannot multiply a boss hit indefinitely.
+export function extendBoost(buffs,kind,seconds=drops[kind].duration){
+  buffs[kind]=Math.min(3*drops[kind].duration,buffs[kind]+seconds);
+}
+// Apply once, after the permanent rating and any target-specific bonuses.
+export function boostedDamage(power,buffs){
+  return buffs?.surge>0?power*2:power;
+}
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export const storey=3.8;
@@ -605,15 +614,20 @@ export const slamRadius=7;
 export const tiers=['','I','II','III','IV','V'];
 export const armorCosts=[250,550,1050,1800],armorReduction=[0,.15,.28,.4,.5];
 export const speedCosts=[300,700,1350],speedBoost=[0,.08,.16,.25];
-export const benefits=['+40% damage','Larger magazine & faster reload','Double damage & faster fire','2.6× damage & double capacity','3.5× damage & fastest reload'];
+// Each tier keeps every earlier benefit. The rating is relative to the
+// original profile, even after returning a primary to the rack.
+const tierPower=[1,1.4,1.8,2.3,3,4];
+export const benefits=tierPower.slice(1).map((factor,i)=>factor+'× damage'+
+  ['',' · larger magazine & faster reload',' · faster fire',' · double capacity',' · fastest reload'][i]);
 const ratings={};
 for(const [id,g] of Object.entries(guns)){
   ratings[id]=tiers.map((_,level)=>({...g,
     mag:Math.ceil(g.mag*(level>=4?2:level>=2?1.5:1)),
     stock:Math.ceil(g.stock*(level>=4?2:level>=2?1.5:1)),
     reload:g.reload*(level>=5?.52:level>=2?.68:1),
-    delay:g.delay*(level>=3?.82:1),
-    power:Math.round(g.power*[1,1.4,1.55,2,2.6,3.5][level])
+    // Never sell a faster cycle that rounds to the same 25 ms tick.
+    delay:level>=3?Math.min(g.delay*.82,g.delay-DT):g.delay,
+    power:Math.round(g.power*tierPower[level])
   }));
 }
 // Magazine changes redistribute a fixed supply. Switching back and forth

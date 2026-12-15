@@ -21,17 +21,17 @@ const advice={
     B1:['Service level','Find the Boiler Gallery and plan a second way to reach the ballroom. The blue signs point upstairs.']
   },
   town:{
-    '1F':['Fountain square','Trace a route from Fish Market through Bell Court. Use the side streets to bypass a crowded square.'],
+    '1F':['Fountain square','Loop around the fountain or take the long market road past the square. Keep the way back to Mara clear.'],
     '2F':['Shopfronts','Stairwells lead to quieter rooms above the market. Watch the alleys from the windows and vault out if cornered.'],
     B1:['Cellars','The cellars connect distant stairwells. Mark the stairs closest to the Transit Depot before heading below.']
   },
   blackwater:{
-    '1F':['Marsh crossings','Follow the plank paths from one sluice to the other. Use the silhouettes of the works to orient yourself in fog.'],
+    '1F':['Marsh crossings','Two plank paths lead to Intake Works. Follow the south route back to Dani when the crossing fills up.'],
     '2F':['Lookout posts','Scout the next crossing from upstairs before heading into the marsh. Ladders lead to the roof.'],
     B1:['Pump chambers','These passages run below the marsh. Note the vent marks and keep an eye on your return route.']
   },
   pier:{
-    '1F':['Container quays','Trace the three gates from Customs to the ferry. Leave a route around the containers to reach the Fish Auction.'],
+    '1F':['Container quays','The cargo road links the docks even with the gates closed. Turn off at the quays or head back to Ellis for supplies.'],
     '2F':['Dock offices','Find the upper windows overlooking the cargo lanes. Watch the stairwell when your squad splits up.'],
   }
 };

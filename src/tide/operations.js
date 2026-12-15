@@ -1,5 +1,5 @@
 import {initDefense,stageDefense,tickDefense,defenseState} from 'tide/defense.js';
-import {DT,dist,clear,sameLevel,toBox} from 'tide/shared.js';
+import {DT,dist,clear,sameLevel,toBox,extendBoost} from 'tide/shared.js';
 import {storeFor} from 'tide/stores.js';
 
 export const powers=['lift','lights','shutters'];
@@ -56,7 +56,7 @@ function complete(g,q,idx){
   }else if(id==='vesper'){
     o.power=powers[o.choice];
     if(o.power==='shutters')strengthen(g,q,200);
-    if(o.power==='lights')g.buffs.surge=15;
+    if(o.power==='lights')extendBoost(g.buffs,'surge',15);
     result=['Lift connected · J at a panel to ride','Hotel lit · double damage','Shutters reinforced'][o.choice];
   }else if(id==='pier'){
     const gate=g.arena.bars.findIndex(b=>b.gate===o.index);
@@ -65,7 +65,7 @@ function complete(g,q,idx){
     g.items.push({...clean(q),id:++g.uid,life:30,kind:'ammo'});
     result+=' cleared';
   }else if(id==='blackwater'){
-    o.beacons++;g.buffs.freeze=7;
+    o.beacons++;extendBoost(g.buffs,'freeze',7);
     result+=' lit';
   }else{
     for(const p of g.players.values())if(p.hp>0)p.hp=100;

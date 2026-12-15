@@ -4,6 +4,8 @@ import {stockOrder,supplies} from 'tide/stock.js';
 import {tabs,lockerStyles,locker} from 'tide/locker.js';
 import {plan,devices,perks,parseKit} from 'tide/loadouts.js';
 import {quote} from 'tide/attachments.js';
+import {damageText,boostText,forgedText} from 'tide/power-readout.js';
+import {breakClock} from 'tide/schedule.js';
 import {workbench} from 'tide/workbench.js';
 import {squadShop,fieldReceipt} from 'tide/squad-shop.js';
 import {waveFor,gifts} from 'tide/field-kits.js';
@@ -106,10 +108,13 @@ const sheet=`
 #dt-armory .dt-track i.dt-on{background:var(--hot)}
 #dt-armory .dt-track i[hidden]{display:none}
 #dt-armory .dt-stats{display:grid;grid-template-rows:repeat(6,1fr);margin:0 var(--inset) var(--gap)}
-#dt-armory .dt-stat{display:grid;grid-template-columns:1fr 24% 18% 17%;align-items:center;text-align:right;border-top:1px solid #b6c0aa1c;padding:2px 0;line-height:1.04}
+#dt-armory .dt-stat{display:grid;grid-template-columns:1fr 21% 23% 23%;align-items:center;text-align:right;border-top:1px solid #b6c0aa1c;padding:2px 0;line-height:1.04}
 #dt-armory .dt-stat span:first-child{text-align:left;color:var(--muted)}
-#dt-armory .dt-stat span:nth-child(3){text-align:center}
-#dt-armory .dt-stat.dt-improved span:nth-last-child(-n+2){color:var(--mint)}
+#dt-armory .dt-stat span:nth-child(2){color:#a4afa4}
+#dt-armory .dt-stat.dt-improved span:last-child{color:var(--mint)}
+#dt-armory .dt-boost{color:#ffb580;font:var(--body)/1.25 Cond,sans-serif;letter-spacing:.6px;text-transform:uppercase}
+#dt-armory:has(.dt-boost:not([hidden])) :is(.dt-damage,.dt-stat:nth-child(2) span:nth-child(3)){color:#ffb580}
+@media(max-width:560px){#dt-armory .dt-boost{flex-basis:100%;order:1}}
 #dt-armory .dt-stat:not(.dt-improved,.dt-stat-head) span:last-child{color:#98a494}
 #dt-armory .dt-stat-head{border:0}
 #dt-armory .dt-extra,#dt-armory .dt-upgrade{padding:4px var(--inset);gap:var(--inset);text-align:left}
@@ -242,9 +247,8 @@ const badge={
 const number=n=>n.toLocaleString('en-US');
 const amount=n=>'$'+number(n);
 const percent=n=>Math.round(n*100)+'%';
-const damage=g=>g.pellets?g.power+'×'+g.pellets:String(g.power);
 const measures=[
-  ['Damage',damage],
+  ['Damage',damageText],
   ['Magazine',g=>g.mag],
   ['Reserve',g=>g.stock],
   ['Reload',g=>Number(g.reload.toFixed(2))+' s'],
@@ -272,6 +276,7 @@ export function startShop(sendBuy,onClose){
   backdrop.innerHTML=`<section class="dt-window" role="dialog" aria-modal="true" aria-labelledby="dt-armory-title">
     <div class="dt-top">
       <h2 id="dt-armory-title">Loadout center</h2>
+      <div class="dt-boost" hidden></div>
       <div class="dt-metric dt-credits"><span>Cash</span><div class="dt-wallet"><div class="dt-money"></div></div></div>
       <div class="dt-metric dt-clock"><span></span><div role="timer"></div></div>
     </div>
@@ -306,8 +311,8 @@ export function startShop(sendBuy,onClose){
           </div>
           <div class="dt-feature"></div>
           <div class="dt-stats">
-            <div class="dt-stat dt-stat-head"><span>Stats</span><span>Current</span><span></span><span class="dt-next"></span></div>
-            ${measures.map(([name])=>`<div class="dt-stat"><span>${name}</span><span class="dt-value"></span><span></span><span class="dt-value"></span></div>`).join('')}
+            <div class="dt-stat dt-stat-head"><span>Stats</span><span title="No upgrades, attachments or temporary bonuses">Base</span><span>Current</span><span class="dt-next"></span></div>
+            ${measures.map(([name])=>`<div class="dt-stat"><span>${name}</span><span class="dt-value"></span><span class="dt-value"></span><span class="dt-value"></span></div>`).join('')}
           </div>
           <button type="button" class="dt-upgrade" data-buy="forge" aria-keyshortcuts="U"><kbd>U</kbd><span class="dt-copy"><span class="dt-name"></span><span class="dt-info">Includes full ammo for this weapon</span></span>${priceTag}</button>
         </div>
@@ -321,7 +326,7 @@ export function startShop(sendBuy,onClose){
   const dispatch=find('.dt-dispatch'),call=find('[data-airdrop]'),eta=find('.dt-eta'),manifest=find('.dt-manifest');
   const buttons=new Map([...backdrop.querySelectorAll('[data-buy]')].map(b=>[b.dataset.buy,b]));
   const slots=[...backdrop.querySelectorAll('[data-slot]')];
-  const timer=find('[role=timer]'),panel=find('.dt-window'),note=find('[role=status]'),resume=find('.dt-return');
+  const timer=find('[role=timer]'),boost=find('.dt-boost'),panel=find('.dt-window'),note=find('[role=status]'),resume=find('.dt-return');
   const rows=[...backdrop.querySelectorAll('.dt-stat:not(.dt-stat-head)')];
   let tab=5,benchSlot=0,rack=0,orderText='';
   const kits=locker(badge), extra=find('.dt-locker'), pages=[...backdrop.querySelectorAll('[data-tab]')];
@@ -392,7 +397,10 @@ export function startShop(sendBuy,onClose){
     if(tab===0){
       for(const [id,b] of buttons){
         const queued=items.some((k,i)=>k===id&&(k!=='forge'||cargo.targets?.[i]===p.gun));
-        if(queued||(kitGuns?.includes(id)&&!p.owned?.includes(id)))mark(b,'Ordered');
+        if(queued||(kitGuns?.includes(id)&&!p.owned?.includes(id))){
+          mark(b,'Ordered');
+          if(id==='forge')b.querySelector('.dt-info').textContent='Collect on roof to apply';
+        }
         else if(waiting&&!b.disabled&&!b.classList.contains('dt-owned')&&!(id==='forge'&&p.gun==='rocket'))mark(b);
       }
       return;
@@ -472,7 +480,7 @@ export function startShop(sendBuy,onClose){
       b.classList.toggle('dt-equipped',equipped);
       b.setAttribute('aria-pressed',equipped);
       b.querySelector('.dt-rank').textContent=level?'Lv '+level:'';
-      b.querySelector('.dt-damage').textContent=damage(g);
+      b.querySelector('.dt-damage').textContent=damageText(g,snapshot.buffs);
       b.querySelector('.dt-mag').textContent=g.mag;
       const slot=p.loadout.indexOf(clip)+1;
       const action=equipped?'Active':slot?'Slot '+slot:owned?'Equip':'Buy';
@@ -495,16 +503,20 @@ export function startShop(sendBuy,onClose){
       el.classList.toggle('dt-on',i<(current.special?p.bag.rocket:level));
     });
     find('.dt-next').textContent=current.special?'':next?'Level '+(level+1):'Max level';
+    // Always compare against the original, unequipped profile. Keep the
+    // selected magazine and any live squad boost in both right-hand columns.
+    rows[0].children[0].textContent=current.special?'Peak damage':'Damage';
     measures.forEach(([,value],i)=>{
-      const row=rows[i],now=value(current),after=next?value(next):null;
-      const changed=next&&now!==after;
-      row.classList.toggle('dt-improved',!!changed);
-      row.children[1].textContent=now;
-      row.children[2].textContent=changed?'→':'';
+      const row=rows[i],now=value(current,snapshot.buffs),after=next?value(next,snapshot.buffs):null;
+      row.classList.toggle('dt-improved',!!next&&now!==after);
+      row.children[1].textContent=value(guns[id]);
+      row.children[2].textContent=now;
       row.children[3].textContent=after??'—';
     });
     find('.dt-upgrade .dt-name').textContent=current.special?'Open Field Supplies':next?'Upgrade '+current.name:current.name+' fully upgraded';
-    find('.dt-upgrade .dt-info').hidden=!next;
+    const detail=find('.dt-upgrade .dt-info');
+    detail.hidden=!next;
+    if(next)detail.textContent='+'+percent(next.power/current.power-1)+' damage · Full ammo';
     price('forge',current.special?null:forgeCosts[level],'',current.special?'Get charges for Comet.':next?'':current.name+' is fully upgraded.');
     if(current.special){
       const button=buttons.get('forge');
@@ -534,12 +546,17 @@ export function startShop(sendBuy,onClose){
     const live=snapshot.phase==='wave';
     const seconds=live?'live':snapshot.solo?'paused':Math.max(0,Math.ceil(snapshot.timer));
     if(lastSecond!==seconds){
-      timer.textContent=live?'LIVE':snapshot.solo?'Paused':'00:'+String(seconds).padStart(2,'0');
+      timer.textContent=live?'LIVE':snapshot.solo?'Paused':breakClock(seconds);
       panel.classList.toggle('dt-urgent',live||seconds<=4);
       lastSecond=seconds;
     }
     const k=snapshot.keep,cargo=k?.deliveries?.find(q=>q.id===p.id);
-    const key=[tab,rack,cargo?.items.length,cargo?.eta===0,!!k,p.finish,snapshot.phase,Object.values(p.bag).join(','),p.cargo,p.perks?.join(','),p.licenses?.join(','),snapshot.wave,snapshot.hunt,snapshot.solo,p.armor,p.mobility,p.gun,p.points,
+    const effect=boostText(snapshot);
+    if(boost.textContent!==effect){
+      boost.textContent=effect;
+      boost.hidden=!effect;
+    }
+    const key=[tab,rack,!!effect,cargo?.items.length,cargo?.eta===0,!!k,p.finish,snapshot.phase,Object.values(p.bag).join(','),p.cargo,p.perks?.join(','),p.licenses?.join(','),snapshot.wave,snapshot.hunt,snapshot.solo,p.armor,p.mobility,p.gun,p.points,
       ids.map(id=>p.levels?.[id]).join(','),(p.owned||[]).join(','),
       p.kit,p.giftWave,p.dealWave,p.recallWave,snapshot.players.map(v=>v.id+'/'+(v.hp>0||v.revive>0||v.bag.life>0)).join(','),
       benchSlot,...p.loadout.map(g=>[g.id,g.level,g.mag,g.stock,g.sight,g.magType,g.unlocked].join('/'))].join('|');
@@ -553,7 +570,7 @@ export function startShop(sendBuy,onClose){
         message(cargo.names.at(-1)+' ordered. Press E on the east roof to collect.','dt-confirmed');pending='';orderSnapshot=null;
       }else if(confirmed(p)){
         const current=p.loadout.find(g=>g.id===p.gun);
-        const result=orderText?orderText:pending==='forge'?guns[p.gun].name+' upgraded to level '+current.level+'. Ammo refilled.':
+        const result=orderText?orderText:pending==='forge'?forgedText({gun:current.id,level:current.level},p,snapshot.buffs)+' · Ammo refilled.':
           pending==='armor'?'Armor upgraded. Incoming damage reduced by '+percent(armorReduction[p.armor])+'.':
           pending==='speed'?'Movement speed increased to +'+percent(speedBoost[p.mobility])+' for this match.':
           pending==='ammo'?'Ammo refilled.':guns[p.gun].name+' equipped.'+(current.level<forgeCosts.length?' Press U to upgrade it.':'');
@@ -590,7 +607,7 @@ export function startShop(sendBuy,onClose){
         for(const [id,n] of Object.entries(cargo.goods))bag[id]=Math.min(supplies[id].max,bag[id]+n);
         preview={...p,bag};
       }
-      extra.innerHTML=tab===5?squadShop(snapshot,preview,!!pending):tab===4?workbench(p,benchSlot,!!pending,badge):kits.render(tab,p,!!pending);
+      extra.innerHTML=tab===5?squadShop(snapshot,preview,!!pending):tab===4?workbench(p,benchSlot,!!pending,badge,snapshot.buffs):kits.render(tab,p,!!pending);
     }else{renderWeaponList(p);renderUpgrade(p);renderSupplies(p)}
     if(k)markOrders(cargo,p);
   }
