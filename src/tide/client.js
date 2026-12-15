@@ -1,5 +1,5 @@
-import {mouseLook,captureMouse} from 'tide/mouse-look.js';
-import {bindings,editBindings,keyLabel} from 'tide/bindings.js';
+import {mouseLook,cursorLook,captureMouse,mouseMode,mouseSensitivity} from 'tide/mouse-look.js';
+import {bindings,editBindings,keyLabel,moving,strideKeys} from 'tide/bindings.js';
 import {squadRoom,closeSquadRoom} from 'tide/squad-room.js';
 import {posts} from 'tide/holdouts.js';
 import {prepareBosses} from 'tide/warden.js';
@@ -41,7 +41,8 @@ const hostedPage=portable&&['http:','https:'].includes(location.protocol);
 const fileOnly=portable&&!hostedPage;
 const online=action=>location.assign('https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?coop='+action);
 let lowData=saved('low-data','0')==='1';
-let name=saved('name',''),volume=+saved('volume',.6),quality=+saved('quality',1),sensitivity=+saved('sens',1),best=+saved('best',0);
+let name=saved('name',''),volume=+saved('volume',.6),quality=+saved('quality',1),sensitivity=mouseSensitivity(saved('sens',1)),best=+saved('best',0);
+let lookMode=mouseMode(saved('mouse-mode',''),navigator.userAgentData?.platform||navigator.platform);
 if(![0,1,2,3].includes(quality))quality=1;
 let prioritize=saved('prioritize','0')==='1';
 let hitVolume=+saved('feedback',1);
@@ -51,7 +52,7 @@ let lastForward=-Infinity,runLatch=false,crouchToggle=false,toggleCrouch=saved('
 const wantsCrouch=()=>toggleCrouch?crouchToggle:keys.has('KeyC');
 function wantsSprint(){
   if(wantsCrouch())return false;
-  return keys.has('ShiftLeft')||keys.has('ShiftRight')||((autoSprint||runLatch)&&keys.has('KeyW')&&!keys.has('KeyS'));
+  return keys.has('ShiftLeft')||keys.has('ShiftRight')||((autoSprint||runLatch)&&moving(keys,'KeyW')&&!moving(keys,'KeyS'));
 }
 let arena=arenaFor(saved('map5','ashfield')),hunt=arena.id!=='fortress'&&saved('mode','survival')==='hunt',collisions=solids(arena);
 let screen='home',socket=null,id,solo=false,state,p,engine,loadError,live=false;
@@ -63,7 +64,7 @@ const actions=new GuestActions(e=>{
   feedback(e,p,state);
   hudTime=.033;
 });
-const strideKeys=new Set(['KeyW','KeyA','KeyS','KeyD']),shortTaps=new Set();
+const shortTaps=new Set();
 let keys=new Set(),ctrl={torch:true,cameraFov:clamp(+saved('camera-fov',68),58,89),cameraMotion:clamp(+saved('motion-level',1),0,1),bodyLens:saved('lens','1')==='1',adsSpeed:clamp(+saved('ads-speed',1.08),.4,1.7),steady:saved('steady','0')==='1',yaw:0,pitch:0,aim:false,fire:false,swayX:0,swayY:0,sprint:false};
 let attempt=0,connectionTimer,stopSearch;
 const nickname=$('nickname');
@@ -94,7 +95,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.9 • '+arena.name;
+  document.title='Dead Tide v1.10 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -149,6 +150,12 @@ function showDialog(type){
   else{
     dialog.innerHTML=`<h3>Settings</h3><div class="dt-preferences">
       <section><h4>Controls &amp; camera</h4>
+        <label for="mouseMode">Mouse look</label>
+        <select id="mouseMode">
+          <option value="cursor">Free cursor</option>
+          <option value="capture">Pointer lock</option>
+        </select>
+        <p id="mouseInfo" class="dt-quality-info"></p>
         <label for="sens">Mouse sensitivity</label><input id="sens" type="range" min=".2" max="2.5" step=".05" value="${sensitivity}">
         <label for="aimSpeed">Aim sensitivity <output id="aimPercent"></output></label>
         <input id="aimSpeed" type="range" min=".4" max="1.7" step=".02" value="${ctrl.adsSpeed}">
@@ -186,7 +193,11 @@ function showDialog(type){
   if(type==='opts'){
     $('volume').oninput=e=>{volume=+e.target.value;save('volume',volume);if(volume)save('lastVolume',volume);toggleAudio()};
     $('feedback').oninput=e=>{hitVolume=+e.target.value;setFeedbackVolume(hitVolume);save('feedback',hitVolume)};
-    $('sens').oninput=e=>{sensitivity=+e.target.value;save('sens',sensitivity)};
+    const describeMouse=()=>$('mouseInfo').textContent=lookMode==='cursor'?
+      'Move to look. Stay near an edge to keep turning.':'Keeps the mouse centered. If the view freezes, try Free cursor.';
+    $('mouseMode').value=lookMode;describeMouse();
+    $('mouseMode').onchange=e=>{lookMode=e.target.value;save('mouse-mode',lookMode);describeMouse()};
+    $('sens').oninput=e=>{sensitivity=mouseSensitivity(e.target.value);save('sens',sensitivity)};
     const line=(id,label,min,max,value,unit,fn)=>{
       $('lensEnabled').parentElement.insertAdjacentHTML('beforebegin','<label for="'+id+'">'+label+' <output id="'+id+'-value"></output></label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="1" value="'+value+'">');
       const input=$(id),update=()=>$(id+'-value').textContent=input.value+unit;
@@ -232,7 +243,7 @@ dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();
 function release(){
   closeKeep();
   emotes.cancel();drawAtlas(false);
-  aimButton=locked=false;retryCapture=true;mouse.reset();
+  aimButton=locked=false;retryCapture=true;resetMouse();
   if(document.pointerLockElement)document.exitPointerLock();
   lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();Object.assign(ctrl,{item:'',slot:0,fire:false,aim:false,sprint:false,jump:false,deploy:false,load:false,loadAfterTap:false,buy:false,switch:false,tap:false,board:false})
 }
@@ -260,9 +271,10 @@ function closeShop(){
   if(live&&screen==='play'){resumeCapture();notice('',0)}
 }
 function lock(){
+  if(lookMode==='cursor')return;
   if(document.pointerLockElement===world){locked=true;return}
   world.focus({preventScroll:true});
-  captureMouse(world,()=>!document.pointerLockElement&&!shop.active&&!keepOpen()&&
+  captureMouse(world,()=>lookMode==='capture'&&!document.pointerLockElement&&!shop.active&&!keepOpen()&&
     !document.hidden&&(opening||screen==='play'||screen==='lobby'));
 }
 function show(next,html=''){
@@ -436,7 +448,7 @@ function graphicsChanged(lost){
     if($('quality')){
       $('quality').value=quality;
       $('autoPixels').hidden=true;
-      dialog.querySelector('.dt-quality-info').textContent='Graphics restored in Performance mode for this session.';
+      dialog.querySelector('#quality + .dt-quality-info').textContent='Graphics restored in Performance mode for this session.';
     }
   }
   if(!live||socket?.reconnecting)return;
@@ -563,7 +575,7 @@ function update(s,restored=false){
   if(restored){
     // Synchronize to the seat we already own. Keep logs, wave warnings and
     // score history, and never replay a tap made while the link was down.
-    resetLifeControls(ctrl,mine);mouse.reset();actions.reset();cameraCorrection.reset();
+    resetLifeControls(ctrl,mine);resetMouse();actions.reset();cameraCorrection.reset();
     spectator.reset();engine.reset();inputDelay=frames=fpsTime=0;hudTime=.033;
     last=performance.now();toggleAudio();
     notice('Back online',2200);
@@ -594,7 +606,7 @@ function update(s,restored=false){
     // Never carry a held trigger, queued item, camera correction or spectator
     // button into a new life. Restore our own authoritative look on revival.
     pending=[];earlyMotion=null;keys.clear();shortTaps.clear();emotes.cancel();actions.reset();
-    mouse.reset();lastForward=-Infinity;crouchToggle=runLatch=false;
+    resetMouse();lastForward=-Infinity;crouchToggle=runLatch=false;
     resetLifeControls(ctrl,mine);spectator.reset();hudTime=.033;
   }
   if(!mine.hp)pending=[];
@@ -663,8 +675,8 @@ $('shell').addEventListener('click',async e=>{
 });
 document.addEventListener('pointerlockchange',()=>{
   const had=locked;locked=document.pointerLockElement===world;
-  if(locked&&(keepOpen()||shop.active||screen==='pause'||screen==='home'&&!opening)){locked=false;document.exitPointerLock();return}
-  mouse.reset();
+  if(locked&&(lookMode==='cursor'||keepOpen()||shop.active||screen==='pause'||screen==='home'&&!opening)){locked=false;document.exitPointerLock();return}
+  resetMouse();
   if(locked)retryCapture=false;
   if(had&&!locked&&live&&screen==='play'&&!shop.active&&!keepOpen())pause();
 });
@@ -688,25 +700,35 @@ world.addEventListener('mousedown',e=>{
   if(e.button===0){
     ctrl.fire=true;ctrl.tap=true;networkClock.press();
     // Guest entry may lack a user gesture. The shot still counts either way.
-    if(!locked&&retryCapture){retryCapture=false;lock()}
+    if(lookMode==='capture'&&!locked&&retryCapture){retryCapture=false;lock()}
   }
   if(e.button===2)aimButton=ctrl.aim=true;
 });
 addEventListener('mouseup',e=>{if(e.button===0)ctrl.fire=false;if(e.button===2){aimButton=false;ctrl.aim=keys.has('KeyO')}});
-const mouse=mouseLook((dx,dy)=>{
+function turnView(dx,dy){
   const s=.0022*sensitivity*(ctrl.lookScale||1);
   ctrl.yaw-=dx*s;ctrl.pitch=clamp(ctrl.pitch-dy*s,-1.42,1.42);
   ctrl.swayX+=dx;ctrl.swayY+=dy;
-});
+}
+const mouse=mouseLook(turnView),cursor=cursorLook(turnView);
+function resetMouse(){
+  mouse.reset();cursor.reset();
+}
+function canLook(){
+  return live&&screen==='play'&&!socket?.reconnecting&&!shop.active&&!keepOpen()&&!emotes.active&&!dialog.open&&!document.hidden&&p?.hp>0;
+}
 function look(e){
-  if(!live||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||emotes.active||dialog.open||document.hidden||!p?.hp){
-    mouse.reset();return;
+  if(!canLook()){
+    if(lookMode==='cursor')cursor.reset(e);
+    else mouse.reset();
+    return;
   }
-  mouse.move(e);
+  if(lookMode==='cursor')cursor.move(e,innerWidth,innerHeight);
+  else mouse.move(e);
 }
 for(const type of ['pointerrawupdate','pointermove','mousemove'])
   window.addEventListener(type,look,{capture:true,passive:true});
-world.addEventListener('mouseleave',()=>{if(!locked){mouse.reset();aimButton=ctrl.fire=false;ctrl.aim=keys.has('KeyO')}});
+world.addEventListener('mouseleave',()=>{if(!locked){resetMouse();aimButton=ctrl.fire=false;ctrl.aim=keys.has('KeyO')}});
 addEventListener('keydown',e=>{
   const action=bindings.resolve(e.code);
   if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
@@ -757,10 +779,11 @@ addEventListener('keydown',e=>{
     else cycleCamera(cycleKey(action));
     return;
   }
+  const startForward=(action==='KeyW'||action==='ArrowUp')&&!moving(keys,'KeyW');
   keys.add(action);
   // A short tap between consecutive simulation ticks should still register.
   if(strideKeys.has(action)&&p?.hp)shortTaps.add(action);
-  if(action==='KeyW'){
+  if(startForward){
     const now=performance.now();
     runLatch=now-lastForward<320;
     lastForward=now;
@@ -803,11 +826,11 @@ addEventListener('keyup',e=>{
   const action=bindings.resolve(e.code);
   keys.delete(action);
   if(action==='KeyO')ctrl.aim=aimButton;
-  if(action==='KeyW')runLatch=false;
+  if((action==='KeyW'||action==='ArrowUp')&&!moving(keys,'KeyW'))runLatch=false;
 });
 addEventListener('blur',()=>{
   closeKeep();
-  aimButton=false;retryCapture=true;mouse.reset();emotes.cancel();lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();ctrl.item='';ctrl.slot=0;ctrl.fire=ctrl.aim=ctrl.tap=ctrl.deploy=ctrl.jump=ctrl.buy=ctrl.load=ctrl.loadAfterTap=ctrl.switch=false;
+  aimButton=false;retryCapture=true;resetMouse();emotes.cancel();lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();ctrl.item='';ctrl.slot=0;ctrl.fire=ctrl.aim=ctrl.tap=ctrl.deploy=ctrl.jump=ctrl.buy=ctrl.load=ctrl.loadAfterTap=ctrl.switch=false;
   if(live&&screen==='play'&&solo)pause()
 });
 function swap(direction=0){
@@ -821,7 +844,7 @@ addEventListener('wheel',e=>{
   e.preventDefault();
   if(wheelSlot(wheel,performance.now(),Math.sign(e.deltaY),e.deltaMode===1||Math.abs(e.deltaY)>=90))swap(Math.sign(e.deltaY));
 },{capture:true,passive:false});
-const key=k=>+(keys.has(k)||shortTaps.has(k));
+const key=k=>+moving(keys,k,shortTaps);
 let earlyMotion=null;
 function step(early=false){
   if(!p.hp){ctrl.board=keys.has('Tab');shortTaps.clear();if(socket?.advance)update(socket.advance());return}
@@ -830,11 +853,8 @@ function step(early=false){
   if(engine.lost)clearGraphicsInput();
   if(emotes.active)aimButton=ctrl.aim=ctrl.fire=ctrl.tap=false;
   ctrl.crouch=wantsCrouch();ctrl.sprint=wantsSprint();ctrl.board=keys.has('Tab');
-  const turn=DT*(ctrl.lookScale||1);
-  ctrl.yaw+=(key('ArrowLeft')-key('ArrowRight'))*turn*1.95;
-  ctrl.pitch=clamp(ctrl.pitch+(key('ArrowUp')-key('ArrowDown'))*turn*1.4,-1.42,1.42);
   const i={type:'input',seq:++seq,yaw:ctrl.yaw,pitch:ctrl.pitch,f:key('KeyW')-key('KeyS'),r:key('KeyD')-key('KeyA'),aim:ctrl.aim,fire:!emotes.active&&(ctrl.fire||ctrl.tap||keys.has('KeyF')),sprint:ctrl.sprint,crouch:ctrl.crouch,jump:!!ctrl.jump,
-    item:ctrl.item||undefined,deploy:!!ctrl.deploy,buy:!!ctrl.buy,use:!!key('KeyE'),load:!!ctrl.load&&!ctrl.loadAfterTap,tap:!!ctrl.tap,slot:ctrl.slot||0};
+    item:ctrl.item||undefined,deploy:!!ctrl.deploy,buy:!!ctrl.buy,use:keys.has('KeyE'),load:!!ctrl.load&&!ctrl.loadAfterTap,tap:!!ctrl.tap,slot:ctrl.slot||0};
   shortTaps.clear();
   ctrl.load=!!ctrl.loadAfterTap;ctrl.loadAfterTap=false;
   ctrl.item='';ctrl.slot=0;ctrl.deploy=ctrl.jump=ctrl.switch=ctrl.buy=ctrl.tap=false;
@@ -858,6 +878,10 @@ function frame(now){
   requestAnimationFrame(frame);
   const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.15,elapsed);last=now;
   if(!live||!p||socket?.reconnecting||engine.lost||(screen==='pause'&&solo))return;
+  if(lookMode==='cursor'){
+    if(canLook())cursor.advance(dt);
+    else cursor.reset();
+  }
   if(hostedPage&&!solo)acc=networkClock.pump();
   else {acc+=dt;while(acc>=DT&&live){acc-=DT;step()}}
   if(screen==='play'){

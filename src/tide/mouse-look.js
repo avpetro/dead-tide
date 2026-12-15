@@ -1,3 +1,44 @@
+export function mouseSensitivity(value){
+  const n=Number(value);
+  return Number.isFinite(n)&&n>=.2&&n<=2.5?n:1;
+}
+
+export function mouseMode(saved,platform){
+  if(saved==='cursor'||saved==='capture')return saved;
+  return /^Mac/i.test(platform)?'cursor':'capture';
+}
+
+// In a free window use the actual cursor position. No pointer lock, button
+// state or browser-provided movement deltas are required, even after firing.
+export function cursorLook(turn){
+  let x,y,edgeX=0,edgeY=0;
+  function reset(e){
+    x=e?.clientX;y=e?.clientY;
+    edgeX=edgeY=0;
+  }
+  // Pushing into the outer 5% of the window allows a full turn. Reversing
+  // direction, opening a menu or leaving the window stops it immediately.
+  function edge(pos,size,delta,previous){
+    const width=Math.min(size*.05,56);
+    if(!width||pos<0||pos>size)return 0;
+    const amount=pos<width?pos/width-1:pos>size-width?(pos-size)/width+1:0;
+    return amount*(delta||previous)>0?amount:0;
+  }
+  function move(e,width,height){
+    if(e.pointerType&&e.pointerType!=='mouse')return;
+    const dx=x==null?e.movementX||0:e.clientX-x;
+    const dy=y==null?e.movementY||0:e.clientY-y;
+    x=e.clientX;y=e.clientY;
+    if(!dx&&!dy)return;
+    edgeX=edge(x,width,dx,edgeX);edgeY=edge(y,height,dy,edgeY);
+    turn(dx,dy);
+  }
+  function advance(dt){
+    if(edgeX||edgeY)turn(edgeX*1350*dt,edgeY*900*dt);
+  }
+  return {reset,move,advance};
+}
+
 // Chrome can deliver several raw samples followed by a single pointermove
 // and a compatibility mousemove. Both copies carry the last sample's time.
 // Count each motion once, even when one of the streams is missing.

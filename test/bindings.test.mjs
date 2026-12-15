@@ -1,6 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {keyMap,bindings,keyHints} from '../src/tide/bindings.js';
+import {keyMap,bindings,keyHints,moving,strideKeys} from '../src/tide/bindings.js';
+
+test('arrows and WASD are independent movement keys, including quick taps and key swaps',()=>{
+  const b=keyMap();
+  for(const [primary,alt] of [['KeyW','ArrowUp'],['KeyS','ArrowDown'],['KeyA','ArrowLeft'],['KeyD','ArrowRight']]){
+    const keys=new Set([b.resolve(primary),b.resolve(alt)]);
+    assert.ok(strideKeys.has(primary)&&strideKeys.has(alt));
+    assert.equal(+moving(keys,primary),1);
+    keys.delete(primary);
+    assert.equal(+moving(keys,primary),1);
+    keys.delete(alt);
+    assert.equal(+moving(keys,primary),0);
+    assert.ok(moving(keys,primary,new Set([alt])));
+  }
+  b.bind('ArrowUp','KeyI');
+  const restored=keyMap(b.json());
+  assert.ok(moving(new Set([restored.resolve('KeyI')]),'KeyW'));
+  assert.ok(moving(new Set([restored.resolve('KeyW')]),'KeyW'));
+  assert.equal(restored.resolve('ArrowUp'),'KeyI');
+});
 
 test('changing a key swaps conflicts, frees unused keys, persists and resets',()=>{
   const b=keyMap();

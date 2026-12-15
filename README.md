@@ -1,10 +1,10 @@
-# Dead Tide v1.9
+# Dead Tide v1.10
 
 A first-person survival game for up to five players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
-**New in v1.9** · Move the mouse to look as soon as play starts. Your first left click in the game fires, even if the browser declines mouse capture.
+**New in v1.10** · WASD and the arrow keys both move your survivor. Move the mouse to look and left-click to fire. On Mac the game follows the cursor directly by default.
 
 Quills can appear from wave two. Their violet spines glow for 1.15 seconds before they shoot at your last position. Sidestep, take cover or interrupt the charge. Find the Quill in the infected guide.
 
@@ -285,11 +285,13 @@ The trader has Core and Specialist racks with 12 primary choices, six sight conf
 
 Open **Controls** from the main or pause menu. Choose an action and press a key. Assigning an occupied key swaps the bindings. Escape cancels an edit. Changes persist on this device. **Restore defaults** brings back the keys below.
 
-Move the mouse to look without holding a button. You can also use the arrow keys. Left click or F fires and right click or O aims.
+Move the mouse to look without holding a button. Left click or F fires and right click or O aims.
+
+**Settings → Mouse look** lets you choose **Free cursor** (the Mac default) or **Pointer lock**. With Free cursor, move toward the edge of the window and stay there to continue turning. Move back to stop the turn. Pointer lock keeps the cursor centered for continuous mouse movement.
 
 | Keys | Action |
 | --- | --- |
-| WASD, Shift, Space | Move, sprint, jump, climb or vault. Tap Space repeatedly when snared or pinned. Rapid left clicks also break a pin |
+| WASD or arrows, Shift, Space | Move, sprint, jump, climb or vault. Tap Space repeatedly when snared or pinned. Rapid left clicks also break a pin |
 | C | Crouch or stand |
 | 1, 2, 3 | Select a primary slot or equip the Comet with 3 |
 | X or mouse 4 | Quick melee strike |

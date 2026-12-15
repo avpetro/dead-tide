@@ -44,7 +44,7 @@ function coach(s,p,arena){
   }
   if(o?.status==='brief')return missions[s.map][2];
   if(!training)return '';
-  if(s.age<5)return 'W A S D move   ·   Shift sprint   ·   Space jump or climb';
+  if(s.age<5)return 'WASD or arrows to move   ·   Mouse to look   ·   Left click to fire';
   if(s.age<10)return 'Hold M for the map   ·   B locate trader   ·   E interact';
   if(s.age<15)return 'Y or middle click ping   ·   T use '+(fieldKits[p.kit]?.name||'kit');
   if(s.age<23)return 'Right click aim   ·   R reload   ·   Scroll to switch';

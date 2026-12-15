@@ -1,6 +1,41 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mouseLook,captureMouse} from '../src/tide/mouse-look.js';
+import {mouseLook,captureMouse,cursorLook,mouseMode,mouseSensitivity} from '../src/tide/mouse-look.js';
+
+test('Mac starts in free cursor mode and an explicit preference survives',()=>{
+  for(const platform of ['MacIntel','macOS','Macintosh'])assert.equal(mouseMode('',platform),'cursor');
+  assert.equal(mouseMode('capture','MacIntel'),'capture');
+  assert.equal(mouseMode('cursor','Win32'),'cursor');
+  assert.equal(mouseMode('','Win32'),'capture');
+  for(const old of ['0','',-1,null,'NaN','Infinity','10'])assert.equal(mouseSensitivity(old),1);
+  for(const n of [.2,.45,1,2.5])assert.equal(mouseSensitivity(String(n)),n);
+});
+
+test('cursor movement tracks absolute positions even when the browser has no useful deltas',()=>{
+  const turns=[];
+  const mouse=cursorLook((x,y)=>turns.push([x,y]));
+  mouse.reset({clientX:500,clientY:400});
+  for(const type of ['pointerrawupdate','pointermove','mousemove'])
+    mouse.move({type,buttons:0,clientX:450,clientY:380,movementX:0,movementY:0},1000,800);
+  mouse.move({buttons:1,clientX:460,clientY:395,movementX:-110,movementY:7},1000,800);
+  mouse.move({buttons:0,clientX:500,clientY:400},1000,800);
+  mouse.advance(.1);
+  assert.deepEqual(turns,[[-50,-20],[10,15],[40,5]]);
+});
+
+test('cursor turns continue at the boundary and stop on reverse, exit or a menu',()=>{
+  const turns=[];
+  const mouse=cursorLook((x,y)=>turns.push([x,y]));
+  const at=(clientX,clientY)=>mouse.move({clientX,clientY,buttons:0},1000,800);
+  at(500,400);at(995,400);mouse.advance(.1);
+  assert.equal(turns.length,2);assert.ok(turns[1][0]>0&&turns[1][1]===0);
+  at(992,400);mouse.advance(.1);
+  assert.equal(turns.length,3);assert.deepEqual(turns[2],[-3,0]);
+  at(500,2);mouse.advance(.1);
+  assert.ok(turns.at(-1)[1]<0);
+  mouse.reset();mouse.advance(.1);at(550,600);
+  assert.equal(turns.length,5);
+});
 
 function recorder(){
   const turns=[];

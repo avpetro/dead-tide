@@ -1,8 +1,9 @@
 // Logical actions keep their original IDs. A physical key belongs to at most
 // one action, even when the player swaps two keys between different groups.
 export const groups={
-  Movement:{KeyW:'Forward',KeyS:'Back',KeyA:'Left',KeyD:'Right',ShiftLeft:'Sprint',KeyC:'Crouch',Space:'Jump / vault',
-    ArrowLeft:'Look left',ArrowRight:'Look right',ArrowUp:'Look up',ArrowDown:'Look down'},
+  Movement:{KeyW:'Forward',ArrowUp:'Forward (alt)',KeyS:'Back',ArrowDown:'Back (alt)',
+    KeyA:'Left',ArrowLeft:'Left (alt)',KeyD:'Right',ArrowRight:'Right (alt)',
+    ShiftLeft:'Sprint',KeyC:'Crouch',Space:'Jump / vault'},
   Combat:{KeyF:'Fire',KeyO:'Aim',KeyR:'Reload',KeyQ:'Switch slots',KeyX:'Melee',KeyG:'Grenade / shop speed',KeyZ:'Lure',
     Digit1:'Slot 1',Digit2:'Slot 2',Digit3:'Comet',KeyP:'Mount / dismount'},
   Field:{KeyE:'Interact / revive',KeyB:'Find supplies',KeyH:'Medkit',KeyK:'Reinforce',KeyV:'Deploy support',
@@ -10,6 +11,14 @@ export const groups={
   Squad:{KeyM:'Map',Tab:'Scoreboard',KeyN:'Ready / skip break',KeyY:'Ping / call for help',KeyU:'Emotes / shop upgrade',
     Digit7:'First perk',Digit8:'Second perk'}
 };
+// Keep separate bindings and held states so releasing W while ↑ is still
+// down keeps moving forward. Both keys together still count as one step.
+const alternate={KeyW:'ArrowUp',KeyS:'ArrowDown',KeyA:'ArrowLeft',KeyD:'ArrowRight'};
+export const strideKeys=new Set([...Object.keys(alternate),...Object.values(alternate)]);
+export function moving(keys,primary,taps){
+  const other=alternate[primary];
+  return keys.has(primary)||keys.has(other)||!!(taps&&(taps.has(primary)||taps.has(other)));
+}
 const actions=Object.keys(Object.assign({},...Object.values(groups)));
 const aliases={ShiftRight:'ShiftLeft',ControlRight:'ControlLeft',AltRight:'AltLeft',NumpadEnter:'Enter'};
 const normalize=k=>Object.hasOwn(aliases,k)?aliases[k]:/^Numpad\d$/.test(k)?'Digit'+k.at(-1):k;
