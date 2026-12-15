@@ -9,14 +9,15 @@ const maps=['ashfield','vesper','town','pier','blackwater','fortress'];
 const cleanName=name=>String(name||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
 const active=g=>g&&['break','wave'].includes(g.phase);
 const reply=(socket,msg)=>socket.send(JSON.stringify(msg));
-const tickMs=DT*1000,graceMs=25000;
+const tickMs=DT*1000,graceMs=100000;
+const saveInterval=5000,checkpointKey='run-v1';
 const directory=env=>env.ROOMS.get(env.ROOMS.idFromName('directory/open-v14'));
 const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'};
 
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.2',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.3',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -65,7 +66,8 @@ function releaseControls(p){
 
 // One live simulation per invite. The first player is the lobby leader,
 // with no simulation, bandwidth, or input-timing advantage during play.
-// Standard WebSockets keep volatile game state in memory while connected.
+// The tick stays in memory. A private, short-lived checkpoint lets an
+// interrupted room wake up without treating its survivors as new players.
 export class SquadRoom extends DurableObject {
   constructor(ctx,env){
     super(ctx,env);
@@ -74,6 +76,86 @@ export class SquadRoom extends DurableObject {
     this.absent=new Map();
     this.game=null;
     this.frame=0;this.round=0;
+  }
+  // This object also backs the directory and lifetime scores. Only game
+  // objects write this key. No ticket ever enters a player or public frame.
+  saveRoom(force=false){
+    const kv=this.ctx.storage?.kv;
+    if(!kv)return;
+    const now=Date.now(),game=this.game;
+    if(!active(game))return this.forgetRoom();
+    const phase=game.phase+'/'+game.wave;
+    if(!force&&this.savedPhase===phase&&now<this.nextSave)return;
+    const seats=[];
+    for(const link of [...this.links.values(),...this.absent.values()]){
+      if(!link.recovery||!link.p)continue;
+      const {token,prior,priorUntil}=link;
+      seats.push({id:link.p.id,token,prior,priorUntil,until:link.until??now+graceMs});
+    }
+    if(!seats.length)return this.forgetRoom();
+    this.savedPhase=phase;this.nextSave=now+saveInterval;
+    try{
+      // Synchronous KV copies a single structured value atomically, retaining
+      // references within the live game graph. No per-tick storage traffic.
+      const saved={seats,until:Math.max(...seats.map(q=>q.until)),frame:this.frame,
+        round:this.round,listed:this.listed,created:this.created,match:game.checkpoint()};
+      kv.put(checkpointKey,saved);
+      this.saved=true;
+      this.scheduleCleanup(saved.until);
+    }catch(error){this.report('checkpoint',null,error)}
+  }
+  scheduleCleanup(until){
+    if(this.alarmPending)return;
+    this.alarmPending=true;
+    this.ctx.waitUntil(this.ctx.storage.setAlarm(until+1000).catch(error=>{
+      this.alarmPending=false;this.report('cleanup-alarm',null,error);
+    }));
+  }
+  async alarm(){
+    this.alarmPending=false;
+    const kv=this.ctx.storage.kv,saved=kv.get(checkpointKey);
+    if(!saved)return;
+    if(saved.until>Date.now())this.scheduleCleanup(saved.until);
+    else {kv.delete(checkpointKey);this.saved=false}
+  }
+  forgetRoom(){
+    if(!this.saved)return;
+    try{
+      this.ctx.storage.kv.delete(checkpointKey);
+      this.saved=false;this.savedPhase=null;
+    }catch(error){this.report('clear-checkpoint',null,error)}
+  }
+  restoreRoom(code,rollback=false){
+    const kv=this.ctx.storage?.kv;
+    if(!kv)return false;
+    try{
+      const saved=kv.get(checkpointKey),now=Date.now();
+      if(!saved)return false;
+      if(saved.until<=now){kv.delete(checkpointKey);return false}
+      const seats=saved.seats.filter(q=>q.until>now);
+      if(!seats.length)return false;
+      const game=Match.restore(saved.match);
+      if(game.code!==code||!active(game))return false;
+      // Never recreate a player whose exit has already been confirmed.
+      const roster=new Set(seats.map(q=>q.id));
+      for(const id of game.players.keys())if(!roster.has(id))game.remove(id);
+      if(!active(game)||!game.players.size)return false;
+      if(rollback){
+        for(const link of [...this.links.values()])this.detach(link,null,4001);
+        for(const q of this.absent.values())clearTimeout(q.timer);
+        this.absent.clear();
+      }
+      this.game=game;this.saved=true;this.created=saved.created;this.listed=saved.listed;
+      this.frame=saved.frame;this.round=saved.round;
+      this.lastAd=null;this.nextIndex=0;this.nextSave=0;this.adPhase=null;
+      for(const seat of seats){
+        const p=game.players.get(seat.id);
+        if(p)this.hold(p,seat);
+      }
+      this.pauseEmpty();
+      this.report('room-restored');
+      return true;
+    }catch(error){this.report('restore-failed',null,error);return false}
   }
   // The directory runs in a separate object. List writes never gate a game
   // tick. Leases expire even when an instance stops without a close event.
@@ -117,6 +199,7 @@ export class SquadRoom extends DurableObject {
   }
   fetch(req){
     const mode=new URL(req.url).searchParams.get('mode'),code=req.headers.get('X-Tide-Code');
+    if(!this.game)this.restoreRoom(code);
     const [client,server]=Object.values(new WebSocketPair());
     const respond=()=>new Response(null,{status:101,webSocket:client});
     server.accept();
@@ -134,8 +217,9 @@ export class SquadRoom extends DurableObject {
       }
     });
     server.addEventListener('close',e=>{
-      if(e.code===1000||e.code===1001)this.drop(link);
-      else this.interrupt(link,'close',e.code);
+      // An explicit leave removes the link in receive(). A proxy or a
+      // server restart can also produce a normal close or Going Away.
+      this.interrupt(link,'close',e.code);
     });
     server.addEventListener('error',()=>this.interrupt(link,'socket'));
     return respond();
@@ -206,6 +290,7 @@ export class SquadRoom extends DurableObject {
       this.startClock();
       this.listRoom();
     }
+    this.nextSave=0;
     this.publish();
     if(!this.sweep)this.sweep=setInterval(()=>{
       if(this.listed&&Date.now()>=this.nextIndex)this.listRoom();
@@ -227,7 +312,11 @@ export class SquadRoom extends DurableObject {
     }
     if(!link.p)return this.enter(link,m);
     if(m.type==='leave')return this.drop(link);
-    if(link.prior&&(m.type==='ping'||input))link.prior=null;
+    if(link.prior&&(m.type==='ping'||input)){
+      link.prior=null;
+      // Do not resurrect the old ticket if a restart follows this ACK.
+      this.saveRoom(true);
+    }
     if(Number.isSafeInteger(m.seen)&&m.seen<=this.frame)link.seen=Math.max(link.seen,m.seen);
     if(m.type==='ping'){
       try{reply(link.socket,{type:'pong',nonce:m.nonce,queue:link.p.queue.length,wait:link.wait||0})}
@@ -276,6 +365,16 @@ export class SquadRoom extends DurableObject {
     this.tick=null;
     if(!active(this.game)||this.game.players.size===this.absent.size)return;
     const now=Date.now();
+    // When the entire team has gone silent, don't keep playing an empty
+    // match for the full socket timeout. A healthy teammate keeps it live.
+    if(now>=(this.checkIdle||0)){
+      this.checkIdle=now+1000;
+      const live=[...this.links.values()].filter(c=>c.p);
+      if(live.length&&live.every(c=>c.recovery&&now-c.last>=10000)){
+        for(const c of live)this.interrupt(c,'squad-timeout');
+        return;
+      }
+    }
     // Catch up after brief scheduler jitter, bounding per-turn work.
     let steps=0;
     try{
@@ -284,9 +383,13 @@ export class SquadRoom extends DurableObject {
       }
       if(steps)this.publish();
     }catch(error){
-      // An unhandled tick would leave every socket connected to a frozen
-      // match. Terminate only this room and let its clients start cleanly.
+      // Restart once from a known good tick. Bound retries in case the
+      // checkpoint itself triggers the same deterministic fault.
       this.report('simulation',null,error);
+      if(this.game&&now>=(this.retryAfter||0)){
+        this.retryAfter=now+30000;
+        if(this.restoreRoom(this.game.code,true))return;
+      }
       this.shutdown();
       for(const c of this.links.values())this.drop(c,'The match stopped unexpectedly. Start a new room.');
       return;
@@ -358,6 +461,7 @@ export class SquadRoom extends DurableObject {
         link.base=world;
       }catch{queueMicrotask(()=>this.interrupt(link,'send'))}
     }
+    this.saveRoom();
   }
   // The roster stays in its match. The record object receives only aggregate
   // results, and its name is a one-way digest in a separate room namespace.
@@ -392,17 +496,20 @@ export class SquadRoom extends DurableObject {
     if(!link.recovery||!link.p||!active(this.game))return this.drop(link,event==='timeout'?'Connection timed out.':undefined);
     this.report(event,link,code);
     this.detach(link,null,4001);
-    const {p,token,prior,priorUntil}=link;
+    this.hold(link.p,link);
+    this.pauseEmpty();
+    this.saveRoom(true);
+  }
+  hold(p,{token,prior,priorUntil,until=Date.now()+graceMs}){
     releaseControls(p);
-    const held={recovery:true,p,token,prior,priorUntil,until:Date.now()+graceMs};
+    const held={recovery:true,p,token,prior,priorUntil,until};
     this.absent.set(p.id,held);
     held.timer=setTimeout(()=>{
       if(this.absent.get(p.id)!==held)return;
       this.absent.delete(p.id);
       this.report('expired',held);
       this.removePlayer(p);
-    },graceMs);
-    this.pauseEmpty();
+    },Math.max(1,until-Date.now()));
   }
   pauseEmpty(){
     if(this.game.players.size!==this.absent.size)return;
@@ -413,12 +520,14 @@ export class SquadRoom extends DurableObject {
     if(this.detach(link,reason)&&link.p&&this.game)this.removePlayer(link.p);
   }
   removePlayer(p){
+    this.nextSave=0;
     this.game.remove(p.id);
     if(!this.game.players.size)return this.shutdown();
     this.pauseEmpty();
     this.publish();
   }
   shutdown(){
+    this.forgetRoom();this.retryAfter=0;
     this.listRoom(true);this.listed=false;this.adCount=0;
     for(const q of this.absent.values())clearTimeout(q.timer);
     this.absent.clear();
