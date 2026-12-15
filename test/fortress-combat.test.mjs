@@ -20,8 +20,8 @@ test('Confirmed melee has limited reach, one victim, a recovery interval and one
   g.step();
   assert.ok(near.hp<=0);
   assert.deepEqual([far.hp,behind.hp,above.hp],[70,70,70]);
-  assert.equal(clip.mag,ammo);assert.equal(p.points,cash+19);assert.equal(p.kills,1);
-  assert.ok(g.events.some(e=>e.type==='kill'&&e.kind==='walker'&&e.cause==='melee'&&e.bonus===19));
+  assert.equal(clip.mag,ammo);assert.equal(p.points,cash+30);assert.equal(p.kills,1);
+  assert.ok(g.events.some(e=>e.type==='kill'&&e.kind==='walker'&&e.cause==='melee'&&e.bonus===30));
   assert.ok(g.events.some(e=>e.type==='melee'&&e.hit&&e.kills===1&&e.seq===1));
   far.z=3.2;
   g.act(p,{item:'melee',yaw:0,pitch:0});
@@ -41,14 +41,14 @@ test('Keep locks the squad to four and endless, takes damage, repairs only nearb
   const {g,p}=setup(4);
   assert.equal(g.add('extra','Fifth'),false);
   assert.equal(g.hunt,false);assert.equal(g.options.endless,true);
-  assert.equal(p.points,1100);
+  assert.equal(p.points,2000);
   // Stand clear of the relay, workbench and ammo counters.
   for(const player of g.players.values())Object.assign(player,{x:0,z:5});
   g.foes=[enemy(100,0,2.2)];g.step();
   assert.ok(g.core.hp<1000&&g.state().core.underAttack);
-  g.use(p);assert.equal(p.points,1100);
+  g.use(p);assert.equal(p.points,2000);
   Object.assign(p,{x:2.2,z:0});g.use(p);assert.equal(g.core.hp,1000);
-  assert.equal(p.points,1000);g.use(p);assert.equal(p.points,1000);
+  assert.equal(p.points,1900);g.use(p);assert.equal(p.points,1900);
   g.core.hp=1;g.foes[0].cool=0;g.step();assert.equal(g.phase,'over');
   const lost=g.state();
   assert.equal(lost.defeat,'generator');assert.equal(resultTitle(lost),'Generator destroyed');

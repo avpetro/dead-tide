@@ -118,8 +118,8 @@ test('rare choices lock, gain effects, share assist credits and expire between w
   const a=p.points,b=q.points;
   g.damage(q,target,10);g.damage(p,target,50);
   assert.equal(p.hp,64);
-  assert.equal(p.points-a,19);
-  assert.equal(q.points-b,10);
+  assert.equal(p.points-a,30);
+  assert.equal(q.points-b,25);
   assert.equal(q.assists,1);
   const s=g.state();assert.equal(s.players[1].assists,1);
   g.startWave(2);assert.equal(p.gift,'');

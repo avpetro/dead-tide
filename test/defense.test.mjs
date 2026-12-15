@@ -39,7 +39,7 @@ for(const map of ['ashfield','vesper','town','pier','blackwater']){
       assert.deepEqual(held.used,[a.id]);
       clear(g);
       assert.equal(g.phase,'break');assert.equal(g.op.done,i+1);
-      assert.equal(b.points,startCash+q.prize+150);
+      assert.equal(b.points,startCash+q.prize+350);
       assert.equal(defense(g).used.length,0);
       assert.ok(g.state().operation.lastHold.includes('+$'+q.prize));
     }
@@ -52,7 +52,7 @@ test('a single living intruder keeps the wave open, and leaving before the final
   g.spawn([p]);g.left=0;g.step();
   assert.equal(g.phase,'wave');assert.equal(g.op.done,0);assert.equal(p.points,cash);
   place(p,outside);clear(g);
-  assert.equal(g.phase,'break');assert.equal(g.op.done,0);assert.equal(p.points,cash+150);
+  assert.equal(g.phase,'break');assert.equal(g.op.done,0);assert.equal(p.points,cash+350);
 });
 test('a visit at the end or a long abandonment cannot recover lost control',()=>{
   for(const seconds of [12,35]){

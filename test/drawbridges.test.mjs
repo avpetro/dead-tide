@@ -142,7 +142,7 @@ test('wave upkeep restores one quarter without rebuilding downed gates or cancel
   assert.deepEqual(g.bars,[75,100,100,0]);
   assert.equal(g.drawbridges[0].tier,5);
   turn(g,squad,17,false);assert.deepEqual(g.bars,[75,100,0,0]);
-  assert.equal(p.points,1700,'no charge on top of the three raises and $150 wave bonus');
+  assert.equal(p.points,2150,'no charge on top of the three raises and $600 wave bonus');
 });
 test('throttle simultaneous impacts independently on each gate. Always emit the final breach',()=>{
   const {g,p,squad}=start();

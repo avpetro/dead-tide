@@ -448,7 +448,7 @@ test('Tier three boosts automatic, mounted and field defense effects in play',()
       tickKeep(g);
       if(kind==='fence')assert.equal(g.keep.units[i].hp,600-2);
       else if(kind==='wire'){
-        assert.equal(foe.slowUntil,.45*1.5);assert.equal(foe.hp,2000);assert.equal(g.keep.units[i].hp,179);
+        assert.equal(foe.slowUntil,3);assert.equal(foe.wirePace,.14);assert.equal(foe.hp,2000);assert.equal(g.keep.units[i].hp,179);
       }else assert.equal(2000-foe.hp,44);
     }
   }

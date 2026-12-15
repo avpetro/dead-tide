@@ -80,7 +80,9 @@ test('Wire counts crossings, including a seam, a lingering enemy, and an actual 
     e.x=i%2?.5:-.5;
   }
   assert.ok(!quiet.slowUntil&&!airborne.slowUntil);
-  e.z=-23;for(let i=0;i<6;i++)scan(g);
+  e.z=-23;for(let i=0;i<19;i++)scan(g);
+  assert.ok(e.slowUntil>g.age);
+  scan(g);scan(g);
   assert.ok(e.slowUntil<g.age);
   e.z=-26;scan(g);assert.equal(a.hp+b.hp,88);
 });
@@ -194,4 +196,31 @@ test('The last stragglers struggle for three seconds, then vault intact fences u
     assert.ok(first>=119&&first<126);assert.ok(highest>1.6&&side()<-1.16);
     assert.ok(u.hp>0&&p.hp>0&&ally.hp>0);
   }
+});
+
+test('Wire delays a grounded Skitter in actual movement and the pack cannot push it straight through',()=>{
+  function crossing(tier){
+    const {g,p,ally,build,spawn}=setup();
+    const u=tier&&build(10,'wire',tier),q=sites[10];
+    g.core=null;
+    Object.assign(p,{x:q.x,z:-16.2,floor:0});
+    Object.assign(ally,{x:0,z:0,floor:0});
+    const e={...spawn(10,'skitter'),x:q.x,z:-27.2,pace:11.45,ready:1000};
+    g.foes=[e];
+    for(let i=0;i<600&&e.z< -22;i++)g.step();
+    assert.ok(e.z>=-22,'the attacker must eventually escape');
+    if(u)assert.equal(u.hp,u.max-1);
+    return g.age;
+  }
+  const free=crossing(0),basic=crossing(1),max=crossing(5);
+  assert.ok(basic>free+2,JSON.stringify({free,basic,max}));
+  assert.ok(max>basic+1.5,JSON.stringify({free,basic,max}));
+  const {g,p,build,spawn}=setup();
+  build(10,'wire',1);
+  Object.assign(p,{x:6.5,z:-16.2,floor:0});
+  const e={...spawn(10,'runner'),pace:8},start=e.z;
+  g.foes=[e,...Array.from({length:6},(_,i)=>({...spawn(10),z:start-.06*(i+1)}))];
+  g.step();
+  assert.ok(e.slowUntil>g.age);
+  assert.ok(Math.hypot(e.x-6.5,e.z-start)<=1.2/40+1e-6);
 });
