@@ -103,7 +103,7 @@ function seat(p,i,state,id){
   if(self)panel.classList.add('sq-self');
   const head=el('div','sq-badges');
   head.append(el('span','',self?'You':n),
-    el('span',host?'sq-host':ready?'sq-ready':'',host?'Host':ready?'✓ Ready':'Joined'));
+    el('span',host?'sq-host':ready?'sq-ready':'',host?'Host':p.bot?'Bot':ready?'✓ Ready':'Joined'));
   const pic=el('div','sq-pic');pic.append(portrait(index,f));
   const plate=el('div','sq-name');
   const badge=el('span','sq-loadout');

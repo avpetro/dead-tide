@@ -3,9 +3,8 @@ export function mouseSensitivity(value){
   return Number.isFinite(n)&&n>=.2&&n<=2.5?n:1;
 }
 
-export function mouseMode(saved,platform){
-  if(saved==='cursor'||saved==='capture')return saved;
-  return /^Mac/i.test(platform)?'cursor':'capture';
+export function mouseMode(saved){
+  return saved==='cursor'?'cursor':'capture';
 }
 
 // In a free window use the actual cursor position. No pointer lock, button

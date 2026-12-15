@@ -111,6 +111,14 @@
 #dt-generator[aria-checked=true] b:after{
   background:radial-gradient(circle at 26px 50%,#23140e 6px,transparent 7px) var(--orange);
 }
+#dt-bots{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:14px;padding:14px 16px;border:1px solid #7b9c9d66;background:#08161bf0}
+#dt-bots h3{font:clamp(19px,1.55vw,31px)/1.1 Cond,sans-serif;letter-spacing:.07em;text-transform:uppercase}
+#dt-bots p{font:clamp(14px,1.1vw,20px)/1.15 Barlow,sans-serif;color:#bdd0cf;margin:4px 0 0}
+.dt-bot-count{display:flex;gap:5px;flex:1 1 205px;max-width:340px}
+#dt-bots button{transition:none;border:1px solid #95aead70;background:#13242b;color:#f2f3ea;min-height:42px;flex:1;font:21px Cond,sans-serif;text-transform:uppercase}
+#dt-bots button:hover,#dt-bots button:focus-visible{border-color:var(--orange)}
+#dt-bots button[aria-pressed=true]{color:#171310;background:var(--lit);border-color:var(--lit)}
+@media(max-width:980px){#dt-bots{padding:9px;gap:8px}.dt-bot-count{max-width:none}}
 #dt-size{display:flex;align-items:center;justify-content:space-between}
 #dt-size select,#dt-weeks{padding:6px 10px;border:1px solid var(--line);background:var(--input-bg);font:16px Cond}
 #dt-weeks{width:100%}

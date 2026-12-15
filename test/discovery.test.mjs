@@ -173,3 +173,21 @@ test('Blackpine host and guest receive the same full swarm and only the host can
   await waitFor(team,()=>team.every(c=>c.world.options.swarm?.density===250),'live edit');
   assert.ok(team.every(c=>c.world.enemies.length===1000));
 });
+
+test('public bot seats appear on both clients and only people can inherit or sustain the room',async t=>{
+  const host=connect(t,'host','BotHost',undefined,true,{bots:2,map:'fortress',wire:2,canker:true,compact:true});
+  await waitFor([host],()=>host.world?.players.length===3,'two bots');
+  const code=host.ticket.code,room=list=>list.find(r=>r.code===code);
+  await list(rs=>room(rs)?.bots===2&&room(rs).names[0]==='BotHost','list bots');
+  const guest=connect(t,'join','NewHost',code,true,{bots:99,wire:2,canker:true,compact:true});
+  const squad=[host,guest];
+  await waitFor(squad,()=>squad.every(c=>c.world?.players.length===4),'filled squad');
+  assert.ok(squad.every(c=>c.world.players.filter(q=>q.bot).length===2));
+  host.send({type:'start'});
+  await waitFor(squad,()=>squad.every(c=>c.world.players.filter(q=>q.bot&&q.ack>3).length===2),'bot inputs replicated');
+  host.socket.close();
+  await waitFor([guest],()=>guest.world.host===guest.ticket.id,'human leader');
+  await list(rs=>room(rs)?.names[0]==='NewHost','new leader');
+  guest.socket.close();
+  await list(rs=>!room(rs),'last human left');
+});

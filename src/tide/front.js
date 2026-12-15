@@ -1,3 +1,4 @@
+import {botLimit} from 'tide/bots.js';
 // Build the district picker directly from playable geometry. The same landmarks,
 // spawn coordinates and floor references appear in the full-size field atlas.
 import {arenaFor,LIMIT,starts,startingCredits} from 'tide/shared.js';
@@ -85,8 +86,8 @@ function hordePreview(values=swarm){
     $('dt-horde-preview').textContent=describeSwarm(values);
     return;
   }
-  const count=waveSize(1,1,arena.id==='fortress',selectedHorde());
-  $('dt-horde-preview').textContent='Wave 1 · '+count+(path==='solo'?' infected':' solo');
+  const count=waveSize(1,1+botCount(),arena.id==='fortress',selectedHorde());
+  $('dt-horde-preview').textContent='Wave 1 · '+count+(path==='solo'?' infected':' before guests join');
 }
 const kitOrder=['rescue','repair','flare','battery'];
 function pickKit(id){
@@ -112,7 +113,7 @@ function describe(){
   for(const b of $('dt-horde').querySelectorAll('[data-horde]'))b.setAttribute('aria-pressed',String(Number(b.dataset.horde)===selectedHorde()));
   hordePreview();
   $('dt-district').textContent=arena.name;
-  $('dt-size').hidden=path!=='public'||station;
+  showBots();
   $('dt-runs').hidden=station;
   const toggle=$('dt-generator');
   toggle.hidden=!station;
@@ -144,7 +145,24 @@ function resetWeek(){
   mode='survival';
 }
 let path='solo';
-const routes={solo:['Solo','Start solo'],public:['Public co-op','Open public lobby']};
+const routes={solo:['Solo + bots','Start solo'],public:['Public co-op','Open public lobby']};
+const bots={solo:0,public:0};
+function maxBots(){return botLimit(path==='solo',arena.id,Number($('dt-capacity').value))}
+function botCount(){return Math.min(bots[path],maxBots())}
+function showBots(){
+  const max=maxBots(),count=botCount();
+  $('dt-size').hidden=path!=='public'||arena.id==='fortress';
+  for(const button of $('dt-bots').querySelectorAll('button')){
+    const n=Number(button.dataset.bots);
+    button.hidden=n>max;
+    button.setAttribute('aria-pressed',String(n===count));
+  }
+  $('dt-bot-info').textContent=path==='public'?
+    ((arena.id==='fortress'?4:Number($('dt-capacity').value))-count-1)+' open '+(max===count?'slot':'slots')+' for players':
+    count?'They follow, fight and revive.':'Play alone or add allies.';
+  $('dt-deploy').querySelector('span').textContent=path==='solo'&&count?
+    'Start with '+count+(count===1?' bot':' bots'):routes[path][1];
+}
 function navigate(view,next=path){
   if(view==='maps'&&next==='public'&&handlers.fileOnly){handlers.online('open');return}
   path=next;
@@ -156,8 +174,7 @@ function navigate(view,next=path){
     $('dt-path').textContent=routes[path][0];
     const start=$('dt-deploy');
     start.dataset.do=path;
-    start.querySelector('span').textContent=routes[path][1];
-    $('dt-size').hidden=path!=='public'||arena.id==='fortress';
+    showBots();
     const chosen=$('dt-grid').querySelector('[aria-pressed=true]');
     if(chosen)chosen.focus({preventScroll:true});
     const grid=$('dt-grid');
@@ -185,7 +202,7 @@ function setup(options){
   const play=document.createElement('div');
   play.className='dt-play';
   const action=(label,icon,attr,main=false)=>'<button type="button" class="action'+(main?' primary':'')+'" '+attr+'><svg aria-hidden="true"><use href="#'+icon+'"/></svg><span>'+label+'</span>'+svg('next')+'</button>';
-  play.innerHTML=action('Play solo','solo','data-view="solo"',true)+action('Play co-op','squad','data-view="coop"');
+  play.innerHTML=action('Solo + bots','solo','data-view="solo"',true)+action('Play co-op','squad','data-view="coop"');
   mast.append(eyebrow,home.querySelector('h1'),play);
   const coop=document.createElement('section');
   coop.dataset.pane='coop';coop.className='dt-mast dt-coop';
@@ -225,13 +242,22 @@ function setup(options){
       '<button class="action primary" type="button" id="dt-deploy"><span></span>'+svg('next')+'</button>'+
     '</div>';
   controls.querySelector('.dt-browse').append(maps);
+  maps.insertAdjacentHTML('afterend','<section id="dt-bots"><div><h3>Bot teammates</h3><p id="dt-bot-info" aria-live="polite"></p></div>'+
+    '<div class="dt-bot-count" role="group" aria-label="Bot teammates">'+[0,1,2,3,4].map(n=>
+      '<button type="button" data-bots="'+n+'" aria-label="'+(n?n+(n===1?' bot':' bots'):'No bots')+'">'+(n||'Off')+'</button>').join('')+'</div></section>');
   home.replaceChildren(mast,coop,controls,hint);
+  $('dt-capacity').onchange=()=>{showBots();hordePreview()};
+  $('dt-bots').onclick=e=>{
+    const b=e.target.closest('[data-bots]');
+    if(!b||shell.classList.contains('busy'))return;
+    bots[path]=Number(b.dataset.bots);handlers.click();showBots();hordePreview();
+  };
   $('dt-classic').onchange=e=>{
     classic=e.target.checked;save('classic',classic?'1':'0');describe();
   };
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.10</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V1.11</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
@@ -286,7 +312,7 @@ function select(next,isHunt=false){
   describe();
 }
 function selection(){
-  return {kit,difficulty,hordeSize:useSwarm()?1:selectedHorde(),...(useSwarm()?{swarm}:{}),weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress',
+  return {kit,difficulty,bots:botCount(),hordeSize:useSwarm()?1:selectedHorde(),...(useSwarm()?{swarm}:{}),weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress',
     ...(arena?.id==='fortress'?{protectGenerator}:{})};
 }
 function generatorLabel(opts){

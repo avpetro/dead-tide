@@ -19,10 +19,6 @@ modules.link="import {queueInput} from 'tide/controls.js';\nimport {clamp} from 
   between('link','const num=','export function createLink(');
 modules['tide/trail.js']=between('tide/trail.js','import {','const book=');
 
-// The room leader has a network connection just like every teammate.
-modules.match=modules.match.replace('const remote=!this.solo&&p.id!==this.host;',
-  'const remote=!this.solo&&(this.dedicated||p.id!==this.host);');
-
 // Defer map construction until the first room on that map. The browser
 // eagerly builds all five maps for its menu. A Worker has no map menu.
 const maps=between('tide/shared.js','export const arenas=', 'export const arenaFor=');

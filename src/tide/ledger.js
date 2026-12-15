@@ -69,7 +69,7 @@ export function interrupted(s,reason){
 export function resultTitle(s){
   if(s.map==='fortress'){
     if(s.options?.protectGenerator!==false&&(s.defeat==='generator'||s.core?.hp===0))return 'Generator destroyed';
-    return s.solo?'You died':'Squad eliminated';
+    return s.solo&&s.players.length===1?'You died':'Squad eliminated';
   }
   if(s.phase==='won')return s.hunt?'Boss defeated':s.operation?.early?'Early pickup':'Extracted';
   return s.operation?.stranded?'Left behind':'Overrun';

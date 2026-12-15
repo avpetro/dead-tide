@@ -1,3 +1,4 @@
+import {addBots,botInput,botLimit} from 'tide/bots.js';
 import {encodeEnemy} from 'tide/frames.js';
 import {quillStep,tickQuills} from 'tide/quill.js';
 import {cankerStep} from 'tide/canker.js';
@@ -179,6 +180,7 @@ function init(p,hunt,arena){
     inventory:{},queue:[],input:{...idle},aimHeld:false,ack:0,revive:0,swap:0,missed:0});
   for(const clip of p.loadout)p.inventory[clip.id]=clip;
   initKit(p);
+  if(p.bot)p.brain=null;
 }
 export class Match{
   checkpoint(){return saveMatch(this)}
@@ -246,7 +248,18 @@ export class Match{
       refreshKit(p,this.wave);
     }
   }
-  configure(m){this.options=roomOptions(m,this.arena.id,this.hunt)}
+  get humans(){
+    let count=0;
+    for(const p of this.players.values())if(!p.bot)count++;
+    return count;
+  }
+  configure(m){
+    this.options=roomOptions(m,this.arena.id,this.hunt);
+    if(this.players.size||this.phase!=='lobby')return;
+    const limit=botLimit(this.solo,this.arena.id,this.capacity);
+    this.botSeats=Number.isInteger(m.bots)?clamp(m.bots,0,limit):0;
+    if(this.solo)this.capacity=1+this.botSeats;
+  }
   changeDifficulty(p,difficulty){
     const opts=this.options;
     if(p.id!==this.host||this.players.get(p.id)!==p||opts.weekly||
@@ -323,6 +336,7 @@ export class Match{
     if(this.players.size>=this.capacity)return false;
     const slot=[0,1,2,3,4].find(i=>![...this.players.values()].some(p=>p.slot===i));
     const p={id,name,slot,character:Number.isInteger(character)&&character>=0&&character<5?character:slot,finish:finishBy(finish).id,kit:['repair','rescue','flare','battery'].includes(kit)?kit:'rescue'};init(p,this.hunt,this.arena);this.players.set(id,p);this.host??=id;
+    if(this.players.size===1&&this.botSeats)addBots(this,this.botSeats);
     if(['wave','break'].includes(this.phase)){
       lateSpawn(this,p);this.op?.team.push(name);
     }
@@ -365,7 +379,7 @@ export class Match{
       e.victim=null;e.repath=0;
     }
     this.breakReady?.delete(id);
-    this.players.delete(id);if(this.host===id)this.host=this.players.keys().next().value??null;
+    this.players.delete(id);if(this.host===id)this.host=[...this.players.values()].find(q=>!q.bot)?.id??null;
     if(this.phase==='wave'){
       const all=[...this.players.values()];
       if(this.keep)this.stopDefense(all);
@@ -1027,7 +1041,7 @@ export class Match{
       // A delayed input can spend one previously unused host tick. The
       // clock for this guest is age - missed * DT. It never exceeds room
       // time and never takes its timing from a client-supplied sequence.
-      const remote=!this.solo&&p.id!==this.host;
+      const remote=!p.bot&&!this.solo&&(this.dedicated||p.id!==this.host);
       let ticks=1;
       if(remote&&!p.vault&&!p.y&&!p.queuedJump){
         if(!p.queue.length){
@@ -1057,7 +1071,7 @@ export class Match{
         }
       }
       for(let n=0;n<ticks;n++)advanceActions(p,this.emitAction);
-      const inp=p.queue.shift();
+      const inp=p.bot?botInput(this,p,all):p.queue.shift();
       if(inp){p.input=inp;p.ack=inp.seq;p.aimHeld=!!inp.aim}
       else {
         // Brief packet gaps should not cancel a teammate's revive or repair.
@@ -1130,6 +1144,7 @@ export class Match{
     tickOperation(this,alive);
     if(this.phase==='won')for(const p of all)breakHold(this,p);
     this.foes=this.foes.filter(e=>e.hp>0);
+    if(this.phase==='break'&&!this.solo&&this.botSeats)for(const p of all)if(p.bot)this.breakReady.add(p.id);
     if(this.phase==='break'&&this.timer>3&&this.breakReady.size===all.length)this.timer=3;
     if(this.phase==='break'&&this.timer<=2.4&&this.director?.wave!==this.wave+1)this.plan(alive,this.wave+1);
     if(this.phase==='break'&&(this.timer-=DT)<=0){
@@ -1172,7 +1187,8 @@ export class Match{
         const losses=Object.fromEntries(all.filter(p=>p.cashAtRisk).map(p=>[p.slot,p.cashAtRisk]));
         this.emit('clear',{wave:this.wave,bonus,shares,losses});
         for(const p of all){p.cashAtRisk=null;p.hp=100;p.points+=bonus;p.revive=0;p.grace=3;
-          for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
+          if(p.bot)refill(p);
+          else for(const g of p.loadout.slice(0,2))g.stock=Math.min(stats(g).stock,g.stock+stats(g).mag)}
       }
     }
   }
@@ -1190,7 +1206,7 @@ export class Match{
       supports:this.supports.map(s=>({...s,life:round(s.life),arrive:round(s.arrive)})),
       title:this.waveTitle,total:this.total,relay:null,pressure:pressureState(this),
       left:this.foes.length+this.left,age:round(this.age),buffs:{...this.buffs},items:this.items,
-      players:[...this.players.values()].map(p=>({id:p.id,post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,cashAtRisk:p.cashAtRisk||0,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
+      players:[...this.players.values()].map(p=>({id:p.id,...(p.bot?{bot:true}:{}),post:p.hp?p.post??null:null,held:p.held,pinned:p.pinned,escape:p.escape,escapeMax:escapeMax(this,p),splatter:round(Math.max(0,(p.splatterUntil||0)-this.age)),rescue:round(p.rescue),name:p.name,slot:p.slot,character:p.character,finish:p.finish,vault:p.vault,aim:!p.held&&p.hp>0&&p.gaps<10&&!!p.aimHeld,crouch:round(p.crouch||0),emote:this.age<p.nextEmote?p.emote:'',emoteAt:this.age<p.nextEmote?round(p.emoteAt):0,armor:p.armor,mobility:p.mobility,...(this.keep?{cacheWave:p.cacheWave}:{}),bag:{...p.bag},...fieldState(p),recover:round(p.recover),perks:p.perks.slice(),licenses:p.licenses.slice(),cargo:p.cargo,savedWave:p.savedWave,owned:Object.keys(p.inventory),storedMags:storedMags(p),levels:Object.fromEntries(Object.values(p.inventory).map(g=>[g.id,g.level])),floor:round(p.floor),x:round(p.x),y:round(p.y),z:round(p.z),vx:round(p.vx),vy:round(p.vy),vz:round(p.vz),queuedJump:round(p.queuedJump),ledge:round(p.ledge||0),yaw:round(p.yaw),pitch:round(p.pitch),speed:round(p.speed),hp:Math.ceil(p.hp),gun:p.gun,loadout:p.loadout.map(g=>({...g})),...actionState(p,this.age-p.missed*DT),points:p.points,cashAtRisk:p.cashAtRisk||0,kills:p.kills,ack:p.ack,revive:round(p.revive)})),
       enemies:this.foes.map(e=>enemyState(e,this.age,packed)),
       events:this.events.splice(0)};
   }

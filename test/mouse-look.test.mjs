@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mouseLook,captureMouse,cursorLook,mouseMode,mouseSensitivity} from '../src/tide/mouse-look.js';
 
-test('Mac starts in free cursor mode and an explicit preference survives',()=>{
-  for(const platform of ['MacIntel','macOS','Macintosh'])assert.equal(mouseMode('',platform),'cursor');
+test('pointer lock remains the default and free cursor is opt-in',()=>{
+  for(const platform of ['MacIntel','macOS','Macintosh'])assert.equal(mouseMode('',platform),'capture');
   assert.equal(mouseMode('capture','MacIntel'),'capture');
   assert.equal(mouseMode('cursor','Win32'),'cursor');
   assert.equal(mouseMode('','Win32'),'capture');

@@ -151,7 +151,7 @@ export function tickOperation(g,alive){
   if(o.wave!==g.wave||o.phase!==g.phase)setStage(g);
   if(o.status==='offer'){
     if(g.age>=o.deadline)o.status=g.defense?'defend':'idle';
-    else if(alive.length>0&&alive.every(p=>o.votes.has(p.id)))beginEvac(g,[...g.players.values()],true);
+    else if(alive.some(p=>!p.bot)&&alive.every(p=>p.bot||o.votes.has(p.id)))beginEvac(g,[...g.players.values()],true);
     return;
   }
   if(g.holdRoute){tickDefense(g,alive);return}

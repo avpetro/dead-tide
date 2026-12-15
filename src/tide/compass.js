@@ -21,7 +21,7 @@ export function resetView(){
 function coach(s,p,arena){
   if(!p.hp||p.held||p.post!=null||s.players.some(q=>q.pinned))return '';
   const o=s.operation;
-  if(o?.status==='offer')return (o.lastHold?o.lastHold+'   ·   ':'')+'J '+(o.votes.includes(p.id)?'cancel vote':'vote for early pickup')+'   ·   '+o.votes.length+'/'+s.players.filter(q=>q.hp>0).length+'   ·   No full win';
+  if(o?.status==='offer')return (o.lastHold?o.lastHold+'   ·   ':'')+'J '+(o.votes.includes(p.id)?'cancel vote':'vote for early pickup')+'   ·   '+o.votes.length+'/'+s.players.filter(q=>q.hp>0&&!q.bot).length+'   ·   No full win';
   if(o?.status==='evac')return 'Stay inside the pickup zone   ·   Faster with the whole squad';
   if(s.map==='fortress'&&s.keep){
     if(s.phase==='break'){

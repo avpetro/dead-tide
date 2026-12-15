@@ -17,7 +17,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.10',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'1.11',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -138,8 +138,8 @@ export class SquadRoom extends DurableObject {
       if(game.code!==code||!active(game))return false;
       // Never recreate a player whose exit has already been confirmed.
       const roster=new Set(seats.map(q=>q.id));
-      for(const id of game.players.keys())if(!roster.has(id))game.remove(id);
-      if(!active(game)||!game.players.size)return false;
+      for(const [id,p] of game.players)if(!p.bot&&!roster.has(id))game.remove(id);
+      if(!active(game)||!game.humans)return false;
       if(rollback){
         for(const link of [...this.links.values()])this.detach(link,null,4001);
         for(const q of this.absent.values())clearTimeout(q.timer);
@@ -185,9 +185,9 @@ export class SquadRoom extends DurableObject {
   listRoom(remove=false){
     if(!this.listed||!this.game)return;
     const g=this.game,code=g.code;
-    const open=!remove&&g.players.size>this.absent.size&&g.players.size<g.capacity&&['wave','break','lobby'].includes(g.phase);
+    const open=!remove&&g.humans>this.absent.size&&g.players.size<g.capacity&&['wave','break','lobby'].includes(g.phase);
     const entry=open?{code,map:g.arena.id,phase:g.phase,wave:g.wave,capacity:g.capacity,
-      names:[...g.players.values()].map(p=>p.name),created:this.created,hunt:g.hunt,
+      names:[...g.players.values()].sort((a,b)=>(b.id===g.host)-(a.id===g.host)).map(p=>p.name),bots:g.players.size-g.humans,created:this.created,hunt:g.hunt,
       difficulty:g.options.difficulty,hordeSize:g.options.hordeSize??1,swarm:g.options.swarm,endless:g.options.endless,weekly:g.options.weekly,protectGenerator:g.options.protectGenerator}:null;
     const msg=JSON.stringify(entry);
     if(msg===this.lastAd&&(this.nextIndex>Date.now()||!open))return;
@@ -262,7 +262,7 @@ export class SquadRoom extends DurableObject {
     const resume=Object.hasOwn(m,'resume');
     const old=resume&&mode==='join'&&this.reclaim(m.resume);
     if(resume&&!old)return this.drop(link,'Reconnect expired. Search for the squad to rejoin.');
-    if(!resume&&mode==='join'&&(m.publicOnly===true||m.compact===true)&&(!this.listed||this.absent.size===this.game.players.size||
+    if(!resume&&mode==='join'&&(m.publicOnly===true||m.compact===true)&&(!this.listed||this.absent.size===this.game.humans||
       (!active(this.game)&&this.game.phase!=='lobby')))return this.drop(link,'Lobby closed. Refresh to see open squads.');
     if(mode==='host'&&this.game)return this.drop(link,'Room code in use. Please create another room.');
     if(!this.game){
@@ -380,7 +380,7 @@ export class SquadRoom extends DurableObject {
   }
   advance(){
     this.tick=null;
-    if(!active(this.game)||this.game.players.size===this.absent.size)return;
+    if(!active(this.game)||this.game.humans===this.absent.size)return;
     const now=Date.now();
     // When the entire team has gone silent, don't keep playing an empty
     // match for the full socket timeout. A healthy teammate keeps it live.
@@ -423,7 +423,7 @@ export class SquadRoom extends DurableObject {
         clearTimeout(q.timer);this.game.remove(q.p.id);
       }
       this.absent.clear();
-      if(!this.game.players.size)return this.shutdown();
+      if(!this.game.humans)return this.shutdown();
     }
     const s=this.game.state(true);
     if(this.listed&&(s.phase!==this.adPhase||s.wave!==this.adWave||s.host!==this.adHost||s.players.length!==this.adCount)){
@@ -550,7 +550,7 @@ export class SquadRoom extends DurableObject {
     },Math.max(1,until-Date.now()));
   }
   pauseEmpty(){
-    if(this.game.players.size!==this.absent.size)return;
+    if(this.game.humans!==this.absent.size)return;
     clearTimeout(this.tick);this.tick=null;
     this.listRoom(true);
   }
@@ -560,7 +560,7 @@ export class SquadRoom extends DurableObject {
   removePlayer(p){
     this.nextSave=0;
     this.game.remove(p.id);
-    if(!this.game.players.size)return this.shutdown();
+    if(!this.game.humans)return this.shutdown();
     this.pauseEmpty();
     this.publish();
   }

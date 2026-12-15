@@ -42,7 +42,7 @@ const fileOnly=portable&&!hostedPage;
 const online=action=>location.assign('https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?coop='+action);
 let lowData=saved('low-data','0')==='1';
 let name=saved('name',''),volume=+saved('volume',.6),quality=+saved('quality',1),sensitivity=mouseSensitivity(saved('sens',1)),best=+saved('best',0);
-let lookMode=mouseMode(saved('mouse-mode',''),navigator.userAgentData?.platform||navigator.platform);
+let lookMode=mouseMode(saved('mouse-mode',''));
 if(![0,1,2,3].includes(quality))quality=1;
 let prioritize=saved('prioritize','0')==='1';
 let hitVolume=+saved('feedback',1);
@@ -95,7 +95,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v1.10 • '+arena.name;
+  document.title='Dead Tide v1.11 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
