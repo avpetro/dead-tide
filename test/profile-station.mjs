@@ -45,7 +45,12 @@ if(fortified){
 }
 const delay=[],packets=[],bytes=[],warmup=fortified?500:1000;
 let peak=0,fullAt=0,live=0,swimmers=0,base;
-for(let frame=1;frame<=(endurance?game.total*20+4000:fortified?6400:4000);frame++){
+// A full horde pauses arrivals for 1.45s. If every post falls, our
+// simulated squad removes just one enemy per cycle (up to 70 ticks).
+// Budget for that worst case and detect a genuine stall independently.
+const limit=endurance?game.total*80+4000:fortified?6400:4000;
+let lastProgress=0,previousRemaining=game.total;
+for(let frame=1;frame<=limit;frame++){
   // Prevent a wipe from shortening the sample. Rotate through the crowd
   // after warm-up to keep later approaches moving at close to capacity.
   game.core.hp=1000;
@@ -74,6 +79,11 @@ for(let frame=1;frame<=(endurance?game.total*20+4000:fortified?6400:4000);frame+
   swimmers=Math.max(swimmers,game.foes.reduce((n,e)=>n+(e.swim>.5?1:0),0));
   if(count>peak){peak=count;fullAt=frame*DT}
   if(endurance&&game.phase==='break'&&!count)break;
+  if(endurance){
+    const remaining=game.left+count;
+    if(remaining<previousRemaining){lastProgress=frame;previousRemaining=remaining}
+    if(frame-lastProgress>30/DT)throw Error('No progress for 30 seconds with '+remaining+' infected left');
+  }
   if(count>64||game.phase!=='wave')throw Error('Invalid pressure sample at tick '+frame);
   if(frame<=warmup)continue;
   delay.push(end-start);packets.push(end-prepare);bytes.push(Buffer.byteLength(packet));live+=count;
