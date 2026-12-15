@@ -157,7 +157,7 @@ export class Match{
     this.emitAction=(type,fields)=>this.emit(type,fields);
     this.code=code;this.solo=solo;this.players=new Map;this.host=null;this.phase='lobby';this.wave=0;this.paused=false;
     this.ruins=[];this.wires=[];this.flying=[];this.lures=[];this.supports=[];
-    this.options={difficulty:'survival',weekly:'',seed:0,endless:map==='fortress'};
+    this.options=roomOptions({},this.arena.id,this.hunt,0);
     this.run=campaign(this);
     this.timer=0;this.left=0;this.age=0;this.uid=0;this.foes=[];this.items=[];this.events=[];this.buffs={surge:0,freeze:0};
   }
@@ -265,10 +265,10 @@ export class Match{
       }
     }
   }
-  // The station only falls with its generator or its last survivor. Return
+  // The station falls with its active generator or its last survivor. Return
   // early during an automatic recovery so a wave clear cannot skip it.
   stopDefense(all){
-    if(this.core.hp<=0){
+    if(this.core&&this.core.hp<=0){
       this.defeat='generator';this.emit('blackout');
     }else{
       if(all.some(p=>p.hp>0))return false;
@@ -297,7 +297,8 @@ export class Match{
     this.restoreBars();this.bossDefeated=false;this.phase='break';this.timer=this.hunt?7:this.arena.id==='fortress'?30:15;this.shopping=false;this.alarm=0;this.alarmUsed=false;this.foes=[];this.wave=0;this.left=0;this.items=[];this.age=0;this.buffs={surge:0,freeze:0};this.paused=false;
     this.record=null;initOperation(this);resetPosts(this);initKeep(this);this.tapes=0;
     this.defeat=undefined;
-    this.core=this.keep?{hp:1000,hit:-20,warning:-20}:null;
+    // Keep all station systems independent of the optional objective.
+    this.core=this.keep&&this.options.protectGenerator!==false?{hp:1000,hit:-20,warning:-20}:null;
     this.emit('start');
   }
   skip(){

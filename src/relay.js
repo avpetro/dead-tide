@@ -208,8 +208,9 @@ export function createRelay({allowDirect=true}={}){
     broadcast(latest);
     deliver(latest);
   }
-  function launch(ticket){
+  function launch(ticket,options){
     match=new Match(ticket.code,false,ticket.map,ticket.hunt,ticket.capacity);
+    if(ticket.map==='fortress')match.configure(options);
     match.add(ticket.id,ticket.players.find(q=>q.id===ticket.id).name);
     roster(ticket.players);self=match.players.get(ticket.id);
     publish();
@@ -382,7 +383,7 @@ export function createRelay({allowDirect=true}={}){
     if(closed){disconnect();return}
     self={id:t.id};hostId=t.host;
     deliver({type:'welcome',code:t.code,id:t.id,solo:false,shared:t.shared});
-    if(t.host===t.id)launch(t);
+    if(t.host===t.id)launch(t,m);
     if(closed)return;
     const credentials=identity;
     paths=directLinks(t,payload=>request('signal',JSON.stringify({...credentials,...payload})),receive,opened,allowDirect);
