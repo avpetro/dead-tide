@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Tide · Field views · 2.8</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;width:min(1200px,94vw);background:#0a1213;color:#f6efe1;font:16px/1.5 system-ui,sans-serif;padding:24px 0 54px}
+header,.tools,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #3c4747;padding-bottom:14px}
+small,header,b,.tag{font:bold 13px/1.4 monospace;letter-spacing:.07em;text-transform:uppercase}
+a,small,b{color:#f9bf6d}
+a{font-weight:bold;text-underline-offset:4px}
+h1{font-size:clamp(28px,4vw,52px);line-height:1.1;letter-spacing:-.04em;margin:5px 0 9px}
+h2{margin:32px 0 14px}
+p{margin:0;color:#bed0cb}
+.tools{margin:24px 0 16px;align-items:flex-end}
+select{font:inherit;color:inherit;background:#162427;padding:9px 14px;border:1px solid #708281;border-radius:4px}
+figure{--edge:34%;position:relative;aspect-ratio:16/9;margin:0;overflow:hidden;background:#223032;isolation:isolate}
+img{display:block;width:100%;height:auto}
+figure img,figure input{position:absolute;width:100%;height:100%;inset:0}
+#before{clip-path:inset(0 calc(100% - var(--edge)) 0 0)}
+input{opacity:0;margin:0;cursor:ew-resize;z-index:2;touch-action:pan-y}
+figure:focus-within{outline:3px solid #ffd28f;outline-offset:3px}
+.bar{position:absolute;left:var(--edge);top:0;height:100%;width:2px;background:white;box-shadow:0 0 5px #0009}
+.bar:after{content:'↔';position:absolute;top:50%;transform:translate(-48%,-50%);background:white;color:#122;line-height:38px;text-align:center;font-size:26px;width:38px;border-radius:50%;box-shadow:0 2px 12px #0006}
+.tag{position:absolute;top:46%;background:#091414d9;border:1px solid #ffffff59;border-inline-start:0;padding:6px 10px;pointer-events:none}
+.right{right:0;color:#ffd089;border:1px solid #ffffff59;border-inline-end:0}
+nav,.night{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+nav button{cursor:pointer;text-align:left;color:#cfdbd6;background:none;border:1px solid #364442;padding:10px;font:600 15px system-ui}
+nav button[aria-pressed=true],nav button:hover{border-color:#f9bf6d;color:#ffdca4;background:#29271f}
+#hint{margin-top:12px;font-size:14px}
+footer{border-top:1px solid #344543;padding-top:18px;margin-top:26px;font-size:14px}
+@media(max-width:640px){body{padding-top:14px}.tools{margin-top:18px}.tools p{font-size:14px}nav{gap:6px;grid-template-columns:1fr 1fr}nav button{font-size:13px}.tag{font-size:11px;padding:5px}.night{grid-template-columns:1fr}header{font-size:11px}}
+</style>
+<header><span>Dead Tide &nbsp; / &nbsp; Field views &nbsp; <b>2.8</b></span><a href="/?county=1&amp;v=2.8">Play now ↗</a></header>
+<main>
+<div class="tools">
+  <div aria-live="polite"><small id="area"></small><h1 id="title"></h1><p id="note"></p></div>
+  <select aria-label="View" id="mode"><option value="split">Compare builds</option><option value="after">Show 2.8</option><option value="before">Show 2.7</option></select>
+</div>
+<figure>
+  <img id="after" alt=""><img id="before" alt="">
+  <span class="tag left">2.7</span><span class="tag right">2.8</span>
+  <div class="bar"></div><input type="range" min="0" max="100" value="34" aria-label="Percentage of the earlier scene visible">
+</figure>
+<p id="hint">Drag the divider or use the arrow keys to compare the same viewpoint.</p>
+<nav aria-label="Choose a viewpoint"></nav>
+<h2>After dark</h2>
+<div class="night">
+  <a href="nightspan.jpg"><img src="nightspan.jpg" alt="Light along the Millbrook suspension bridge" loading="lazy"></a>
+  <a href="nightstation.jpg"><img src="nightstation.jpg" alt="Ironworks platform lights at night" loading="lazy"></a>
+  <a href="nightcity.jpg"><img src="nightcity.jpg" alt="Street lighting at the Millbrook resupply stop" loading="lazy"></a>
+</div>
+</main>
+<footer><p>Chromium · High graphics · 1200 × 675 gameplay captures</p><a href="https://github.com/avpetro/dead-tide/blob/main/CREDITS.md">Art credits</a></footer>
+<script>
+const shots=[
+  ['water','Blackpine County','The ferry landing','Follow the reflection of the boathouse across the ripples.'],
+  ['view','Blackpine County','Pine Ridge lookout','The gullies and snow lines follow surveyed elevations from the North Cascades.'],
+  ['woods','Blackpine County','Forest road','Layered fir branches break up the silhouettes along the road.'],
+  ['station','Last Train','Ironworks platform','Look under the canopy for steel bracing, luggage and worn wooden benches.'],
+  ['links','Highwater','The skybridge','Suspension cables, weathered timbers and lamp posts lead to the next roof.'],
+  ['brick','Highwater','Millbrook','Brickwork, rooftop equipment and fire hydrants give the street a human scale.']
+];
+const el=s=>document.querySelector(s),range=el('input'),mode=el('select');
+function compare(){
+  const split=mode.value==='split';
+  el('figure').style.setProperty('--edge',(split?range.value:mode.value==='before'?100:0)+'%');
+  range.hidden=el('.bar').hidden=el('#hint').hidden=!split;
+  el('.left').hidden=mode.value==='after';
+  el('.right').hidden=mode.value==='before';
+}
+range.oninput=mode.onchange=compare;
+shots.forEach(([file,area,title,note],i)=>{
+  const button=document.createElement('button');
+  button.textContent='0'+(i+1)+'  /  '+title;
+  button.onclick=()=>{
+    for(const node of document.querySelectorAll('nav button'))node.setAttribute('aria-pressed',String(node===button));
+    el('#title').textContent=title;el('#area').textContent=area;el('#note').textContent=note;
+    for(const key of ['before','after']){
+      const image=el('#'+key);
+      image.alt=title+(key==='before'?' in version 2.7':' in version 2.8');
+      image.src=file+'-'+key+'.jpg';
+    }
+  };
+  el('nav').append(button);
+});
+el('nav button').click();compare();
+</script>
+</html>

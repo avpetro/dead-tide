@@ -137,13 +137,16 @@ export function countySky(world,sky){
         vec3 radiance=encoded*encoded/max(vec3(.03),1.-encoded*encoded);
         float scattering=exp(-max(0.,ray.y)*5.);
         float warm=1.-smoothstep(.07,.54,sun.y);
-        vec3 daylight=mix(vec3(.84,.94,1.),vec3(1.,.58,.32),warm*scattering);
+        vec3 daylight=mix(vec3(.77,.9,1.),vec3(1.,.58,.32),warm*scattering);
         float d=max(0.,dot(ray,sun));
         vec3 halo=mix(vec3(1.,.82,.58),vec3(1.,.45,.21),warm)*
           (pow(d,18.)*.5+pow(d,490.)*1.9+smoothstep(.99996,.999994,d)*16.);
-        vec3 color=radiance*daylight*.76+halo*(1.-storm);
+        vec3 color=radiance*daylight*.68+halo*(1.-storm);
+        // Thin haze near the sun grades into cooler, clearer blue overhead.
+        color*=mix(vec3(1.),vec3(.54,.74,1.08),smoothstep(.04,.69,ray.y)*.87);
+        color+=vec3(1.,.58,.23)*pow(d,6.)*scattering*.41*(1.-storm);
         color=mix(color,vec3(dot(color,vec3(.21,.72,.07)))*vec3(.67,.75,.87),storm*.85);
-        color=mix(color,vec3(.71,.78,.8),scattering*.43);
+        color=mix(color,vec3(.64,.78,.9),scattering*.48);
         gl_FragColor=vec4(color*intensity,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

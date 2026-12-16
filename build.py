@@ -72,7 +72,7 @@ def build():
             if file.suffix not in (".webp", ".bin"):
                 continue
             blob = file.read_bytes()
-            if folder == "public" or file.name == "models.bin":
+            if folder == "public" or file.name in {"models.bin", "cascades.bin", "stem.bin"}:
                 mime = "image/webp" if file.suffix == ".webp" else "application/octet-stream"
                 field[file.name] = "data:" + mime + ";base64," + base64.b64encode(blob).decode("ascii")
             else:
@@ -87,6 +87,12 @@ def build():
             (output.parent / "field/manifest.json").write_bytes((field_dir / "manifest.json").read_bytes())
         html = base.replace("__FIELD_ASSETS__", json.dumps(field, separators=(",", ":")))
         if folder == "hosted":
+            # Standalone comparisons are fetched only on an explicit gallery visit.
+            gallery = output.parent / "field-v28"
+            gallery.mkdir(exist_ok=True)
+            for item in (ROOT / "docs/field-v28").iterdir():
+                if item.suffix in (".html", ".jpg"):
+                    (gallery / item.name).write_bytes(item.read_bytes())
             (output.parent / "textures").mkdir(exist_ok=True)
             (output.parent / "county.png").write_bytes((ASSETS / "menu/county.png").read_bytes())
             html = html.replace("data:image/png;base64,{{assets/menu/county.png}}", "./county.png")

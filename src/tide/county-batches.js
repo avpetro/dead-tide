@@ -50,7 +50,9 @@ export function sceneryBatches(scene){
     if(!group)groups.set(id,group={geometry,material,castShadow,name:source.name,tiles:[],size:0});
     if(!geometry.boundingBox)geometry.computeBoundingBox();
     const layer=source.parent.userData.trees?1:source.name==='County treeline'?2:0;
-    const local=new Map(),span=layer?16:source.name.startsWith('pack/')?12:36;
+    // A cluster uploads as part of one shared draw. Smaller cells keep
+    // a single visible roof corner from submitting an entire city block.
+    const local=new Map(),span=layer?16:12;
     for(let i=0;i<source.count;i++){
       source.getMatrixAt(i,mat);
       box.copy(geometry.boundingBox).applyMatrix4(mat).getCenter(center);

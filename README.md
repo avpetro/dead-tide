@@ -1,4 +1,4 @@
-# Dead Tide v2.7
+# Dead Tide v2.8
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -8,7 +8,9 @@ A first-person survival game for up to five players. Explore Blackpine County, d
 
 **Alpha · Under construction**. Select **Solo + bots** or **Play co-op** to see all nine maps. The Blackpine County shortcut opens the same map picker. Use the regular settings, support kits, locker and pause screen.
 
-**New in v2.7** · [Lifeline and the field gallery](docs/field-v27/). Press **M** to track a blue diamond, then **E** at the marked equipment. Run fuel to the farm pump, stock the upstairs ward, repair the airfield generator and restore the lookout radio in any order. Finish all four to call the last ferry. The squad shares deliveries and rewards. Hold your ground on foot within 12 m when a timer appears. You can keep playing after the evacuation. Nothing carries into a new match.
+**New in v2.8** · [Compare the three maps](docs/field-v28/). Look across the water from the launch, take the Millbrook skybridges at dusk, or meet the evacuation train under the Ironworks canopy. The scenery uses North Cascades elevation data, fir branches baked from a full Poly Haven tree and scanned street and station furnishings. **High** and **Ultra** add local water reflections. **Performance** and **Adaptive** keep the moving water, sky reflections and boat wake without rendering the scene twice. The routes, playable terrain and missions are unchanged.
+
+**Introduced in v2.7** · [Lifeline and the field gallery](docs/field-v27/). Press **M** to track a blue diamond, then **E** at the marked equipment. Run fuel to the farm pump, stock the upstairs ward, repair the airfield generator and restore the lookout radio in any order. Finish all four to call the last ferry. The squad shares deliveries and rewards. Hold your ground on foot within 12 m when a timer appears. You can keep playing after the evacuation. Nothing carries into a new match.
 
 Ordinary hits now stagger infected. On normal difficulty runners take two hits, most walkers three and tougher walkers four. Watch for an amber hit marker and a red finish. Roads follow the terrain, and the relief sites, equipment cases and ranger camps use new [Poly Haven assets](CREDITS.md).
 

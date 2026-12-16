@@ -32,7 +32,7 @@ const bytes=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength);
 const compress=(name,img,q=87)=>img.webp({quality:q,effort:5,smartSubsample:true}).toFile(path.join(out,name+'.webp'));
 async function surfaces(id,spec){
   const paths=Object.keys(spec.sources);
-  const pick=match=>paths.find(x=>match.test(x));
+  const pick=match=>paths.find(x=>match.test(x)&&(!spec.surface||x.startsWith('textures/'+spec.surface+'_')));
   const img=(p,scale=1)=>sharp(id+'/'+p).resize(Math.floor(spec.size*scale),Math.floor(spec.size*scale),{fit:'fill'});
   let color=img(pick(/Diffuse|_diff_/));
   if(spec.mask){
@@ -62,11 +62,12 @@ async function surfaces(id,spec){
   }
 }
 const chunks=[],entries={};
-function mesh(id,nodes,budget){
+function mesh(id,nodes,budget,material){
   const pos=[],normal=[],uv=[],idx=[],v=new Vector3(),bounds=new Box3();
   for(const node of nodes){
     const m=new Matrix4().fromArray(node.getWorldMatrix());
     for(const primitive of node.getMesh().listPrimitives()){
+      if(material&&primitive.getMaterial()?.getName()!==material)continue;
       const start=pos.length/3;
       for(const index of primitive.getIndices().getArray())idx.push(start+index);
       const p=primitive.getAttribute('POSITION'),n=primitive.getAttribute('NORMAL'),t=primitive.getAttribute('TEXCOORD_0');
@@ -78,6 +79,7 @@ function mesh(id,nodes,budget){
       }
     }
   }
+  if(!idx.length)throw Error('No triangles for '+id);
   const pivot=bounds.getCenter(v);pivot.y=bounds.min.y;
   // One world metre is one modelling metre. Re-centre the selected variant
   // and keep the assembled parts of the crate in the same coordinate frame.
@@ -128,7 +130,7 @@ for(const [id,spec] of Object.entries(manifest.assets)){
   const root=(await io.read(id+'/'+id+'.gltf')).getRoot();
   for(const [name,[pick,budget]] of Object.entries(spec.models)){
     const nodes=root.listNodes().filter((_,i)=>pick==='all'||pick.includes(i));
-    mesh(name,nodes,budget);
+    mesh(name,nodes,budget,spec.surface);
   }
 }
 const header=Buffer.from(JSON.stringify(entries));

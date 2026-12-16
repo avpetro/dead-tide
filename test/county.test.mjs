@@ -26,7 +26,93 @@ const {cpuVolume,computeVolume}=await import('tide/field-light.js');
 const {updateDrums,drums}=await import('tide/field-physics.js');
 const {scanGeometry}=await import('tide/field-props.js');
 const {routes,dispatch,itinerary}=await import('tide/lifeline.js');
+const {countyRiver}=await import('tide/river-view.js');
+const {firCrown,firStem,ridgeLod}=await import('tide/county-vista.js');
 hook.deregister();
+
+test('water reflects nearby scenery only on demand and restores the original render pass',t=>{
+  const {window,document,Image}=globalThis;
+  t.after(()=>{
+    for(const [k,v] of Object.entries({window,document,Image})){
+      if(v===undefined)delete globalThis[k];
+      else globalThis[k]=v;
+    }
+  });
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+  globalThis.Image=class {};
+  globalThis.window={fieldArt:{},art:{}};
+  t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture());
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(65,16/9,.1,1500);
+  scene.fog=new T.FogExp2(0xabcdef,.001);
+  const mesh=countyRiver(scene,new T.Texture());
+  const initial={},sun=new T.Vector3(0,1,0);
+  let active=initial,draws=0;
+  const renderer={
+    extensions:{has:()=>true},shadowMap:{needsUpdate:true},
+    getRenderTarget:()=>active,setRenderTarget:x=>{active=x},clear(){},
+    render(_,c){
+      draws++;
+      assert.ok(!mesh.visible&&!this.shadowMap.needsUpdate);
+      assert.ok(c.position.y<0&&c.projectionMatrixInverse.elements.every(Number.isFinite));
+      assert.equal(active.width,draws===1?448:768);
+    }
+  };
+  const draw=(quality,t,visible=true)=>mesh.userData.refresh(renderer,scene,eye,t,1,0,sun,quality,null,visible);
+  eye.position.set(river(325),2,325);
+  draw(0,0);draw(1,.1);draw(2,.2,false);
+  assert.equal(draws,0);
+  draw(2,1);draw(2,1.04);
+  assert.equal(draws,1);
+  draw(3,1.05);
+  assert.equal(draws,2);
+  assert.ok(mesh.visible&&renderer.shadowMap.needsUpdate&&active===initial);
+  eye.position.x+=240;draw(3,2);
+  assert.equal(draws,2);
+  assert.equal(mesh.material.uniforms.useMirror.value,0);
+  eye.position.x-=240;
+  renderer.render=()=>{throw Error('interrupted')};
+  assert.throws(()=>draw(3,3),/interrupted/);
+  assert.ok(mesh.visible&&renderer.shadowMap.needsUpdate&&active===initial);
+});
+
+test('the surveyed skyline never breaks through the playing surface',()=>{
+  const full=new T.PlaneGeometry(3660,3660,192,192),coarse=ridgeLod(full);
+  assert.equal(coarse.index.count,full.index.count/4);
+  assert.equal(coarse.attributes.uv,full.attributes.uv);
+  assert.equal(coarse.attributes.position,full.attributes.position);
+  const corners=new Set(coarse.index.array);
+  for(const i of [0,192,192*193,193*193-1])assert.ok(corners.has(i));
+  for(const i of corners)assert.ok(i<193*193&&i%193%2===0&&Math.floor(i/193)%2===0);
+  const raw=readFileSync('assets/field/cascades.bin');
+  assert.equal(raw.length,193*193*2);
+  let summit=0;
+  for(let j=0;j<193;j++)for(let i=0;i<193;i++){
+    const h=raw.readInt16LE(2*(j*193+i))/48;
+    if(Math.abs(i-96)<=17&&Math.abs(j-96)<=17)assert.ok(h<-20);
+    summit=Math.max(summit,h);
+  }
+  assert.ok(summit>300);
+  for(const key of ['silver-fir','cascades']){
+    assert.equal(readFileSync('assets/field/'+key+'.webp').toString('ascii',8,12),'WEBP');
+  }
+});
+
+test('fir crown and trunk use valid local triangles and atlas coordinates',()=>{
+  const previous=globalThis.window;
+  globalThis.window={fieldArt:{'stem.bin':'data:application/octet-stream;base64,'+readFileSync('assets/field/stem.bin').toString('base64')}};
+  try{
+    for(const geo of [firCrown(),firStem()]){
+      assert.ok(geo.boundingBox.max.y>12);
+      assert.ok(geo.index.count%3===0&&geo.index.count<1800);
+      for(const i of geo.index.array)assert.ok(i<geo.attributes.position.count);
+    }
+    for(const n of firCrown().attributes.uv.array)assert.ok(n>=0&&n<=1);
+  }finally{
+    if(previous===undefined)delete globalThis.window;
+    else globalThis.window=previous;
+  }
+});
+
 const input=(g,p,i)=>tick(g,{[p.id]:{...idle,...i}});
 const stand=(p,a)=>Object.assign(p,{x:a.x,z:a.z,y:a.y??ground(a.x,a.z)});
 

@@ -2,6 +2,34 @@
 
 Thanks to the artists and field recordists who made their work available under the [Creative Commons CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). This file covers the additions to the five districts. Earlier art, sound recordings and third-party software retain the individual credits and licenses included in the game.
 
+## County, Last Train and Highwater scenery
+
+United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. The distant relief was rescaled and blended around the playable basin using [Mapzen terrain tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). See the [field manifest](assets/field/manifest.json) for the source tile URLs, processing details and hashes.
+
+The following models and material sets are distributed by [Poly Haven](https://polyhaven.com/license) under CC0 1.0. Credit is appreciated and optional. The game uses reduced geometry, baked branch layers, and repacked maps.
+
+- [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) by Rob Tuytel and Rico Cilliers
+- [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) by Jenelle van Heerden, Rico Cilliers
+- [Shrub 04](https://polyhaven.com/a/shrub_04) by Rico Cilliers
+- [Grass Medium 02](https://polyhaven.com/a/grass_medium_02) by Rico Cilliers
+- [Weed Plant 02](https://polyhaven.com/a/weed_plant_02) by Rob Tuytel, Rico Cilliers
+- [Power Box 01](https://polyhaven.com/a/power_box_01) by Rico Cilliers, Yann Kervran
+- [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02) by Amal Kumar
+- [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) by Gonçalo Felício
+- [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) by GurJas Studios
+- [Modular Industrial Pipes 01](https://polyhaven.com/a/modular_industrial_pipes_01) by Jorge Camacho
+- [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) by Monsta3D
+- [Painted Wooden Bench](https://polyhaven.com/a/painted_wooden_bench) by Kirill Sannikov
+- [Cement Bag](https://polyhaven.com/a/cement_bag) by PierreB3D
+- [Industrial Caged Sconce](https://polyhaven.com/a/industrial_caged_sconce) by Ulan Cabanilla
+- [Wooden Bookshelf Worn](https://polyhaven.com/a/wooden_bookshelf_worn) by Ulan Cabanilla
+- [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) by Amal Kumar
+- [Gray Rocks](https://polyhaven.com/a/gray_rocks) by Dimitrios Savva
+- [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01) by Rob Tuytel
+- [Green Metal Rust](https://polyhaven.com/a/green_metal_rust) by Rob Tuytel
+- [Concrete Moss](https://polyhaven.com/a/concrete_moss) by Rob Tuytel
+- [Factory Brick](https://polyhaven.com/a/factory_brick) by Rob Tuytel
+
 ## Field equipment and landscape
 
 The following [Poly Haven](https://polyhaven.com/license) assets are CC0. The game uses selected meshes, reduced triangle counts, and resized material maps. The [manifest](assets/field/manifest.json) records source files, checksums and credits.

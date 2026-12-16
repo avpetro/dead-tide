@@ -114,7 +114,7 @@ function marker(parent,build){
 export function countyView(canvas,g,prefs){
   let quality=prefs.quality,lite=false;
   const renderer=new T.WebGLRenderer({canvas,antialias:quality>1,powerPreference:'high-performance'});
-  const scene=new T.Scene(),cam=new T.PerspectiveCamera(73,1,.17,2400);
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(73,1,.17,3320);
   renderer.autoClear=false;
   renderer.shadowMap.autoUpdate=false;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
@@ -123,12 +123,13 @@ export function countyView(canvas,g,prefs){
   renderer.shadowMap.enabled=quality>0;renderer.shadowMap.type=T.PCFSoftShadowMap;
   sun.castShadow=quality>0;
   Object.assign(sun.shadow.camera,{left:-49,right:49,top:49,bottom:-49,near:2,far:245});sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias=.025;sun.shadow.bias=-.00028;
+  sun.shadow.radius=2.15;sun.shadow.normalBias=.025;sun.shadow.bias=-.00028;
   const sky=fieldMap('clouds');sky.colorSpace=T.NoColorSpace;
   scene.fog=new T.FogExp2(0xcad9d9,.0019);
   const world=new T.Group(),moving=new T.Group();
   scene.add(world,moving);
   const woods=buildWorld(world,renderer,sky),ridge=world.getObjectByName('County ridgeline');
+  const waterView=world.getObjectByName('County water').userData.refresh;
   const skyLight=countySky(world,sky);
   const backdrop=countyBackdrop(renderer,scene,world,moving,sky);
   const rainPos=[];
@@ -290,7 +291,7 @@ export function countyView(canvas,g,prefs){
   }
   const shadowAnchor=new T.Vector3(0,-1000,0);
   let lastSeat=-2,shadowDirty=false,zoom=0;
-  const eye=new T.Vector3(),dim=new T.Color(0x446382),bright=new T.Color(0xd5ddd7);
+  const eye=new T.Vector3(),dim=new T.Color(0x446382),bright=new T.Color(0xb8cdd9);
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const motion=countyMotion(),sampled={solo:true,sampled:true};
   let shadowAt=-1,last=null,hits=null,lastImpact=-1,progress=-1,ratio=1;
@@ -374,21 +375,20 @@ export function countyView(canvas,g,prefs){
     // Keep the existing 12-minute cycle. Update the cached light field
     // in small time steps so a stationary view still reuses static depth.
     const t=Math.floor(g.time/(lite?8:3))*(lite?8:3);
-    const angle=(t%720+65)*Math.PI/560;
-    const elevation=.16+.84*Math.max(0,Math.sin(angle));
+    const angle=(t%720+47)*Math.PI/550;
+    const elevation=.115+.885*Math.max(0,Math.sin(angle));
     const storm=clamp(Math.min((g.time%360-190)/30,(302-g.time%360)/30),0,1);
     direction.set(-Math.cos(angle),elevation,.49).normalize();
-    ridge.material.color.setRGB(.76,.81,.89).multiplyScalar(.12+day*.9);
-    sun.intensity=(.27+day*(2.04+1.48*elevation))*(1-.78*storm);
-    light.intensity=.32+day*(scene.environment?.34:1.06);
-    sun.color.setRGB(1,.58+.34*elevation,.35+.5*elevation).lerp(dim,1-day);
+    sun.intensity=(.245+day*(2.46+1.27*elevation))*(1-.78*storm);
+    light.intensity=.27+day*(scene.environment?.45:1.1);
+    sun.color.setRGB(1,.64+.32*elevation,.39+.52*elevation).lerp(dim,1-day);
     scene.environmentIntensity=(.075+.44*day)*(1-.45*storm);
     for(const m of reflectors)m.envMapIntensity=lite?scene.environmentIntensity:m.userData.probeIntensity;
-    scene.backgroundIntensity=(.057+day*.95)*(1-.61*storm);
+    scene.backgroundIntensity=(.057+day*.83)*(1-.61*storm);
     scene.fog.color.copy(dim).lerp(bright,day*(1-storm*.37));
-    ridge.userData.haze.value.copy(scene.fog.color).convertLinearToSRGB();
+    ridge.userData.light(direction,scene.fog.color,sun.color,day,storm);
     skyLight(scene.backgroundIntensity,direction,storm,t);
-    rainfall(storm);integrate(direction,day,quality);
+    rainfall(storm,day);integrate(direction,day,quality);
     if(solarTime!==t||surfaces!==assetRevision()){
       solarTime=t;surfaces=assetRevision();shadowDirty=true;
     }
@@ -612,6 +612,7 @@ export function countyView(canvas,g,prefs){
     hits=p.kills;
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
+    waterView(renderer,scene,cam,g.time,day,storm,direction,quality,g.vehicles.find(a=>a.kind==='boat'),flowing);
     backdrop.draw(cam,vp,!!shadow||flowing);
     if(!v&&p.mount==null&&!p.down&&!p.climb&&!p.aboard){
       gear.update(dt,{time:g.time,motion:reduced.matches?0:prefs.cameraMotion*(prefs.steady?.25:1),map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});

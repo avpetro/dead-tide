@@ -47,7 +47,9 @@ export function contactMaterial(){
 
 export function undergrowth(world){
   const queue=new Map(),rng=random(9087),obj=new T.Object3D(),tint=new T.Color();
-  const ranges={flower_ursinia:37,pine_roots:52,rock_face_02:155,boulder_01:93,stone_fire_pit:80,hand_truck:70,industrial_storage_cart:85,metal_tool_chest:70,pendant:59,tuft:45,grass:55,grassB:55,rock:105,stone:85,bark:42,bush:98,fern:64,stump:110,shadow:80};
+  const ranges={grass_medium_02:33,shrub_04:54,weed_plant_02:34,dead_tree_trunk_02:85,painted_wooden_bench:76,
+    concrete_road_barrier_02:86,metal_trash_can:64,power_box_01:56,industrial_caged_sconce:49,fire_hydrant:68,
+    exterior_aircon_unit:90,modular_industrial_pipes_01:86,wooden_bookshelf_worn:56,cement_bag:60,flower_ursinia:37,pine_roots:52,rock_face_02:155,boulder_01:93,stone_fire_pit:80,hand_truck:70,industrial_storage_cart:85,metal_tool_chest:70,pendant:59,tuft:45,grass:55,grassB:55,rock:105,stone:85,bark:42,bush:98,fern:64,stump:110,shadow:80};
   function add(key,x,y,z,size,angle=0){
     if(!queue.has(key))queue.set(key,[]);
     queue.get(key).push({x,y,z,size,angle});
@@ -61,7 +63,7 @@ export function undergrowth(world){
     if(key==='rock')h=Math.min(h,.88);
     const sink=key==='rock'?.18:key==='bush'?.065:0;
     add(key,x,y-sink*h,z,h,yaw);
-    if(h>.5&&key!=='pendant')add('shadow',x,y+.042,z,h*(key==='rock'?2.8:1.7));
+    if(h>.5&&key!=='pendant'&&Math.abs(y-ground(x,z))<.24)add('shadow',x,y+.042,z,h*(key==='rock'?2.8:1.7));
     return true;
   }
   function patch(x,z,r,count){
@@ -113,6 +115,33 @@ export function undergrowth(world){
         }
       }
     }
+    // The bank's pebble line follows the same channel as the water mesh.
+    // Exclude every crossing and keep both sides of the ferry slip clear.
+    for(const s of [-1,1])for(let z=4;z<638;z+=.7+rng()*1.5){
+      const x=river(z)+s*(width(z)+.2);
+      if(nearRoad(x,z,7)||Math.abs(z-325)<6||blocked(x,ground(x,z),z,1))continue;
+      const bed=Math.sin(z*.22+s)+Math.cos(z*.067);
+      if(bed<-.6){
+        const size=.33+rng()*.58;
+        add('boulder_01',x,-size*.32,z,size,rng()*6);
+        continue;
+      }
+      for(let j=0;j<4;j++){
+        const a=x+s*(rng()**2*2.4+.17),b=z+rng()*1.54;
+        add(j?'grass_medium_02':'weed_plant_02',a,ground(a,b)-.07,b,.32+.6*rng(),rng()*6);
+      }
+      if(bed>.84)add('shrub_04',x+s*2.1,ground(x+s*2.1,z)-.12,z,.8+.82*rng(),rng()*6);
+    }
+    for(const [x,z,angle] of [[463,278,.28],[458,338,-.55],[495,352,-1.3],[460,409,1.76],
+        [351,174,-.57],[339,145,1.5],[376,151,.11],[379,127,-.84],[439,479,1.31],[65,498,.31]]){
+      const y=ground(x,z);
+      if(blocked(x,y,z,1.15)||water(x,z))continue;
+      add('dead_tree_trunk_02',x,y-.13,z,.78,angle);
+      for(let j=0;j<8;j++){
+        const a=x+rng()*3.4-1.7,b=z+rng()*2-1;
+        add(j%3?'fern':'weed_plant_02',a,ground(a,b)-.055,b,.34+.21*rng(),6*rng());
+      }
+    }
     // Dense, short-range ground cover along edges, away from lanes, stairs
     // and doorways. Seeded patches break up the meadows without a full grid.
     for(let i=0;i<240;i++){
@@ -137,6 +166,13 @@ export function undergrowth(world){
     }
     for(const {x,z,h} of trees){
       const y=ground(x,z);
+      if(h>10&&rng()<.7){
+        const a=x+rng()*3-1.5,b=z+rng()*2.5-1.25;
+        if(!blocked(a,ground(a,b),b,.22)&&!water(a,b)&&!nearRoad(a,b,6.7)){
+          add('shrub_04',a,ground(a,b)-.13,b,.66+rng()*.97,rng()*6.28);
+          if(rng()<.29)add('grass_medium_02',a+.62,ground(a+.62,b)-.05,b,.62,rng()*6);
+        }
+      }
       if(y<.1||y>68.8)add('shadow',x,y+.028,z,h*.58);
       if(y<.2&&h>12&&rng()<.22)add('pine_roots',x+.24,y-.057,z,.19+rng()*.09,rng()*6.28);
       if(rng()<.58)patch(x+1,z+1,2.2,7);
@@ -169,7 +205,7 @@ export function undergrowth(world){
       const geo=shadow?new T.PlaneGeometry().rotateX(-Math.PI/2):scanGeometry(key);
       const mesh=new T.InstancedMesh(geo,shadow?contactMaterial():fieldMaterial(detail?'bush':key),rows.length);
       mesh.name='pack/field/'+key;
-      mesh.castShadow=!shadow&&!['grass','grassB','tuft','bark','flower_ursinia','pine_roots'].includes(key);
+      mesh.castShadow=!shadow&&!['grass','grassB','tuft','bark','flower_ursinia','pine_roots','weed_plant_02','grass_medium_02'].includes(key);
       mesh.receiveShadow=!shadow;
       for(let i=0;i<rows.length;i++){
         const {x,y,z,size,angle}=rows[i];
@@ -208,7 +244,8 @@ export function meadow(world){
       const rand=random(Math.imul(i,73856093)^Math.imul(j,19349663));
       const x=2*(i+rand()),z=2*(j+rand()),r=Math.hypot(eye.x-x,eye.z-z);
       if(r>16||nearRoad(x,z,6.3)||water(x,z)||inMarket(x,z)||Math.abs(x-605)<24&&z>218||z<102&&x<318||
-         places.some(p=>Math.hypot(p.x-x,p.z-z)<p.radius)||
+         places.some(p=>Math.hypot(p.x-x,p.z-z)<11)||x>504&&x<590&&z>372&&z<505||
+         buildings.some(b=>Math.abs(x-b.x)<b.w/2+.75&&Math.abs(z-b.z)<b.d/2+1)||
          fields.some(([a,b,w,d])=>x>a-1&&x<a+w+1&&z>b-1&&z<b+d+1))continue;
       const scale=(.12+rand()*.25)*(1-T.MathUtils.smoothstep(r,11,16));
       const count=4+Math.floor(rand()*7);

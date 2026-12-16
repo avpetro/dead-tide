@@ -10,6 +10,9 @@ const sources={
   stone:'rock_moss_set_01',crate:'wooden_crate_01',barrel:'barrel_03'
 };
 export const equipment=new Set([
+  'dead_tree_trunk_02','grass_medium_02','shrub_04','weed_plant_02','power_box_01','fire_hydrant','metal_trash_can',
+  'concrete_road_barrier_02','modular_industrial_pipes_01','exterior_aircon_unit','painted_wooden_bench',
+  'industrial_caged_sconce','cement_bag','wooden_bookshelf_worn',
   'medical_box','metal_toolbox','ammo_box','metal_jerrycan_green','vintage_radio_transceiver',
   'portable_generator','hand_truck','industrial_storage_cart','metal_tool_chest','old_military_crate',
   'vintage_suitcase','pine_roots','rock_face_02','boulder_01','stone_fire_pit','flower_ursinia'
@@ -85,6 +88,12 @@ function soilMap(){
   const occlusion=light.getContext('2d');
   occlusion.fillStyle='white';occlusion.fillRect(0,0,2048,2048);
   occlusion.scale(3,3);
+  for(const tree of trees){
+    const r=tree.h*.41;
+    const grad=occlusion.createRadialGradient(tree.x,tree.z,.19,tree.x,tree.z,r);
+    grad.addColorStop(0,'rgba(0,0,0,.66)');grad.addColorStop(.33,'rgba(0,0,0,.29)');grad.addColorStop(1,'rgba(0,0,0,0)');
+    occlusion.fillStyle=grad;occlusion.fillRect(tree.x-r,tree.z-r,r*2,r*2);
+  }
   for(const b of buildings){
     for(let edge=3;edge>=0;edge--){
       const shade=69+edge*50;
@@ -152,10 +161,20 @@ const surfaceGLSL=`
 const bluffGLSL=`
   vec2 outerDistance=abs(terrainPosition.xz-320.)-320.;
   float edge=smoothstep(0.,35.,max(outerDistance.x,outerDistance.y));
-  float cliff=max(edge*.86,smoothstep(.17,.64,1.-surfaceAxis.y));
+  float grade=1.-surfaceAxis.y;
+  float cliff=max(edge*.75,smoothstep(.08,.42,grade));
+  float ridge=smoothstep(2.,39.,terrainPosition.y);
+  albedo*=mix(vec3(.84,.89,.94),vec3(.45,.63,.57),ridge);
+  float channel=13.+37.*sqrt(max(0.,1.-pow(abs((terrainPosition.z-121.)/86.),2.)));
+  float bank=abs(terrainPosition.x-479.-9.*sin((terrainPosition.z-320.)*.017))-channel;
+  if(bank<5.){
+    vec3 stone=texture2D(beach,terrainPosition.xz*.49).rgb;
+    float stony=1.-smoothstep(.64,3.7,bank+1.5*stone.r);
+    albedo=mix(albedo,stone*mix(.34,.91,smoothstep(.15,2.5,bank)),stony);
+  }
   if(cliff>.02){
-    vec3 stone=projectStone(loam,terrainPosition*.081,surfaceAxis);
-    albedo=mix(albedo,vec3(.68,.77,.79)*(.07+dot(stone,vec3(.47))),cliff);
+    vec3 stone=projectStone(scree,terrainPosition*.11,surfaceAxis);
+    albedo=mix(albedo,vec3(.49,.56,.54)*(.035+dot(stone,vec3(.33))),cliff);
   }`;
 const roadGLSL=`
   float paved=wear.b*2.;
@@ -165,7 +184,7 @@ const roadGLSL=`
   vec3 lane=vec3(.68,.57,.38)*max(0.,paved-1.);
   diffuseColor.rgb=mix(diffuseColor.rgb,surface*(.83+.63*albedo.g)+lane,cover);`;
 const terrainGLSL=`
-  uniform sampler2D soil,loam,loamNormal,loamArm,pavement,roadNormal,roadArm;
+  uniform sampler2D soil,loam,scree,beach,loamNormal,loamArm,pavement,roadNormal,roadArm;
   vec2 p=terrainPosition.xz;
   vec2 landUV=p*.164;
   // Height-dependent transition from scanned grass into exposed soil.
@@ -189,32 +208,65 @@ const terrainGLSL=`
 // Separate GLSL declarations from the main function.
 const split=terrainGLSL.indexOf('vec2 p=');
 const rain={value:0};
-export function rainfall(amount){rain.value=amount}
+// Project the fixed fixtures once. Separate street and roof irradiance
+// prevents lights along the skybridges from shining through the deck.
+const pools={value:null},dusk={value:0};
+export function bakeFixtures(fixtures){
+  if(pools.value)return;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='black';ctx.fillRect(0,0,1024,1024);
+  ctx.scale(1.5,1.5);ctx.globalCompositeOperation='lighter';
+  for(const {x,y,z,r} of fixtures){
+    if(y>14)continue;
+    const gradient=ctx.createRadialGradient(x,z,0,x,z,r);
+    const rgb=y>=8?'0,204,0':'241,0,0';
+    for(const [t,power] of [[0,1],[.22,.79],[.52,.29],[.8,.06],[1,0]])
+      gradient.addColorStop(t,'rgba('+rgb+','+power+')');
+    ctx.fillStyle=gradient;ctx.fillRect(x-r,z-r,2*r,2*r);
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.flipY=false;pools.value=map;
+}
+export function rainfall(amount,day=1){rain.value=amount;dusk.value=(1-day)**2}
 export function fieldMaterial(key){
   if(materials.has(key))return materials.get(key);
   const id=sources[key]||key,land=key==='grass_ground',prop=equipment.has(key)||['pendant','crate','barrel','grass','grassB','tuft','bush','rock','stone','fern','stump','bark'].includes(key);
-  const leaves=['flower_ursinia','grass','grassB','tuft','bush','fern'].includes(key);
+  const leaves=['shrub_04','grass_medium_02','weed_plant_02','flower_ursinia','grass','grassB','tuft','bush','fern'].includes(key);
   const map=fieldMap(id),normalMap=fieldMap(id,'-nh'),arm=fieldMap(id,'-arm');
   if(land||key==='asphalt')map.anisotropy=4;
   const m=new T.MeshStandardMaterial({map,normalMap,vertexColors:land,metalness:1,roughness:1,
     side:leaves?T.DoubleSide:T.FrontSide,alphaTest:leaves?.19:0});
-  if(leaves)m.emissive.setHex(0x1d210b);
-  if(key==='pendant'){
+  if(leaves)m.emissive.setHex(0x141e0e);
+  if(key==='pendant'||key==='industrial_caged_sconce'){
     m.emissiveMap=fieldMap(id+'-lit');m.emissiveMap.flipY=false;
     m.emissive.setHex(0xffcc86);m.emissiveIntensity=3;
   }
   m.normalScale.setScalar(land?.77:prop?.66:.86);
   if(prop)map.flipY=normalMap.flipY=arm.flipY=false;
 
-  const extra=land?{pavement:{value:fieldMap('asphalt_02')},roadNormal:{value:fieldMap('asphalt_02','-nh')},
+  const extra=land?{scree:{value:fieldMap('gray_rocks')},beach:{value:fieldMap('dry_river_pebbles')},pavement:{value:fieldMap('asphalt_02')},roadNormal:{value:fieldMap('asphalt_02','-nh')},
     roadArm:{value:fieldMap('asphalt_02','-arm')},soil:{value:soilMap()},loam:{value:fieldMap('forest_ground_04')},
     loamNormal:{value:fieldMap('forest_ground_04','-nh')},loamArm:{value:fieldMap('forest_ground_04','-arm')}}:key==='concrete'?{shelterMap:{value:soilMap()}}:{};
-  const scale={rough_linen:.93,asphalt:.18,concrete:.21,red_bricks_02:.285,grey_roof_01:.28,leafy_grass:.34,withered_grass:.62,iron:.36,distressed_painted_planks:.28}[key]||.37;
+  const scale={green_metal_rust:.44,concrete_moss:.26,gravel_ground_01:.46,factory_brick:.29,rough_linen:.93,asphalt:.18,concrete:.21,red_bricks_02:.285,grey_roof_01:.28,leafy_grass:.34,withered_grass:.62,iron:.36,distressed_painted_planks:.28}[key]||.37;
   m.customProgramCacheKey=()=>'field/'+(prop?'scan':key);
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,extra,{channels:{value:arm},weather:rain});
     const architecture=!land&&!prop;
-    const declarations=land?terrainGLSL.slice(0,split):key==='concrete'?'uniform sampler2D shelterMap;':'';
+    // Evaluate terrain at the mesh vertices to leave headroom for PBR
+    // texture units. Long walls and decks sample per pixel instead.
+    if(!prop)Object.assign(s.uniforms,{pools,dusk});
+    const declaration=land?'varying float lampEnergy;':architecture?'uniform sampler2D pools;':'';
+    const warm=prop?'':`
+      if(dusk>.001){
+        ${land?'float power=lampEnergy;':`
+        vec2 radiance=texture2D(pools,terrainPosition.xz*(3./2048.)).rg;
+        float power=mix(radiance.r,radiance.g,smoothstep(4.,7.,terrainPosition.y))
+                    *(1.-smoothstep(9.,13.,terrainPosition.y));`}
+        totalEmissiveRadiance+=dusk*power*vec3(1.,.48,.145)*(.055+2.9*diffuseColor.rgb);
+      }`;
+    const declarations='uniform float dusk;'+declaration+(land?terrainGLSL.slice(0,split):key==='concrete'?'uniform sampler2D shelterMap;':'');
     const shelter=key==='concrete'?`
       float roof=texture2D(shelterMap,terrainPosition.xz*(3./2048.)).g;
       diffuseColor.rgb*=mix(1.,roof,smoothstep(.8,1.,surfaceAxis.y)*(1.-smoothstep(.2,.6,terrainPosition.y)));
@@ -233,6 +285,8 @@ export function fieldMaterial(key){
       surfaceAxis=normal;
       vNormalMapUv=position.xz*.164;`:'';
     s.vertexShader='varying vec3 terrainPosition,surfaceAxis,surfacePoint;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n'+project);
+    if(land)s.vertexShader='uniform sampler2D pools; varying float lampEnergy;\n'+s.vertexShader
+      .replace('terrainPosition=position;','terrainPosition=position;lampEnergy=texture2D(pools,position.xz*(3./2048.)).r;');
     const simple=s.fragmentShader.includes('#define LAMBERT');
     const body=land?terrainGLSL.slice(split):prop?`
       #include <map_fragment>
@@ -272,11 +326,11 @@ export function fieldMaterial(key){
         diffuseColor.rgb*=scan*${key==='distressed_painted_planks'?'2.35':key==='asphalt'?'1.24':key==='timber'?'1.76':'1.12'}*
           mix(.58,1.,texture2D(channels,vMapUv).r)*(1.-.25*mud);`;
       s.fragmentShader=surfaceGLSL+declarations+'\n'+s.fragmentShader
-        .replace('#include <map_fragment>',albedo+shelter+'\n diffuseColor.rgb*=1.-weather*.15;');
+        .replace('#include <map_fragment>',albedo+shelter+warm+'\n diffuseColor.rgb*=1.-weather*.15;');
       return;
     }
     s.fragmentShader=surfaceGLSL+declarations+'\n'+s.fragmentShader
-      .replace('#include <map_fragment>',body+shelter+(leaves?'\n diffuseColor.rgb*=1.5;':'')+'\n diffuseColor.rgb*=1.-weather*.15;')
+      .replace('#include <map_fragment>',body+shelter+warm+(leaves?'\n diffuseColor.rgb*=1.5;':'')+'\n diffuseColor.rgb*=1.-weather*.15;')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(arm.g*(1.-weather*.44),.21,1.);')
       .replace('#include <metalnessmap_fragment>','float metalnessFactor=arm.b;')
       .replace('#include <normal_fragment_maps>',`

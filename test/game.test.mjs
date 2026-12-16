@@ -46,7 +46,12 @@ test('the packaged client plays an active wave with four seats and one quiet con
   // Verify every streamed scan and the floating-point environment probe.
   const field=JSON.parse(served.match(/window\.fieldArt=(.+);/)[1]);
   for(const [name,url] of Object.entries(field)){
-    if(name==='models.bin')continue;
+    // Synchronous scene geometry must be ready when the first match starts.
+    if(['models.bin','cascades.bin','stem.bin'].includes(name)){
+      const source=readFileSync('assets/field/'+name);
+      assert.equal(url,'data:application/octet-stream;base64,'+source.toString('base64'));
+      continue;
+    }
     assert.match(url,/^\.\/field\/[\w.-]+-[a-f0-9]{12}\.(bin|webp)$/);
     urls.add(url);
   }

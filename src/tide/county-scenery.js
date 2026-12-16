@@ -1,8 +1,10 @@
+import {countyRiver} from 'tide/river-view.js';
+import {mountains,ridgeLod,firStem,firCrown,firMaterial} from 'tide/county-vista.js';
 import {center,spacing,segments} from 'tide/highlands.js';
 import {districts} from 'tide/county-districts.js';
 import {relays} from 'tide/lantern.js';
 import {indoorProps,district,festival} from 'tide/lantern-view.js';
-import {fieldMaterial,fieldMap} from 'tide/field-materials.js';
+import {fieldMaterial,fieldMap,bakeFixtures} from 'tide/field-materials.js';
 import {undergrowth,meadow} from 'tide/field-props.js';
 import * as T from 'three';
 import {sceneryBatches,tiledSurface} from 'tide/county-batches.js';
@@ -32,7 +34,7 @@ function furrow(){
 geometries.furrow=furrow();
 const matCache=new Map();
 function material(key){
-  if(['leafy_grass','withered_grass','asphalt','iron','concrete','dark_paneled_wood','timber','red_bricks_02','distressed_painted_planks','grey_roof_01','mud_forest'].includes(key))return fieldMaterial(key);
+  if(['leafy_grass','withered_grass','asphalt','iron','concrete','dark_paneled_wood','timber','red_bricks_02','distressed_painted_planks','grey_roof_01','mud_forest','concrete_moss','green_metal_rust','gravel_ground_01','factory_brick','dry_river_pebbles'].includes(key))return fieldMaterial(key);
   if(key==='glass'||key==='litGlass'){
     if(!matCache.has(key)){
       const lit=key==='litGlass';
@@ -87,6 +89,7 @@ export function batch(root){
   const sources=new Map(),tmp=new T.Object3D();
   function part(kind,x,y,z,w,h,d,c,rx=0,ry=0,rz=0,tex=''){
     if(!tex&&(c===timber||c===cream))tex=c===timber?'timber':'distressed_painted_planks';
+    if(!tex&&(c===0x384548||c===metal||c===0x895538))tex=c===0x895538?'timber':'green_metal_rust';
     if(!tex&&c===0x25404a)tex='glass';
     if(!tex&&c===0x4a6c78)tex='glass';
     const id=kind+tex;
@@ -96,6 +99,7 @@ export function batch(root){
     const tint=new T.Color(c);
     if(tex==='asphalt')tint.setHex(0xc6c7c9);
     if(tex==='iron'||tex==='grey_roof_01'||tex==='red_bricks_02')tint.lerp(new T.Color(0xffffff),tex==='red_bricks_02'?.23:.58);
+    if(tex==='green_metal_rust')tint.lerp(new T.Color(0xddd7ca),.58);
     if(tex==='leafy_grass')tint.multiplyScalar(1.34);
     if(tex==='timber'||tex==='distressed_painted_planks')tint.lerp(new T.Color(0xffdfc2),tex==='timber'?.21:.09);
     sources.get(id).items.push([tmp.matrix.clone(),tint]);
@@ -129,87 +133,13 @@ function landscape(scene,sky){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
   const land=new T.Mesh(geo,fieldMaterial('grass_ground'));
   land.receiveShadow=true;scene.add(land);
-  const riverMesh=new T.BufferGeometry(),coords=[],indices=[],uv=[];
-  for(let i=0;i<=212;i++){
-    const z=i*5-50;
-    for(const a of [-1,1]){
-      const x=river(z)+a*(width(z)+2);
-      coords.push(x,.014,z);uv.push(x/17,z/8);
-    }
-    if(i){const k=2*i;indices.push(k-2,k,k-1,k-1,k,k+1)}
-  }
-  riverMesh.setAttribute('position',new T.Float32BufferAttribute(coords,3));riverMesh.setIndex(indices);riverMesh.computeVertexNormals();
-  riverMesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const ripple=new T.TextureLoader().load(window.art.NormalGL);
-  ripple.wrapS=ripple.wrapT=T.RepeatWrapping;
-  const surface=new T.MeshPhongMaterial({color:0x215561,specular:0xe2c494,shininess:42,normalMap:ripple});
-  surface.normalScale.set(.52,.38);
-  // Reflect the existing panorama into the ripples. No extra scene pass.
-  const tide={value:0},skylight={value:1};
-  surface.onBeforeCompile=s=>{
-    s.uniforms.panorama={value:sky};s.uniforms.flow=tide;s.uniforms.skylight=skylight;
-    s.fragmentShader='uniform sampler2D panorama;uniform float flow,skylight;\n'+s.fragmentShader
-    .replace('#include <normal_fragment_maps>',`
-      vec2 ripple=texture2D(normalMap,vNormalMapUv+flow*vec2(.012,.017)).xy+
-        texture2D(normalMap,vNormalMapUv.yx*vec2(1.48,1.17)+flow*vec2(-.011,.022)).yx-1.;
-      normal=normalize(tbn*vec3(ripple*.87,1.));`)
-    .replace('#include <opaque_fragment>',`
-      vec3 eye=normalize(vViewPosition);
-      vec3 reflected=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-      reflected.y=abs(reflected.y);
-      vec3 cloud=texture2D(panorama,equirectUv(reflected)).rgb;
-      vec3 glint=cloud*cloud/max(vec3(.09),1.-cloud*cloud);
-      float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),3.);
-      float facing=1.-smoothstep(.0,.23,reflected.y);
-      glint=mix(glint,vec3(.15,.24,.29),.67*facing);
-      outgoingLight=mix(outgoingLight,glint*skylight*.62,.095+.77*fresnel);
-      #include <opaque_fragment>`);
-  };
-  const lake=new T.Mesh(riverMesh,surface);
-  scene.add(lake);
+  const lake=countyRiver(scene,sky),riverMesh=lake.geometry;
   const {box,part,finish}=batch(scene);
   for(const {x,z,w,d} of buildings){
     box(x,.024,z,w,.09,d,0xcdbda8,0,0,0,'concrete');
   }
 
-  // Three concentric folded ridges. Atmospheric colour is baked per
-  // vertex so the whole horizon doesn't flatten into the fog colour.
-  const verts=[],faces=[],paint=[];
-  for(let band=0;band<3;band++){
-    const N=544,levels=6,start=verts.length/3;
-    for(let i=0;i<N;i++){
-      const a=2*PI*i/N,t=a+band*.82;
-      const ridge=(102+band*148)*(1+.25*Math.cos(5*t)+.2*Math.sin(9*t)+.06*Math.sin(36*t)+rng()*.096);
-      for(let j=0;j<levels;j++){
-        const f=j/(levels-1),r=708+band*355+178*f+65*Math.cos(t*25)+rng()*18;
-        const y=-63+(ridge+63)*f;
-        verts.push(center+r*Math.sin(a),y,center+r*Math.cos(a));
-        const c=new T.Color([0x496764,0x758c99,0xa7bed0][band]);
-        c.lerp(new T.Color(0xb9cace),.37*(1-f)).multiplyScalar(.84+.12*Math.sin(t*55)+.15*rng());
-        if(y>435+rng()*80)c.lerp(new T.Color(0xfce4d9),.82);
-        paint.push(c.r,c.g,c.b);
-        if(j){const k=start+i*levels+j,l=start+((i+1)%N)*levels+j;faces.push(k-1,l-1,k,k,l-1,l)}
-      }
-    }
-  }
-  const peaks=new T.BufferGeometry();
-  peaks.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-  peaks.setAttribute('color',new T.Float32BufferAttribute(paint,3));peaks.setIndex(faces);
-  const ridge=new T.Mesh(peaks,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,fog:false}));
-  // Fade the bottom of the mountain layers into the same horizon as the
-  // tree impostors. Without that blend distant trees appear as white cuts.
-  const haze={value:new T.Color()};
-  ridge.material.onBeforeCompile=s=>{
-    s.uniforms.haze=haze;
-    s.vertexShader='varying float hazeWeight;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      hazeWeight=1.-smoothstep(0.,164.,position.y);
-    `);
-    s.fragmentShader='varying float hazeWeight;uniform vec3 haze;\n'+s.fragmentShader
-      .replace('#include <fog_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,hazeWeight);');
-  };
-  ridge.userData.haze=haze;
-  ridge.name='County ridgeline';scene.add(ridge);
+  const ridge=mountains();scene.add(ridge);
   // Pavement follows the terrain in the land shader. Only bridge
   // decks need separate geometry over the recessed riverbed.
   for(const z of bridges){
@@ -248,11 +178,14 @@ function landscape(scene,sky){
   finish(false);
   // Fill foreground depth before the full-screen grass and the horizon.
   land.renderOrder=2;lake.renderOrder=1;ridge.renderOrder=3;
-  const surfaces=[tiledSurface(land,54),tiledSurface(ridge,270),tiledSurface(lake,54)];
-  return (frustum,time,day,local)=>{
-    surfaces[0](local);surfaces[1](frustum);surfaces[2](local);
+  const full=ridge.geometry,coarse=ridgeLod(full);
+  const groundTiles=tiledSurface(land,54),waterTiles=tiledSurface(lake,54);
+  const skyline=tiledSurface(ridge,270),horizon=tiledSurface({geometry:coarse},270);
+  return (frustum,local,lite)=>{
+    ridge.geometry=lite?coarse:full;
+    groundTiles(local);waterTiles(local);
+    (lite?horizon:skyline)(frustum);
     const visible=riverMesh.drawRange.count>0;
-    if(visible){tide.value=time;skylight.value=.065+day*.96}
     return visible;
   };
 }
@@ -264,16 +197,19 @@ function grove(root,items,detail=false){
     const name='botany-'+(fall?'elm':'fir')+(detail?'':'-far');
     if(!rows.length)continue;
     for(const leaf of [false,true]){
-      const geo=districtMesh(name+(leaf?'-leaves':'-wood'));
-      const mesh=new T.InstancedMesh(geo,leaf?foliage:bark,rows.length);
+      const geo=fall?districtMesh(name+(leaf?'-leaves':'-wood')):leaf?firCrown():firStem();
+      const mesh=new T.InstancedMesh(geo,leaf?(fall?foliage:firMaterial()):bark,rows.length);
       mesh.castShadow=mesh.receiveShadow=true;
       rows.forEach(({x,z,h},i)=>{
         tr.position.set(x,ground(x,z)-.13,z);
-        tr.scale.setScalar(h/geo.boundingBox.max.y);
-        if(!leaf)tr.scale.multiplyScalar(geo.boundingBox.max.y/districtMesh(name+'-leaves').boundingBox.max.y);
+        tr.scale.setScalar(h/(fall?districtMesh(name+'-leaves').boundingBox.max.y:18.85));
+        if(!fall){
+          const spread=1.27+.24*Math.sin(z*1.8);
+          tr.scale.x*=spread;tr.scale.z*=spread;
+        }
         tr.rotation.y=x*.84;tr.updateMatrix();
         mesh.setMatrixAt(i,tr.matrix);
-        mesh.setColorAt(i,new T.Color(leaf?fall?0xffb646:0xb1ccac:0xc7b49b));
+        mesh.setColorAt(i,new T.Color(leaf?fall?0xe8a34e:0xcddad9:0xc7b49b));
       });
       mesh.computeBoundingSphere();root.add(mesh);
     }
@@ -393,7 +329,7 @@ function forest(scene,renderer){
     ready=true;
   }
   return (day,lite)=>{
-    if(!ready&&foliage.map.image?.width)bake();
+    if(!ready&&foliage.map.image?.width&&firMaterial().map.image?.width>1)bake();
     cut.value=ready?(lite?62:96):1e6;
     mat.color.setScalar(.19+.66*day);
     return ready;
@@ -404,8 +340,10 @@ function construction(scene){
   for(const group of clutter)scene.add(group);
   const b=batch(scene),{part,box,beam}=b;
   const rng=random(867);
-  const accents=[],scans=undergrowth(scene);
+  const accents=[],fixtures=[],scans=undergrowth(scene);
   const prop=(key,x,y,z,h,r=0)=>{
+    if(key==='streetlamp'||key==='pendant'||key==='industrial_caged_sconce')
+      fixtures.push({x,y:y+h*.84,z,r:key==='streetlamp'?8:5.3});
     if(key==='oakFall'||key==='pine')accents.push({x,z,h,fall:key==='oakFall'});
     else{
       let ix=0;
@@ -414,6 +352,7 @@ function construction(scene){
     }
   };
   const lamp=(x,y,z,w=.22,h=.31)=>{
+    fixtures.push({x,y,z,r:Math.min(6,2.1+w*5)});
     part('lens',x,y,z,w,h,w,0xffd693,0,0,0,'light');
     part('round',x,y+.44*h,z,w*.66,h*.38,w*.66,metal);
   };
@@ -579,7 +518,23 @@ function construction(scene){
     }
   }
   for(const a of decks){
-    box(a.x,a.y-.12,a.z,a.w,.23,a.d,a.y===8?0x8c674a:0xe2d9cf,0,0,0,'dark_paneled_wood');
+    const {x,y,z,w,d}=a,length=Math.max(w,d),width=Math.min(w,d);
+    if(width>4.1||length<20){
+      box(x,y-.12,z,w,.23,d,y===8?0x8c674a:0xe2d9cf,0,0,0,'dark_paneled_wood');
+      continue;
+    }
+    // Recess the bearer without changing the continuous walkable surface.
+    box(x,y-.158,z,w,.154,d,0x372a23,0,0,0,'timber');
+    const n=Math.ceil(length/.32),pitch=length/n;
+    const tones=[0xba987c,0xa68770,0xc5ae8a,0xad8665,0xaa8e70];
+    for(let i=0;i<n;i++){
+      const along=(i+.5)*pitch-length/2,px=x+(w>d?along:0),pz=z+(w>d?0:along);
+      box(px,y-.043,pz,pitch-.013,.082,width,tones[(i*i+i*3+Math.floor(i/7))%tones.length],0,w>d?0:PI/2,0,'timber');
+      if(i%3===1)for(const sign of [-1,1]){
+        const edge=sign*(width/2-.27);
+        part('round',px+(w>d?0:edge),y-.001,pz+(w>d?edge:0),.054,.009,.054,metal);
+      }
+    }
   }
   for(const {x,y,z,w,d} of guards){
     if(y===8&&Math.max(w,d)>=30)continue; // suspension bridges have cable rails
@@ -734,6 +689,7 @@ function construction(scene){
   for(const [x,z] of [[283,467],[280,464],[318,450],[315,479],[276,463],[318,446],[289,442],[305,440]]){
     prop('bush',x,.12,z,1.65,1.4);prop('fern',x-1,.14,z-.4,.34);
   }
+  bakeFixtures(fixtures);
   scans.finish();grove(scene,accents,true);
   b.finish();
   // The canvas pack comes with solid vertex colours but no UVs. Project
@@ -774,7 +730,7 @@ export function buildWorld(scene,renderer,sky){
     local.copy(frustum);
     local.planes[4].constant=far-local.planes[4].normal.dot(eye);
     row(eye,local,shadow,lite,day,signal);
-    sites(eye);meadowBlades(eye,lite);const waterVisible=surfaces(frustum,time,day,local);
+    sites(eye);meadowBlades(eye,lite);const waterVisible=surfaces(frustum,local,lite);
     batches(local,shadow,mask,eye,woods(day,lite),lite);
     return waterVisible&&Math.abs(eye.x-river(eye.z))<width(eye.z)+85;
   };
