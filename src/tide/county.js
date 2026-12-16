@@ -1,4 +1,5 @@
 import {market,relays,inMarket,routeMarker} from 'tide/lantern.js';
+import {streamFleet} from 'tide/field-fleet.js';
 import {warmArcade} from 'tide/lantern-view.js';
 import {streamField} from 'tide/field-materials.js';
 import {warmLight} from 'tide/field-light.js';
@@ -16,7 +17,7 @@ import {setAudio,sound} from 'tide/audio.js';
 const $=id=>document.getElementById(id);
 let warm;
 export function prepareField(){
-  return warm??=Promise.all([warmArcade(),Promise.race([Promise.allSettled([streamField(),warmLight()]),new Promise(resolve=>setTimeout(resolve,5000))])]);
+  return warm??=Promise.all([warmArcade(),streamFleet(),Promise.race([Promise.allSettled([streamField(),warmLight()]),new Promise(resolve=>setTimeout(resolve,5000))])]);
 }
 
 // The main client owns all navigation, preferences, customization and
@@ -28,12 +29,13 @@ document.body.insertAdjacentHTML('beforeend',
   '<div id="cHUD" hidden><canvas id="cMarks"></canvas><div id="cInfo"></div><div id="cHealth"></div><div id="cGear"></div><div id="cCompass"></div><div id="cSquad"></div>'+
   '<div id="cPrompt"></div><div id="cNote"></div><div id="cCross"></div><div id="cHelp"></div><canvas id="cMini" width="300" height="300"></canvas></div>'+
   '<div id="cMap" hidden><canvas id="cAtlas" width="1000" height="1000"></canvas><aside><h2 id="cRegion">Blackpine County</h2>'+
-  '<p>640 × 640 m · Tap a destination. Red dots show infected and gold dots show vehicles.</p><button id="cSignal">Last Light · Lantern Row</button>'+
+  '<p>640 × 640 m · Tap a destination. Red dots show infected, green crosses mark supplies and gold dots show vehicles.</p><button id="cSignal">Last Light · Lantern Row</button>'+
   places.map((s,i)=>'<button data-site="'+i+'">'+s.name+'</button>').join('')+
   '<button id="cCall" hidden></button><button id="cReturn">Return to game</button></aside></div>');
 const canvas=$('cv'),keys=new Set(),drawMap=atlas($('cAtlas'),$('cMini'));
 let crouched=false,closing=false,lastRoom='';
 let g,p,id,view,socket,playing=false,mode='start',yaw=0,pitch=0,look=0,seat=-1,fire=false,aim=false,edges={},mark=null;
+let mount;
 let pingAt=-Infinity,nonce=0,ping;
 let last=0,seq=0,pending=[],fps=0,frameMs=0,frames=0,hud=0,clock=0,ratio=1,frameID;
 // Sample movement and send input independently of slow GPU frames, as
@@ -195,6 +197,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(bindings.resolve(e.code)));
 function syncSeat(){
+  if(mount!==p.mount){mount=p.mount;yaw=p.yaw;pitch=p.pitch}
+  if(mount!=null){yaw=p.yaw;pitch=p.pitch}
   if(p.seat!==seat){
     seat=p.seat;look=0;crouched=false;yaw=p.yaw;pitch=p.pitch;
   }
@@ -248,13 +252,16 @@ function ui(){
   }
   draw($('cHealth'),'<b>'+Math.ceil(p.hp)+' HP</b>'+keyLabel('H')+'  Heal · '+g.stock+' supplies &nbsp; '+keyLabel('T')+'  '+fieldKits[p.kit].name+(p.kitAt>g.time?' '+Math.ceil(p.kitAt-g.time)+'s':'')+'<i style="width:'+p.hp+'%"></i>');
   text('cSquad',(socket?'CO-OP':'SOLO')+(prefs.showFPS&&fps?' · '+fps+' FPS'+(socket&&ping!=null?' · '+ping+' ms':'')+'\n'+canvas.width+' × '+canvas.height+' · '+frameMs+' ms/frame':'')+'\n'+g.players.filter(a=>a!==p).map(a=>a.name+(a.bot&&a.job?' · '+a.job:'')+'  '+(a.down?'DOWN':Math.ceil(a.hp)+' HP')).join('\n'));
-  const weapon=v?fleet[v.kind]:p.reload?'Reloading':'Jackal · '+p.ammo+' / 36';
-  draw($('cGear'),'<b>'+weapon+'</b>'+(v?Math.round(Math.abs(v.speed)*3.6)+' km/h · '+Math.ceil(v.fuel)+'% fuel · '+Math.round(v.hp)+'% body'+(flying(v)?'<br>'+Math.round(v.y-ground(p.x,p.z))+' m above ground':''):keyLabel('R')+' Reload · RMB Aim'));
+  const weapon=p.mount!=null?'Window sentry':v?(v.burning?'ON FIRE · '+fleet[v.kind]:fleet[v.kind]):p.reload?'Reloading':'Jackal · '+p.ammo+' / 36';
+  draw($('cGear'),'<b>'+weapon+'</b>'+(v?Math.round(Math.abs(v.speed)*3.6)+' km/h · '+Math.ceil(v.fuel)+'% fuel · '+Math.round(v.hp)+'% body'+(flying(v)?'<br>'+Math.round(v.y-ground(p.x,p.z))+' m above ground':''):p.mount!=null?'Mounted · Move to leave':keyLabel('R')+' Reload · RMB Aim'));
   const d=distance(mark,p),a1=Math.atan2(mark.x-p.x,p.z-mark.z)-yaw,delta=Math.atan2(Math.sin(a1),Math.cos(a1));
   const arrow=Math.abs(delta)<.24?'◆':delta>0?'→':'←';
   if(!g.rescue&&mark?.until)mark=nearest(g.sites,p,s=>!s.level)||near;
   text('cCompass',arrow+' '+mark.name+' · '+Math.round(d)+' m');
-  const prompt=p.down?'Respawn in '+Math.ceil(p.down)+' s':p.climb?stairs[p.climb.ix].label:v?'':a?keyLabel('E')+'  '+a.label:'';
+  const stairsLabel=p.climb&&stairs[p.climb.ix].label;
+  const climbing=stairsLabel==='Skybridge'&&p.climb.t<2?
+    (p.climb.stop?'Stopping at refuge':keyLabel('E')+'  Stop at refuge'):stairsLabel;
+  const prompt=p.down?'Respawn in '+Math.ceil(p.down)+' s':p.climb?climbing:v?'':a?keyLabel('E')+'  '+a.label:'';
   $('cPrompt').hidden=!prompt;text('cPrompt',prompt);
   const [left,right,top,bottom]=expeditions[g.mode].bounds;
   const edge=Math.min(p.x-left,right-p.x,p.z-top,bottom-p.z);

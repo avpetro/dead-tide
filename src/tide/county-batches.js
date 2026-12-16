@@ -50,7 +50,7 @@ export function sceneryBatches(scene){
     if(!group)groups.set(id,group={geometry,material,castShadow,name:source.name,tiles:[],size:0});
     if(!geometry.boundingBox)geometry.computeBoundingBox();
     const layer=source.parent.userData.trees?1:source.name==='County treeline'?2:0;
-    const local=new Map(),span=layer?32:source.name.startsWith('pack/')?12:36;
+    const local=new Map(),span=layer?16:source.name.startsWith('pack/')?12:36;
     for(let i=0;i<source.count;i++){
       source.getMatrixAt(i,mat);
       box.copy(geometry.boundingBox).applyMatrix4(mat).getCenter(center);
@@ -90,8 +90,11 @@ export function sceneryBatches(scene){
       for(const t of tiles){
         let active=t.parent.visible;
         if(t.layer){
-          const close=(t.x-eye.x)**2+(t.z-eye.z)**2<(lite?78:105)**2;
-          active=t.layer===1?close:ready&&!close;
+          // A 16 m tile can extend 11.32 m beyond its centre. Both
+          // representations cover the transition band for every tree.
+          const d=(t.x-eye.x)**2+(t.z-eye.z)**2;
+          const cut=lite?62:96;
+          active=t.layer===1?!ready||d<(cut+25)**2:ready&&d>(cut-25)**2;
         }else if(t.parent.userData.range){
           const r=t.parent.userData.range;
           const range=lite?(r<65?r*.33:r*.7):r;
@@ -137,7 +140,8 @@ export function wallMask(walls){
       a.alongX=alongX;a.x=eye.x;a.z=eye.z;a.y=eye.y;
       a.sign=Math.sign(d);a.distance=r+.02;
       a.left=(center-half)/r;a.right=(center+half)/r;
-      a.bottom=(.02-eye.y)/r;a.top=(wall.h-.02-eye.y)/r;
+      const base=wall.base||0;
+      a.bottom=(base+.02-eye.y)/r;a.top=(base+wall.h-.02-eye.y)/r;
     }
   }
   function hidden({min,max}){

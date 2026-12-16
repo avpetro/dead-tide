@@ -1,7 +1,7 @@
 {
   "license": "CC0-1.0",
   "terms": "https://polyhaven.com/license",
-  "attribution": "No attribution required. Artist credits retained in this manifest and CREDITS.md.",
+  "attribution": "For Poly Haven assets, no attribution required. Artist credits retained here and in CREDITS.md. Other collections have their own license entries.",
   "assets": {
     "farm_field": {
       "url": "https://polyhaven.com/a/farm_field",
@@ -917,5 +917,57 @@
       "carriage-flatbed"
     ],
     "output": "src/tide/rolling-stock.js"
+  },
+  "fleet": {
+    "name": "Scenario 3D Collection",
+    "author": "Scenario",
+    "url": "https://huggingface.co/datasets/scenario-labs/3d-collection",
+    "license": "CC-BY-4.0",
+    "terms": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Credit Scenario. All five source assets are AI-generated.",
+    "changes": "Scaled and optimized in Blender, repainted materials, separated moving parts, packed textures and converted to the game mesh format.",
+    "sources": {
+      "pickup": {
+        "url": "https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/ce679cb83f448b83/b0017be18600cc99.glb",
+        "sha256": "aa922da57516854a99122801e0fab9ca83ac79bcb1dfa8e1065c39315c3929b7",
+        "output": [
+          "fleet-pickup.bin"
+        ]
+      },
+      "rig": {
+        "url": "https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/scenario_asset_4YWk35DpeD2y7Lwg6DmwiKTV/output.glb",
+        "sha256": "52fa9e58464f458f7c7ebf48c968e5d74063fcc2260964fb9a6f1f3de660189c",
+        "output": [
+          "fleet-rig-arm.webp",
+          "fleet-rig-nh.webp",
+          "fleet-rig.bin",
+          "fleet-rig.webp"
+        ]
+      },
+      "tractor": {
+        "url": "https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/scenario_asset_wjH1Lv27sKywb67GEzZk7fWb/output.glb",
+        "sha256": "149b52884ff8eac01398ecdf9a1ed32a0d841e2db1708abdcd07fe4219847fde",
+        "output": [
+          "fleet-tractor-arm.webp",
+          "fleet-tractor-nh.webp",
+          "fleet-tractor.bin",
+          "fleet-tractor.webp"
+        ]
+      },
+      "boat": {
+        "url": "https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/c908eeca2605ca5a/d646af767b201652.glb",
+        "sha256": "400c5e6d8cc1e37a7e23bce93cdb3da57f621a6a7e51f7e4c8f4c875ec53e4bd",
+        "output": [
+          "fleet-boat.bin"
+        ]
+      },
+      "plane": {
+        "url": "https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/ebf4cd5d64512d0f/24684a129421fdb1.glb",
+        "sha256": "c0f066e6cbba068d3f94e3714aee6fbd5e1b4bdd058b409f169ba103c00e9971",
+        "output": [
+          "fleet-plane.bin"
+        ]
+      }
+    }
   }
 }

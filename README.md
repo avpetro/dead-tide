@@ -1,4 +1,4 @@
-# Dead Tide v2.5
+# Dead Tide v2.6
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -8,7 +8,13 @@ A first-person survival game for up to five players. Explore Blackpine County, d
 
 **Alpha · Under construction**. Select **Solo + bots** or **Play co-op** to see all nine maps. The Blackpine County shortcut opens the same map picker. Use the regular settings, support kits, locker and pause screen.
 
-**New in v2.5** · [Field plans and in-game views](docs/field-v25/). The rebuilt county covers 640 × 640 m. Two standalone missions use smaller playable areas of the same world. [Last Train](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=rail) requires two switches, a 25-second platform defense and boarding the evacuation train. In [Highwater](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=spans), reach three families across six connected rooftops and guard the rooftop beacon for 25 seconds. Press **E** at each objective. Infected can follow you up the stairs.
+**New in v2.6** · [See the county in game](docs/field-v26/). Millbrook has six two-storey refuges, each with two usable window posts. Enter at street level or turn into the upstairs doorway at the first landing. Use **E** at a post, then move or press **E** to leave it. The infected can follow you inside. Nine smaller houses elsewhere in the county also have accessible interiors.
+
+Green-banded crates refill ammo, restore up to 20 health and give four supplies. The 32 marked supply stations restock every minute. The other 48 caches take three minutes. Use **M** to find a station.
+
+Infected can wreck a vehicle. Smoke starts at 55% body health and fire at 25%. Repair with **B** for two supplies or get out before it explodes. At a claimed radio, **B** recovers wrecks and recalls parked vehicles. Five [vehicle models](CREDITS.md#blackpine-vehicles) now use optimized meshes from Scenario.
+
+**Introduced in v2.5** · [Field plans and in-game views](docs/field-v25/). The rebuilt county covers 640 × 640 m. Two standalone missions use smaller playable areas of the same world. [Last Train](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=rail) requires two switches, a 25-second platform defense and boarding the evacuation train. In [Highwater](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=spans), reach three families across six connected rooftops and guard the rooftop beacon for 25 seconds. Press **E** at each objective. Infected can follow you up the stairs.
 
 The street reuses the Amazon Lumberyard Bistro exterior. The county interiors now include furniture from four AWS RoboMaker environments. See [asset permissions](CREDITS.md#lantern-row-and-county-interiors) and [the offline converter](tools/lantern/).
 
@@ -16,7 +22,7 @@ Version 2.3 added [scanned scenery and HDR lighting](docs/field-rendering.md). [
 
 **County view distance** controls the range at ground level. Automatic follows the graphics preset. Choose a shorter distance to reduce the number of objects drawn on slower devices. Haze blends the horizon into the mountains, visibility increases at altitude and storms shorten the view.
 
-Look for yellow stripes at the bottom of exterior stairs. Walk up with the movement keys and turn at each flat landing. Press **E** near either end to ride the full route automatically.
+Look for yellow stripes at the bottom of exterior stairs. Walk up with the movement keys and turn at each flat landing. Press **E** near either end to ride the full route automatically. At a Skybridge, press **E** again before the first landing to stop beside the upstairs entrance.
 
 [Enter Blackpine County](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) and choose your starting location. Lantern Row is the default. All three field maps are session-only. Leaving a solo run ends it. Public rooms close when the last human leaves. Settings and arena records remain separate. The client ignores retired local county slots.
 
@@ -26,7 +32,7 @@ Approach the radio table with three yellow stripes. Press **E** to claim a shelt
 |---|---|
 | Lantern Row | Split up to collect the kits and restore power. Regroup at the arch and follow the lanterns to Linden Square. |
 | Hollis Farm | Claim the courtyard, climb the silo and drive the yellow pickup through the south gate. A tractor and a harvester are nearby. |
-| Millbrook | Follow the yellow stairs to the top of the houses. Six skybridges form a loop around the neighborhood. |
+| Millbrook | Hold the upstairs windows or follow the yellow stairs to the rooftops. Six skybridges form a loop around the neighborhood. |
 | Kestrel Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
 | Pine Ridge Lookout | Climb the fire tower for a view across the river. Ride the quad back down the ridge. |
 | Ferry Market | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |

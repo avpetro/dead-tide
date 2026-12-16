@@ -1,7 +1,7 @@
 import {spans,tasks,expeditions} from 'tide/expeditions.js';
 import {rowBounds} from 'tide/row-bounds.js';
 import {market,origin,relays} from 'tide/lantern.js';
-import {size,places,river,width,roads,fields,trees,buildings,ground,lots} from 'tide/county-land.js';
+import {size,places,river,width,roads,fields,trees,buildings,ground,lots,caches} from 'tide/county-land.js';
 export function atlas(full,mini){
   const layer=document.createElement('canvas');
   layer.width=layer.height=1200;
@@ -9,7 +9,7 @@ export function atlas(full,mini){
   ctx.scale(1200/size,1200/size);
   ctx.fillStyle='#536246';ctx.fillRect(0,0,size,size);
   for(const tree of trees){
-    ctx.fillStyle=tree.fall?'#946536':'#284636';ctx.fillRect(tree.x-7,tree.z-7,15,15);
+    ctx.fillStyle=tree.fall?'#946536':'#284636';ctx.fillRect(tree.x-3,tree.z-3,6,6);
   }
   for(const [x,z,w,d] of fields){
     ctx.fillStyle='#bb934d';ctx.fillRect(x,z,w,d);
@@ -55,7 +55,13 @@ export function atlas(full,mini){
       a.moveTo(x+radius,y);a.arc(x,y,radius,0,Math.PI*2);
     }
     a.fill();
-    for(const v of g.vehicles){dot(v,'#1b262b',8);dot(v,'#ffe89a',5)}
+    for(const [i,q] of caches.entries()){
+      if(g.taken[i]>g.time||open&&!q.station)continue;
+      const x=X(q.x),y=Y(q.z),r=q.station?5:3;
+      if(x<0||y<0||x>sz||y>sz)continue;
+      dot(q,'#0a402e',r+2);a.fillStyle='#83ffc0';a.fillRect(x-1.2,y-r,2.4,r*2);a.fillRect(x-r,y-1.2,r*2,2.4);
+    }
+    for(const v of g.vehicles){if(v.wreck)continue;dot(v,'#1b262b',8);dot(v,'#ffe89a',5)}
     if(g.mission){
       a.fillStyle='#001018b0';a.beginPath();a.rect(0,0,sz,sz);a.rect(X(l),Y(t),(r-l)*scale,(b-t)*scale);a.fill('evenodd');
       a.strokeStyle='#ffcf8b';a.lineWidth=2;a.strokeRect(X(l),Y(t),(r-l)*scale,(b-t)*scale);

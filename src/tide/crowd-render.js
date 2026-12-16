@@ -144,7 +144,7 @@ export function createCrowd(shadow,kinds=['walker','runner','sprinter','brute'])
       old.dispose();
     }else mesh.setMorphAt(index,morph);
     if(!wet&&!e.climb){
-      scratch.position.y+=.019;
+      scratch.position.y+=state.sampled?.119:.019;
       scratch.rotation.set(-Math.PI/2,0,0);
       scratch.scale.setScalar(e.kind==='brute'?1.32:1);
       scratch.updateMatrix();

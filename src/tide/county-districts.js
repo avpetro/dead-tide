@@ -41,7 +41,7 @@ export function districts(scene,{box,beam,part},prop,lamp){
     for(const s of [-1,1]){
       const edge=z+s*8.26;
       for(const j of [-7,-3.9,0,3.9,7])for(const y of [2,5.9]){
-        if(s>0&&y===2&&Math.abs(j)<5)continue;
+        if(s>0&&y===2&&(Math.abs(j)<5||j===-7)||s<0&&y>4&&j===0||s>0&&y>4&&j===3.9)continue;
         box(x+j,y,edge,2.49,2.68,.22,cream);
         box(x+j,y,edge+s*.13,2.19,2.4,.08,0x25404a,0,0,0,(i+Math.round(j)+y)%3<1?'litGlass':'glass');
         for(const dx of [-1.36,1.36])box(x+j+dx,y,edge,.33,2.66,.29,paint);
@@ -65,7 +65,22 @@ export function districts(scene,{box,beam,part},prop,lamp){
       prop('pot',x+s*5,8,z-6,1.15);
       box(x+s*3.41,1.7,z+9,.24,3.4,.24,cream);
     }
-    box(x,3.45,z+8.9,7.7,.27,2.3,paint,.14);
+    box(x,3.45,z+8.9,7.1,.27,2.3,paint,.14);
+    // The first stair landing opens onto the upstairs refuge.
+    for(const dx of [3.24,6.17])box(x+dx,5.33,z+8.22,.14,2.65,.25,cream);
+    box(x+4.7,6.78,z+8.22,3.24,.17,.25,cream);
+    box(x+4.7,4.02,z+8.72,2.96,.07,1.34,amber);
+    lamp(x+5,6.52,z+8.4);
+    prop('sofa',x-6,4,z+4,1.2,-Math.PI*.5);
+    prop('bookcase',x-6.3,4,z-6.87,2.45);
+    prop('table',x+5,4,z-4.9,.9);
+    prop('radio',x+5,4.91,z-4.9,.52);
+    for(const a of [-1,1]){
+      box(x+a*1.64,5.81,z-8.13,.15,1.86,.26,cream);
+      box(x-7+a*1.41,1.81,z+8.13,.15,1.86,.26,cream);
+      prop('pendant',x+a*3,6.94,z,1);
+    }
+    enamel(scene,'REFUGE  /  2F',x+4.72,7.2,z+8.48,3.45);
     // Small roof gardens and a lit staging area for survivors.
     for(let n=0;n<3;n++){
       box(x-6+n*2.3,8.23,z-6.48,2.2,.46,.86,wood,0,0,0,'timber');

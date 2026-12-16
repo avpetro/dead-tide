@@ -1,5 +1,6 @@
 // County coordinates in metres. North is -Z. Shared by the map, scenery,
 // prediction and the room, including every traversable elevated surface.
+import {elevation,crops} from 'tide/highlands.js';
 import {rowBounds} from 'tide/row-bounds.js';
 import {origin,market,inMarket,furnish,furnishing,relays} from 'tide/lantern.js';
 import {homes,spans} from 'tide/expeditions.js';
@@ -22,15 +23,12 @@ export const roads=[
   [[303,524],[293,486]],[[400,524],[400,512]],[[48,585],[400,585],[443,585],[541,585],[541,506]],
   [[48,524],[48,640]],[[157,107],[157,88]],[[35,34],[302,34]]
 ];
-export const fields=[[68,302,76,122],[63,435,93,71],[58,538,182,35],[250,539,136,34],[157,595,217,42],[357,351,29,78],[413,350,38,78],[544,22,76,137],[25,238,14,102]];
+export const fields=crops;
 export const bridges=[216,307,506,585];
 export const river=z=>479+9*Math.sin((z-320)*.017);
 export const width=z=>13+37*Math.sqrt(Math.max(0,1-((z-121)/86)**2));
 export function water(x,z){return Math.abs(x-river(z))<width(z)&&!bridges.some(b=>Math.abs(b-z)<6)}
-export function ground(x,z){
-  const hill=clamp((86-Math.hypot(x-364,z-158))/49,0,1);
-  return 21*hill*hill*(3-2*hill);
-}
+export const ground=elevation;
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function nearest(list,p,filter=()=>true){
   let best=null,d=Infinity;
@@ -51,7 +49,7 @@ export function nearRoad(x,z,w){
   }
   return false;
 }
-export const walls=[],buildings=[],stairs=[],decks=[],trees=[],caches=[];
+export const walls=[],buildings=[],stairs=[],decks=[],trees=[],caches=[],posts=[],guards=[];
 const cells=new Map(),cell=(x,z)=>Math.floor(x/20)+Math.floor(z/20)*200;
 function solid(x,z,w,d,h,base=0){
   const o={x,z,w,d,h,base,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2};
@@ -95,6 +93,32 @@ export function visible(a,b,lift=1.48,height=.94){
   }
   return true;
 }
+// Use the same run endpoints and rails for the player and other walkers.
+function guard(x,z,w,d,y){
+  guards.push({x,z,w,d,y});
+  solid(x,z,w,d,1.17,y);
+}
+export function stairEdge(x,y,z,r=.32){
+  for(const s of stairs){
+    if(y<s.base-.08||y>s.points.at(-1).y+1.14||Math.abs(x-s.x)>4||Math.abs(z-s.z)>3)continue;
+    for(const a of s.runs){
+      if(!a.slope||x<=a.x0+.08||x>=a.x1-.08)continue;
+      const h=a.y+(x-a.x)*a.slope;
+      if(y>=h-.35&&y<h+1.17&&(Math.abs(z-a.z0)<r+.08||Math.abs(z-a.z1)<r+.08))return true;
+    }
+  }
+  return false;
+}
+// The intermediate stair landing also leads to a real second storey.
+export function guardStep(a,x,z,r=.32){
+  if(stairEdge(x,a.y,z,r))return true;
+  if(a.y<.3||a.vy>0)return false;
+  for(const s of stairs){
+    if(Math.abs(a.x-s.x)>6.3||Math.abs(a.z-s.z)>5.9)continue;
+    if(a.y>s.base+.26&&a.y<=s.points.at(-1).y+.1&&floorAt(x,z,a.y)<a.y-.42)return true;
+  }
+  return false;
+}
 function deck(x,z,w,d,y){decks.push({x,z,w,d,y})}
 // The same switchback runs and flat landings drive collisions, the meshes
 // and guided traversal. Use the continuous incline under the stair treads
@@ -123,17 +147,40 @@ function climb(x,z,base,n,label){
     points.push(b,c);
   }
   stairs.push({label,points,runs,x,z,base});
+  for(let i=2;i<points.length;i+=2){
+    const a=points[i-1],b=points[i],s=Math.sign(a.x-x);
+    const door=label==='Skybridge'&&i===2;
+    const end=door?z-4.4:b.z;
+    guard(a.x+2*s,(a.z+end)/2,.11,Math.abs(end-a.z)+2,a.y);
+    guard(a.x+s,Math.max(a.z,b.z)+1,2,.1,a.y);
+    if(i!==points.length-1&&!door)guard(a.x+s,Math.min(a.z,b.z)-1,2,.1,a.y);
+    if(door)deck(a.x+1,z-3,2.22,4.7,a.y);
+  }
 }
 function building(type,x,z,w,d,h,open=false){
   buildings.push({type,x,z,w,d,h,open});
   if(!open)solid(x,z,w,d,h);
   else{
-    const wall=(a,b,c,e)=>walls.push({...solid(a,b,c,e,h),type});
-    wall(x,z-d/2,w,.32);
+    const wall=(a,b,c,e,base=0,height=h)=>walls.push({...solid(a,b,c,e,height,base),type});
+    const room=type==='rowhouse';
+    if(room){
+      // Two exterior openings, a full-width upper floor and a first
+      // landing door. Sills stop walkers, but leave a clear sight line.
+      for(const sign of [-1,1])wall(x+sign*5.8,z-8,8.4,.32);
+      wall(x,z-8,3.2,.32,0,4.94);wall(x,z-8,3.2,.32,6.65,1.35);
+      wall(x-9.2,z+8,1.6,.34);wall(x-4.4,z+8,2.4,.34);
+      wall(x-7,z+8,2.8,.34,0,.94);wall(x-7,z+8,2.8,.34,2.65,5.35);
+      wall(x+6.6,z+8,6.8,.34,0,4);
+      wall(x+8.1,z+8,3.8,.34,4,4);
+      wall(x+4.7,z+8,3,.34,6.72,1.28);
+      deck(x,z,20,16,4);solid(x,z,20,16,.25,3.75);
+      posts.push({x:x-7,z:z+6.83,y:0,yaw:Math.PI},{x,z:z-6.83,y:4,yaw:0});
+    }else wall(x,z-d/2,w,.32);
     for(const s of [-1,1]){
       wall(x+s*w/2,z,.35,d);
-      wall(x+s*(w/4+1.6),z+d/2,w/2-3.2,.34);
+      if(!room)wall(x+s*(w/4+1.6),z+d/2,w/2-3.2,.34);
     }
+    solid(x,z+d/2,6.4,.34,h-3.4,3.4);
     solid(x,z,w,d,.38,h-.38);
   }
 }
@@ -152,18 +199,49 @@ for(const [x,z] of homes){
   building('rowhouse',x,z,20,16,8,true);deck(x,z,20,16,8);
   climb(x,z+12,0,2,'Skybridge');
 }
-for(const [x,z,w,d] of spans)deck(x,z,w,d,8);
+for(const [x,z,w,d] of spans){
+  deck(x,z,w,d,8);
+  for(const s of [-1,1])guard(x+(w<d?s*1.61:0),z+(w>d?s*1.61:0),w>d?w:.12,w>d?.12:d,8);
+}
 building('hangar',533,410,40,40,12,true);
 building('control',569,421,14,14,24);deck(569,421,18,18,24);climb(569,432,0,6,'Control tower');
 deck(364,138,14,14,49);climb(364,147,21,7,'Lookout');
 for(const a of [-5,5])for(const b of [-5,5])solid(364+a,138+b,.6,.6,28,21);
 building('shelter',365,289,27,26,6,true);
 deck(452,325,46,4,.25);
+for(const s of [-1,1])guard(452,325+s*1.88,46,.16,.25);
+for(const z of bridges)for(const s of [-1,1])guard(river(z),z+s*4.9,width(z)*2+13,.18,0);
 // A goods shed, a repair bay and the ferry high street.
 building('hangar',70,48,32,26,10,true);
 building('shelter',243,46,26,18,6,true);
 building('city',391,272,36,35,12,true);deck(391,272,36,35,12);climb(391,293,0,3,'Fish exchange');
 building('city',429,272,36,35,16,true);deck(429,272,36,35,16);climb(429,293,0,4,'Harbor hotel');
+// Rail every elevated roof edge except the actual stair/bridge openings.
+// Deriving the cuts from the decks keeps both ends of each path aligned.
+for(const stair of stairs){
+  const end=stair.points.at(-1);
+  const {x,z,w,d,y}=decks.find(a=>a.y===end.y&&Math.abs(a.x-end.x)<a.w/2&&Math.abs(a.z-end.z)<a.d/2);
+  for(const horizontal of [true,false])for(const side of [-1,1]){
+    const edge=(horizontal?z:x)+side*(horizontal?d:w)/2;
+    const center=horizontal?x:z,len=horizontal?w:d;
+    const openings=[];
+    if(horizontal&&side===1)openings.push([end.x-2.18,end.x+2.18]);
+    if(y===8)for(const [a,b,s,t] of spans){
+      if(horizontal?Math.abs(b-edge)===t/2&&Math.abs(a-x)<w/2:Math.abs(a-edge)===s/2&&Math.abs(b-z)<d/2){
+        const mid=horizontal?a:b;openings.push([mid-1.76,mid+1.76]);
+      }
+    }
+    let start=center-len/2;
+    for(const [lo,hi] of [...openings.sort((a,b)=>a[0]-b[0]),[center+len/2,Infinity]]){
+      if(lo>start+.1){
+        const p=(start+lo)/2;
+        guard(horizontal?p:edge,horizontal?edge:p,horizontal?lo-start:.11,horizontal?.11:lo-start,y);
+      }
+      start=Math.max(start,hi);
+    }
+  }
+  if(y>=20)solid(x,z-4,8,.26,1.12,y);
+}
 export const lots=[];
 function lot(key,x,z,w,d,h,yaw=0){
   const y=ground(x,z)+(['tanker','coach','diesel','freight'].includes(key)?.39:0);
@@ -172,6 +250,7 @@ function lot(key,x,z,w,d,h,yaw=0){
 }
 // Independent lots use the bounds of the fitted asset, including rotation.
 for(const [i,[x,z]] of [[87,155],[87,185],[87,215],[87,248],[285,158],[285,185],[285,223],[285,251],[127,125],[184,125],[236,125],[135,283],[202,283],[242,283],[154,378],[154,411],[154,459],[154,490],[327,291],[334,262],[417,327],[440,327],[520,351],[564,351],[515,550],[568,550],[281,546],[310,546],[339,546]].entries()){
+  if([8,10,13,15,17,22,24,25].includes(i)){building('house',x,z,14,13,5,true);continue}
   lot('house'+(1+i%3),x,z,15,14,7+i%4,i<4?Math.PI/2:i<8?-Math.PI/2:i>10?Math.PI:0);
 }
 for(const [k,x,z,w,d,h] of [['factory',117,44,31,17,14],['factory',278,46,32,19,13],['smokestack',94,44,5,5,28],['tank',200,48,11,10,10],['waterTower',275,87,8,8,17],['office1',342,317,13,13,12],['office2',382,322,14,13,13],['office3',403,322,11,13,15],['waterTower',518,440,7,7,15],['tank',568,396,8,8,10],['turbine',417,68,7,7,42],['turbine',391,61,7,7,42],['turbine',411,35,7,7,42],['waterTower',371,452,6,6,17]])lot(k,x,z,w,d,h);
@@ -191,17 +270,33 @@ for(const [i,p] of places.entries()){
   for(const [dx,dz] of [[-7,5],[11,-3],[-13,13],[7,16]])caches.push({x:p.x+dx,z:p.z+dz});
 }
 for(const a of buildings)if(a.open)caches.push({x:a.x,z:a.z+2});
-const rnd=random(1877);
-for(let i=0;i<2850;i++){
-  const x=size*rnd(),z=size*rnd();
-  if(blocked(x,ground(x,z),z,3)||distance(yard,{x,z})<147||Math.abs(x-river(z))<width(z)+6||nearRoad(x,z,11)||places.some(p=>distance(p,{x,z})<p.radius+14)||
-    inMarket(x,z)||Math.abs(x-605)<32&&z>218||fields.some(([a,b,w,d])=>x>a-2&&x<a+w+2&&z>b-2&&z<b+d+2))continue;
-  if(Math.sin(x*.019)+Math.sin(z*.021)+rnd()<.04)continue;
-  const h=6+rnd()*13;
-  trees.push({x,z,h,fall:rnd()<.16});
-  solid(x,z,.68,.68,h*.69,ground(x,z));
+// Fixed roadside depots and a smaller set of upper-floor supply cases.
+for(const [x,z] of [[52,43],[132,99],[185,41],[254,83],[302,101],[61,115],[66,190],[111,206],[163,134],[252,205],[218,254],[53,300],[55,391],[58,516],[131,517],[220,517],[306,514],[448,502],[534,522],[548,454],[550,311],[511,222],[387,223],[342,168],[290,258],[390,316],[161,313],[245,350],[220,421],[295,486],[326,582],[400,578]]){
+  for(const [a,b] of [[0,0],[2,0],[-2,0],[0,2],[0,-2]]){
+    if(blocked(x+a,ground(x+a,z+b),z+b,1.2)||water(x+a,z+b))continue;
+    caches.push({x:x+a,z:z+b,station:true});break;
+  }
 }
-
+for(const [x,z] of homes)caches.push({x:x+2,z:z-2,y:4});
+const rnd=random(1877);
+// Clustered stands fill the wild margins and narrow belts between fields.
+for(let i=0;i<12500;i++){
+  const x=rnd()*(size+150)-75,z=rnd()*(size+150)-75,edge=x<0||z<0||x>size||z>size;
+  if(edge&&rnd()>.33)continue;
+  const y=ground(x,z);
+  if(Math.abs(x-river(z))<width(z)+4||nearRoad(x,z,7.8)||inMarket(x,z)||
+    Math.abs(x-605)<34&&z>211||x>500&&x<588&&z>368&&z<512||
+    x>25&&z>24&&x<352&&z<112||x>350&&x<451&&z>438&&z<527||
+    x>91&&x<279&&z>131&&z<267||x>346&&x<450&&z>244&&z<330||
+    fields.some(([a,b,w,d])=>x>a-1&&x<a+w+1&&z>b-1&&z<b+d+1)||
+    places.some(p=>distance(p,{x,z})<(p.short==='Lookout'?22:18))||
+    blocked(x,y,z,2.94)||caches.some(q=>distance({x,z},q)<3.2))continue;
+  const shade=Math.sin(x*.053+z*.018)+Math.cos(z*.072-x*.011)+Math.cos(x*.12+z*.08)*.5;
+  if(!edge&&shade+rnd()*1.65<.15)continue;
+  const h=6+Math.max(0,shade)*2+rnd()*12;
+  trees.push({x,z,h,fall:rnd()<(shade<0?.42:.16)});
+  solid(x,z,.68,.68,h*.69,y);
+}
 // Cache the walkable grid once per settlement. A breadth-first walk from
 // each moving target gives the whole crowd a route around long walls.
 const grids=new Map(),routes=new WeakMap();

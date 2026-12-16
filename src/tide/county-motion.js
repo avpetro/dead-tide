@@ -16,7 +16,8 @@ export function countyMotion(){
     t.turn=Math.atan2(Math.sin(turn),Math.cos(turn));
     t.stride=(a.gait||0)-t.gait;
     if(t.stride<-.5)t.stride++;
-    t.speed=a.speed;
+    t.toSpeed=a.speed??0;t.fromSpeed=t.speed??t.toSpeed;
+    t.attack=Math.max(0,Math.min(1,((a.cool||0)-.6)/.55));
     if(jump)pose(key,now);
   }
   function pose(key,now){
@@ -25,6 +26,7 @@ export function countyMotion(){
     t.x=t.x0+t.dx*f;t.y=t.floor=t.y0+t.dy*f;t.z=t.z0+t.dz*f;
     t.yaw=t.yaw0+t.turn*f;
     t.gait=(t.gait0+t.stride*f+1)%1;
+    t.speed=t.fromSpeed+(t.toSpeed-t.fromSpeed)*f;
     return t;
   }
   function sample(g,now){

@@ -4,7 +4,7 @@ import {activateKit,useGoal,missionTick,fieldBot,pursuit} from 'tide/field-jobs.
 import {arrivals} from 'tide/arrivals.js';
 import {market,relays} from 'tide/lantern.js';
 import {drums,updateDrums} from 'tide/field-physics.js';
-import {routeTo,size,places,stairs,caches,water,ground,blocked,visible,floorAt,nearest,distance,clamp,random,river,width} from 'tide/county-land.js';
+import {routeTo,size,places,stairs,caches,water,ground,blocked,visible,floorAt,guardStep,posts,nearest,distance,clamp,random,river,width} from 'tide/county-land.js';
 
 export const step=.05,limit=1500;
 const {cos,sin,atan2,hypot,abs}=Math;
@@ -68,6 +68,7 @@ export function drop(g,p){
 function note(g,p,message){p.msg=message;p.until=g.time+3.6}
 const cost=[4,8,12];
 export function action(g,p){
+  if(p.mount!=null)return {type:'unmount',label:'Leave window post'};
   const seat=g.vehicles[p.seat];
   if(seat)return {label:flying(seat)&&seat.y>ground(seat.x,seat.z)+.6?'Land to exit':'Exit '+fleet[seat.kind],type:'exit'};
   const choices=[];
@@ -84,12 +85,16 @@ export function action(g,p){
   if(!(mask&2))offer(relays[1],4,'signal','Collect medical kits',1);
   if(mask===3&&!started)offer(relays[2],4,'signal','Call for rescue',2);
   if(g.rescue)offer(g.rescue,4,'rescue','Rescue survivor',0);
-  for(const [i,v] of g.vehicles.entries())if(!v.driver||v.kind!=='atv')offer(v,v.kind==='boat'?10:5,'seat',(v.driver?'Ride in ':'Enter ')+fleet[v.kind],i);
+  for(const [i,v] of g.vehicles.entries())if(!v.wreck&&(!v.driver||v.kind!=='atv'))offer(v,v.kind==='boat'?10:5,'seat',(v.driver?'Ride in ':'Enter ')+fleet[v.kind],i);
   for(const [i,s] of stairs.entries()){
     offer(s.points[0],4,'up','Climb · '+s.label,i);
     offer(s.points.at(-1),4,'down','Descend · '+s.label,i);
   }
-  for(const [i,c] of caches.entries())if(!(g.taken[i]>g.time))offer(c,3,'loot','Collect supplies',i);
+  for(const [i,c] of caches.entries()){
+    if(g.taken[i]>g.time||distance(p,c)>3)continue;
+    if(visible(p,{...c,y:c.y??ground(c.x,c.z)}))offer(c,3,'loot',c.station?'Restock ammo + supplies':'Collect supplies + ammo',i);
+  }
+  for(const [i,w] of posts.entries())if(distance(p,w)<2.05&&(p.z-w.z)*(w.yaw?1:-1)<.85&&visible(p,w)&&!g.players.some(q=>q.mount===i))offer(w,2.05,'mount','Use window post',i);
   if(!g.mission)for(const s of g.sites){
     const price=s.id===0&&!s.level?0:cost[s.level];
     offer(s,5.8,'base',s.level===3?'Resupply · '+s.short:
@@ -111,16 +116,28 @@ function leave(g,p,v){
   if(v.y>f+.6)return note(g,p,'Land before getting out');
   for(const r of [2.6,4,6,9,12,16])for(let i=0;i<12;i++){
     const a=v.yaw+Math.PI/2+i*Math.PI/6,x=v.x+cos(a)*r,z=v.z+sin(a)*r;
-    if(x>1&&z>1&&x<size-1&&z<size-1&&!blocked(x,ground(x,z),z)&&!water(x,z)){
+    if(x>1&&z>1&&x<size-1&&z<size-1&&!blocked(x,ground(x,z),z)&&!water(x,z)&&
+      !g.players.some(q=>q!==p&&q.seat<0&&hypot(q.x-x,q.z-z)<1.15)){
       handoff(g,p);p.seat=-1;place(p,x,z);return;
     }
   }
   note(g,p,'Move closer to shore');
 }
 export function interact(g,p){
+  if(p.climb){
+    const c=p.climb;
+    if(stairs[c.ix].label==='Skybridge'&&c.t<2)c.stop=true;
+    return;
+  }
   const a=action(g,p);
-  if(!a||p.climb||p.down)return;
+  if(!a||p.down)return;
   const ix=a.id;
+  if(a.type==='unmount'){delete p.mount;return}
+  if(a.type==='mount'){
+    const q=posts[ix];
+    place(p,q.x,q.z,q.y);p.mount=ix;p.yaw=q.yaw;p.pitch=0;p.speed=p.reload=0;
+    return;
+  }
   if(a.type==='goal')return useGoal(g,p,ix);
   if(a.type==='signal'){
     const mission=g.signal;
@@ -145,7 +162,8 @@ export function interact(g,p){
   }else if(a.type==='up'||a.type==='down'){
     p.climb={ix,dir:a.type==='up'?1:-1,t:0,switchback:true};p.speed=0;
   }else if(a.type==='loot'){
-    g.taken[ix]=g.time+240;g.stock+=4;p.hp=Math.min(100,p.hp+20);note(g,p,'+4 supplies  ·  Field cache');
+    g.taken[ix]=g.time+(caches[ix].station?60:180);g.stock+=4;p.ammo=36;p.reload=0;
+    p.hp=Math.min(100,p.hp+20);note(g,p,'Ammo full  ·  +4 supplies');
   }else{
     const s=g.sites[ix],n=ix===0&&!s.level?0:cost[s.level]||0;
     if(g.stock<n)return note(g,p,'Find green supply crates · '+(n-g.stock)+' more needed');
@@ -159,15 +177,44 @@ function service(g,p){
   const v=g.vehicles[p.seat];
   if(v){
     if(g.stock<2)return note(g,p,'Repairs need 2 supplies');
-    g.stock-=2;v.fuel=v.hp=100;note(g,p,'Refueled and repaired');
+    g.stock-=2;v.fuel=v.hp=100;delete v.burning;note(g,p,'Refueled and repaired');
   }else{
     const s=nearest(g.sites,p);
     if(distance(s,p)>9||!s.level)return note(g,p,'Stand near a claimed shelter to recover vehicles');
     let count=0;
-    for(const a of g.vehicles)if(!a.driver&&a.home.some((n,i)=>i<2&&Math.abs(n-[a.x,a.z][i])>1)){
+    for(const a of g.vehicles)if(!a.driver&&(a.wreck||a.home.some((n,i)=>i<2&&Math.abs(n-[a.x,a.z][i])>1))){
+      if(a.wreck){a.hp=a.fuel=100;delete a.wreck;delete a.burning}
       const [x,z,yaw]=a.home;Object.assign(a,{x,z,yaw,speed:0,y:ground(x,z)});count++;
     }
     note(g,p,count+' parked vehicles returned home');
+  }
+}
+// A shared damage budget prevents a dense crowd from skipping the
+// warnings in a single simulation tick. Fire continues after evacuation.
+function vehicleDamage(g,v,hurt){
+  if(v.wreck||v.hitAt>g.time)return;
+  v.hitAt=g.time+.24;
+  v.hp=v.hp>25?Math.max(25,v.hp-Math.min(4,hurt*.47)):Math.max(0,v.hp-.72);
+}
+function damageTick(g,dt){
+  for(const [i,v] of g.vehicles.entries()){
+    if(v.wreck){v.y=Math.max(ground(v.x,v.z),v.y-dt*12);continue}
+    if(v.hp>25){delete v.burning;continue}
+    if(!v.burning){
+      v.burning=true;
+      for(const q of g.players)if(q.seat===i)note(g,q,'Vehicle on fire · Repair or exit');
+    }
+    v.hp=Math.max(0,v.hp-dt*3);
+    if(v.hp>0)continue;
+    v.wreck=true;v.speed=v.fuel=v.driver=0;delete v.burning;
+    g.events.push([v.x,v.y+1,v.z,5.6]);
+    for(const e of g.foes)if(e.hp&&abs(e.y-v.y)<3&&distance(e,v)<5.6&&visible(v,e))defeat(g,e,null);
+    for(const q of g.players)if(q.seat===i){
+      q.seat=-1;leave(g,q,v);
+      if(water(q.x,q.z)||blocked(q.x,q.y,q.z))place(q,365,309);
+      q.hp=Math.max(1,q.hp-38);q.shield=2;q.speed=0;
+      note(g,q,'Wrecked · Recover at a claimed shelter');
+    }
   }
 }
 function drive(g,p,v,input,dt){
@@ -199,8 +246,17 @@ function drive(g,p,v,input,dt){
 export function movePerson(g,p,input,dt=step){
   if(p.down||p.aboard)return;
   p.pitch=input.pitch;
+  if(p.mount!=null){
+    if(input.f||input.r||input.jump)delete p.mount;
+    else{
+      const facing=posts[p.mount].yaw,d=input.yaw-facing;
+      if(!input.use)p.yaw=facing+clamp(atan2(sin(d),cos(d)),-1.05,1.05);
+      p.pitch=clamp(p.pitch,-.53,.48);p.speed=0;
+      return;
+    }
+  }
   if(p.climb){
-    const c=p.climb,pts=stairs[c.ix].points,n=pts.length-1;
+    const c=p.climb,pts=stairs[c.ix].points,n=c.end??pts.length-1;
     let travel=dt*14;
     while(c.t<n&&travel>0){
       const at=Math.floor(c.t),j=c.dir>0?at:n-1-at;
@@ -209,9 +265,10 @@ export function movePerson(g,p,input,dt=step){
       c.t=travel>=left?at+1:c.t+travel/len;
       travel-=left;
     }
+    if(c.stop&&c.t>=2)c.t=2;
     const t=c.dir>0?c.t:n-c.t,i=Math.min(n-1,Math.floor(t)),f=t-i,a=pts[i],b=pts[i+1];
     place(p,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,a.y+(b.y-a.y)*f);
-    if(c.t>=n)p.climb=null;
+    if(c.t>=n||c.stop&&c.t>=2)p.climb=null;
     return;
   }
   if(p.seat>=0){
@@ -227,7 +284,7 @@ export function movePerson(g,p,input,dt=step){
   const onFloor=!p.vy&&abs(floorAt(p.x,p.z,p.y)-p.y)<.001;
   const [l,right,top,bottom]=expeditions[g.mode].bounds;
   const x=clamp(p.x+dx,l,right),z=clamp(p.z+dz,top,bottom);
-  const ok=(a,b)=>!(g.mode==='rail'&&Math.abs(b-70)<2.12&&a>=trainX(g)-67&&a<=trainX(g)+6.4)&&!blocked(a,p.y,b)&&(!water(a,b)||floorAt(a,b,p.y)>.1);
+  const ok=(a,b)=>!(g.mode==='rail'&&Math.abs(b-70)<2.12&&a>=trainX(g)-67&&a<=trainX(g)+6.4)&&!blocked(a,p.y,b)&&!guardStep(p,a,b)&&(!water(a,b)||floorAt(a,b,p.y)>.1);
   if(ok(x,p.z))p.x=x;if(ok(p.x,z))p.z=z;
   const h=floorAt(p.x,p.z,p.y);
   if(onFloor&&abs(p.y-h)<.38)p.y=h;
@@ -251,9 +308,9 @@ function defeat(g,e,p){
   if(!(g.kills%5))g.stock++;
 }
 function shoot(g,p){
-  const v=g.vehicles[p.seat],air=flying(v),mounted=v&&['rig','pickup'].includes(v.kind);
+  const v=g.vehicles[p.seat],air=flying(v),mounted=p.mount!=null||v&&['rig','pickup'].includes(v.kind);
   if(p.cool>0||p.reload>0||p.climb)return;
-  if(!v){
+  if(!v&&!mounted){
     if(!p.ammo){p.reload=1.5;return}
     p.ammo--;if(!p.ammo)p.reload=1.5;
   }
@@ -319,7 +376,7 @@ function walk(a,target,stride){
     const x=a.x+sin(angle+turn)*stride,z=a.z+cos(angle+turn)*stride;
     if(x<0||z<0||x>size||z>size||blocked(x,a.y,z,.29)||water(x,z))continue;
     const y=floorAt(x,z,a.y);
-    if(a.y>=7.8&&y<a.y-.5&&target.y===8)continue;
+    if(a.y>=3.8&&y<a.y-.5&&target.y>=3.8||a.y>.1&&guardStep(a,x,z,.27))continue;
     place(a,x,z,y);return true;
   }
   return false;
@@ -398,7 +455,7 @@ export function tick(g,inputs={},dt=step){
       else{g.stock-=4;join(g,'Scout '+g.next,true,s.id);note(g,p,'A survivor joined your squad')}
     }
     if(i.heal&&g.stock&&p.hp<100){g.stock--;p.hp=Math.min(100,p.hp+42)}
-    if(i.reload&&p.ammo<36&&!p.reload)p.reload=1.5;
+    if(i.reload&&p.mount==null&&p.ammo<36&&!p.reload)p.reload=1.5;
     if(p.reload>0){p.reload=Math.max(0,p.reload-dt);if(!p.reload)p.ammo=36}
     movePerson(g,p,i,dt);
     // A click just before a cooldown or reload ends gets one chance on
@@ -415,7 +472,7 @@ export function tick(g,inputs={},dt=step){
     if(s.level&&s.role===1)for(const p of g.players){
       if(!p.down&&distance(p,s)<13)p.hp=Math.min(100,p.hp+dt*6);
     }
-    if(s.level&&s.role===2)for(const v of g.vehicles)if(distance(v,s)<23){
+    if(s.level&&s.role===2)for(const v of g.vehicles)if(!v.wreck&&distance(v,s)<23){
       v.hp=Math.min(100,v.hp+dt*5);v.fuel=Math.min(100,v.fuel+dt*5);
     }
     if(s.level>=2){s.cool-=dt;autoFire(g,s,s.role===3?65:42)}
@@ -459,14 +516,14 @@ export function tick(g,inputs={},dt=step){
     if(barrier){e.speed=0;e.cool-=dt;if(e.cool<=0){barrier.hp-=12;e.cool=.82}continue}
     const reach=a.id==null&&a!==g.lure ? .15 : vehicle?.kind==='combine'?4.2:vehicle?2.45:1.42;
     e.cool-=dt;
-    const occluded=d<=25&&!vehicle&&!visible(e,a,1.24,1.24);
+    const occluded=d<=25&&!visible(e,a,1.24,1.24);
     if(d>reach*reach||occluded){
-      const t=g.time*.47+e.id,spread=Math.min(12,Math.sqrt(d)*.21);
+      const t=g.time*.47+e.id,spread=a.waypoint?0:Math.min(12,Math.sqrt(d)*.21);
       const target={x:a.x+spread*cos(t),z:a.z+spread*sin(t),y:a.y};
       e.speed=(e.kind==='runner'?3.8:1.62+(e.id%13)*.065)*(night(g.time)?1.28:1);
 
       let path;
-      if((d>25||occluded)&&e.y<7.8&&!(a.seat>=0)){
+      if((d>25||occluded)&&e.y<ground(e.x,e.z)+.5&&!(a.seat>=0)){
         path=paths.get(a);
         if(!path&&(path=routeTo(a,e)))paths.set(a,path);
       }
@@ -480,21 +537,22 @@ export function tick(g,inputs={},dt=step){
       e.speed=moved/dt;e.gait=(e.gait+moved*.49)%1;
     }else{
       e.speed=0;e.yaw=atan2(a.x-e.x,a.z-e.z);
-      if(a===g.lure||Math.abs(a.y-e.y)>2.4||e.cool>0||a.shield>0)continue;
+      if(a===g.lure||Math.abs(a.y-e.y)>2.4||e.cool>0||!vehicle&&a.shield>0)continue;
       if(vehicle&&abs(vehicle.speed)>(vehicle.kind==='combine'?2:6)){defeat(g,e,a);continue}
       e.cool=1.15;
       const hurt=7*g.difficulty;
-      if(vehicle?.hp>0)vehicle.hp=Math.max(0,vehicle.hp-hurt*.32);
+      if(vehicle?.hp>0)vehicleDamage(g,vehicle,hurt);
       else a.hp=Math.max(0,a.hp-hurt);
       if(!a.hp){
         if(a.short){a.level=0;a.role=0}
         else{
           if(vehicle){handoff(g,a);a.seat=-1}
-          a.down=8;a.climb=null;
+          a.down=8;a.climb=null;delete a.mount;
         }
       }
     }
   }
+  damageTick(g,dt);
   g.foes=g.foes.filter(e=>e.hp>0);
   updateDrums(g,inputs,dt);
 }
@@ -517,7 +575,9 @@ export function countyPacket(game,who,data=prepareCountyFrame(game)){
   for(const e of foes){
     if((who.x-e.x)**2+(who.z-e.z)**2>300**2)continue;
     v.setUint32(n,e.id);v.setUint16(n+4,Math.round(e.x*25));v.setUint16(n+6,Math.round(e.z*25));
-    v.setUint8(n+8,Math.round(e.yaw*128/Math.PI));v.setUint8(n+9,e.gait*255);v.setUint8(n+10,e.speed*32);
+    v.setUint8(n+8,Math.round(e.yaw*128/Math.PI));v.setUint8(n+9,e.gait*255);
+    // Idle attack poses share the speed byte above the fastest possible run.
+    v.setUint8(n+10,e.speed<.01&&e.cool>.6?224+Math.min(31,Math.round((e.cool-.6)*56)):Math.min(223,e.speed*32));
     v.setUint16(n+11,Math.round(e.y*100));n+=13;
   }
   return n===buf.byteLength?buf:buf.slice(0,n);
@@ -528,7 +588,9 @@ export function unpackCounty(buf){
   state.foes=[];
   for(let i=len+4;i<buf.byteLength;i+=13){
     const id=v.getUint32(i),x=v.getUint16(i+4)/25,z=v.getUint16(i+6)/25;
-    state.foes.push({id,x,z,y:v.getUint16(i+11)/100,yaw:v.getInt8(i+8)*Math.PI/128,gait:v.getUint8(i+9)/255,speed:v.getUint8(i+10)/32,kind:id%9?'walker':'runner'});
+    const stride=v.getUint8(i+10);
+    state.foes.push({id,x,z,y:v.getUint16(i+11)/100,yaw:v.getInt8(i+8)*Math.PI/128,gait:v.getUint8(i+9)/255,
+      speed:stride>=224?0:stride/32,cool:stride>=224 ? .6+(stride-224)/56 : 0,kind:id%9?'walker':'runner'});
   }
   return state;
 }

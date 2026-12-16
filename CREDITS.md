@@ -2,6 +2,16 @@
 
 Thanks to the artists and field recordists who made their work available under the [Creative Commons CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). This file covers the additions to the five districts. Earlier art, sound recordings and third-party software retain the individual credits and licenses included in the game.
 
+## Blackpine vehicles
+
+Five AI-generated vehicle models by [Scenario](https://huggingface.co/datasets/scenario-labs/3d-collection), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Scaled and optimized in Blender, repainted materials, separated moving parts, packed textures and converted to the game mesh format.
+
+- [Pickup](https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/ce679cb83f448b83/b0017be18600cc99.glb)
+- [Utility truck](https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/scenario_asset_4YWk35DpeD2y7Lwg6DmwiKTV/output.glb)
+- [Tractor](https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/scenario_asset_wjH1Lv27sKywb67GEzZk7fWb/output.glb)
+- [Boat](https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/c908eeca2605ca5a/d646af767b201652.glb)
+- [Plane](https://huggingface.co/datasets/scenario-labs/3d-collection/resolve/main/assets/ebf4cd5d64512d0f/24684a129421fdb1.glb)
+
 ## 3D scenery
 
 [Kenney](https://kenney.nl/) created the packs below. Each archive includes a CC0 license. The public download pages are linked for each version used.

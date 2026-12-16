@@ -12,7 +12,10 @@ const hook=registerHooks({
 });
 const {tuneCounty,county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
 const {market,relays,routeMarker,streets}=await import('tide/lantern.js');
-const {size,fields,places,ground,blocked,visible,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
+const {decodeFleet}=await import('tide/field-fleet.js');
+const {homes,spans}=await import('tide/expeditions.js');
+const {size,fields,places,ground,blocked,visible,stairs,water,caches,distance,bridges,river,routeTo,
+  posts,guards,trees,buildings,lots,floorAt}=await import('tide/county-land.js');
 const {preferences}=await import('tide/settings.js');
 const T=await import('three');
 const {wallMask,sceneryBatches,tiledSurface}=await import('tide/county-batches.js');
@@ -335,11 +338,12 @@ test('remote strides and steering interpolate across wraps at 20, 10 and 5 Hz wi
     const g={time:1,players:[],vehicles:[],foes:[e]};
     motion.sample(g,0);
     assert.equal(motion.pose(11,1).x,0);
-    const newer={...g,time:1+interval*.001,foes:[{...e,x:1,y:1,yaw:-3.1,gait:.1}]};
+    const newer={...g,time:1+interval*.001,foes:[{...e,x:1,y:1,yaw:-3.1,gait:.1,speed:0}]};
     assert.ok(motion.sample(newer,interval));
     const mid=motion.pose(11,interval*1.5);
     assert.ok(Math.abs(mid.x-.5)<1e-6&&mid.y===mid.floor);
     assert.ok(Math.abs(mid.yaw-Math.PI)<1e-6);
+    assert.equal(mid.speed,1);
     assert.ok(Math.min(mid.gait,1-mid.gait)<1e-6);
     assert.equal(newer.foes[0].x,1);
     assert.equal(motion.sample(newer,interval*1.8),false);
@@ -348,6 +352,20 @@ test('remote strides and steering interpolate across wraps at 20, 10 and 5 Hz wi
     motion.sample(newer,interval*2);
     assert.equal(motion.pose(11,interval*2).x,400);
   }
+});
+
+test('co-op preserves infected swipes without adding packet bytes or speeding up walkers',()=>{
+  const g=county(),p=join(g,'Watcher');
+  g.foes=[{id:1,x:p.x+1,z:p.z,y:p.y,yaw:0,gait:0,speed:0,cool:1.15},
+    {id:9,x:p.x+3,z:p.z,y:p.y,yaw:0,gait:0,speed:4.5,cool:1}];
+  const data=server.prepareCountyFrame(g),packet=server.countyPacket(g,p,data);
+  assert.equal(packet.byteLength,data.length+4+2*13);
+  const copy=unpackCounty(packet),motion=countyMotion();
+  motion.sample(copy,0);
+  assert.equal(motion.pose(1,0).speed,0);
+  assert.ok(motion.pose(1,0).attack>.95);
+  assert.equal(motion.pose(9,0).speed,4.5);
+  assert.equal(motion.pose(9,0).attack,0);
 });
 
 test('all nine close vehicle models have finite bounds with one body and at most one wheel batch',()=>{
@@ -613,4 +631,158 @@ test('support kit selection takes effect, respects cooldowns and shares across a
   stand(p,{x:400,z:508});p.kit='rescue';p.kitAt=0;
   const q=join(g,'Ally');q.down=6;q.hp=0;input(g,p,{kit:true});
   assert.equal(q.down,0);assert.ok(q.hp>0);
+});
+
+test('every suspended walkway, dock and bridge keeps sprinting players inside its rails',()=>{
+  const g=county(),p=join(g,'Walker');
+  for(const [x,z,w,d] of [...spans,[452,325,46,4],...bridges.map(z=>[river(z),z,27,10])]){
+    const y=x===452?.25:w===27?0:8;
+    for(const side of [-1,1]){
+      stand(p,{x,z,y});p.vy=0;
+      for(let n=0;n<30;n++)movePerson(g,p,{...idle,sprint:true,r:w>d?0:side,f:w>d?side:0,jump:n===0});
+      assert.ok(Math.abs(p.x-x)<w/2&&Math.abs(p.z-z)<d/2);
+      assert.equal(p.y,y);
+    }
+  }
+  for(const q of guards)assert.ok(blocked(q.x,q.y,q.z,.08));
+  for(const s of stairs){
+    for(const a of s.runs)if(a.slope){
+      for(const side of [-1,1]){
+        const z=(a.z0+a.z1)/2;
+        stand(p,{x:s.x,z,y:a.y+2});p.vy=0;
+        for(let n=0;n<15;n++)movePerson(g,p,{...idle,sprint:true,f:side});
+        assert.ok(Math.abs(p.z-z)<1.03);assert.equal(p.y,a.y+2,s.label);
+      }
+    }
+  }
+});
+
+test('walk through every refuge entrance and use the first landing to enter the loft',()=>{
+  const g=county(),p=join(g,'Walker');
+  for(const [x,z] of homes){
+    stand(p,{x,z:z+10});p.vy=0;
+    for(let n=0;n<14;n++)movePerson(g,p,{...idle,f:1});
+    assert.ok(p.z<z+7&&p.y===0);
+    stand(p,{x:x-4,z:z+13.2,y:0});p.vy=0;
+    for(let n=0;n<33;n++)movePerson(g,p,{...idle,r:1});
+    assert.equal(p.y,4);
+    for(let n=0;n<36;n++)movePerson(g,p,{...idle,f:1});
+    assert.ok(p.z<z+6&&p.y===4,JSON.stringify([x,z,p.x,p.z,p.y]));
+    assert.equal(floorAt(x,z,4),4);
+    assert.equal(floorAt(x,z,0),0);
+  }
+  assert.ok(buildings.filter(q=>q.type==='house'&&q.open).length>=9);
+  for(const a of buildings.filter(q=>q.type==='house')){
+    stand(p,{x:a.x,z:a.z+a.d/2+2});p.vy=0;
+    for(let n=0;n<17;n++)movePerson(g,p,{...idle,f:1});
+    assert.ok(p.z<a.z+a.d/2-1&&p.y===0,JSON.stringify(a));
+  }
+});
+
+test('infected can reach a player at every upstairs window via the landing door',()=>{
+  for(const [x,z] of homes){
+    const g=county({density:25}),p=join(g,'Watch');
+    const s=stairs.find(a=>a.label==='Skybridge'&&a.x===x&&a.z===z+12);
+    const w=posts.find(a=>a.x===x&&a.y===4&&Math.abs(z-a.z)<8);
+    stand(p,w);p.shield=180;g.herds=[];
+    const e={...s.points[0],id:1,kind:'runner',speed:0,cool:0,hp:1,home:0,gait:0,yaw:0};
+    g.foes.push(e);
+    for(let i=0;i<350&&distance(e,p)>1.5;i++)tick(g);
+    assert.ok(e.y===4&&distance(e,p)<=1.5,JSON.stringify([x,z,e]));
+  }
+});
+
+test('second interact on the Skybridge stairs stops at the upstairs refuge from either direction',()=>{
+  const g=county(),p=join(g,'Scout');
+  for(const s of stairs.filter(s=>s.label==='Skybridge')){
+    for(const a of [s.points[0],s.points.at(-1)]){
+      stand(p,a);interact(g,p);
+      for(let i=0;i<4;i++)movePerson(g,p,idle);
+      interact(g,p);
+      for(let i=0;i<45&&p.climb;i++)movePerson(g,p,idle);
+      assert.equal(p.climb,null);
+      assert.equal(p.y,4);
+      assert.equal(distance(p,s.points[2]),0);
+      for(let i=0;i<25;i++)movePerson(g,p,{...idle,f:1,r:i<3?1:0});
+      assert.ok(p.y===4&&p.z<s.z-5);
+    }
+  }
+});
+
+test('window posts have clear apertures, independent ammo, single occupancy and movement release',()=>{
+  assert.equal(posts.length,12);
+  for(const [i,w] of posts.entries()){
+    const g=county(),p=join(g,'Window'),guest=join(g,'Guest');
+    stand(p,{...w,z:w.z+(w.yaw?1.9:-1.9)});
+    assert.notEqual(action(g,p)?.type,'mount');
+    stand(p,w);stand(guest,w);
+    assert.equal(action(g,p)?.type,'mount');
+    input(g,p,{use:true});
+    assert.equal(p.mount,i);
+    assert.notEqual(action(g,guest)?.type,'mount');
+    assert.ok(visible(w,{x:w.x,z:w.z+(w.yaw?9:-9),y:w.y}));
+    const old=p.ammo;
+    input(g,p,{fire:true,yaw:w.yaw});
+    assert.equal(p.shots,1);assert.equal(p.ammo,old);
+    assert.equal(unpackCounty(server.countyPacket(g,p)).players[0].mount,i);
+    input(g,p,{r:1});assert.equal(p.mount,undefined);
+  }
+});
+
+test('roadside depots and interior caches restore ammo without duplicate collection',()=>{
+  assert.ok(caches.filter(q=>q.station).length>=30);
+  for(const [i,c] of caches.entries()){
+    const g=county(),p=join(g,'Test');
+    stand(p,c);p.ammo=2;p.reload=.8;
+    assert.equal(action(g,p)?.id,i,JSON.stringify(c));
+    interact(g,p);assert.equal(p.ammo,36);assert.equal(p.reload,0);
+    assert.equal(g.stock,12);assert.equal(g.taken[i],c.station?60:180);
+    assert.notEqual(action(g,p)?.type==='loot'&&action(g,p).id,i);
+  }
+});
+
+test('vehicle damage reaches fire, can be repaired, then explodes once and clears every seat',()=>{
+  const g=county({density:25}),p=join(g,'Driver'),q=join(g,'Passenger'),v=g.vehicles[0];
+  stand(p,v);stand(q,v);interact(g,p);interact(g,q);
+  assert.equal(q.seat,0);
+  g.herds=[];
+  g.foes.push({id:1,kind:'walker',speed:0,cool:0,x:v.x+1.9,z:v.z,y:v.y,hp:1,home:0,gait:0,yaw:0});
+  v.hp=27;tick(g);
+  assert.ok(v.burning&&v.hp>0);
+  input(g,p,{service:true});assert.equal(v.hp,100);assert.ok(!v.burning);
+  v.hp=24;
+  let explosions=0;
+  for(let i=0;i<210;i++){
+    tick(g);explosions+=g.events.filter(a=>a[3]===5.6).length;
+  }
+  assert.equal(explosions,1);assert.ok(v.wreck);assert.equal(v.hp,0);
+  assert.equal(v.driver,0);assert.equal(p.seat,-1);assert.equal(q.seat,-1);
+  assert.ok(p.hp<100&&p.hp>0);
+  assert.ok(distance(p,q)>1.1);
+  stand(p,v);assert.notEqual(action(g,p)?.type,'seat');
+  stand(p,g.sites[0]);interact(g,p);input(g,p,{service:true});
+  assert.equal(v.hp,100);assert.ok(!v.wreck);
+});
+
+test('increased woodlands and hills leave property, railway yards and crops clear',()=>{
+  assert.ok(trees.filter(a=>a.x>0&&a.z>0&&a.x<640&&a.z<640).length>1200);
+  assert.ok(ground(10,110)>20&&ground(528,268)>7&&ground(11,422)>12);
+  for(const t of trees)assert.ok(!buildings.some(q=>Math.abs(t.x-q.x)<q.w/2&&Math.abs(t.z-q.z)<q.d/2));
+  for(const lot of lots)assert.equal(ground(lot.x,lot.z),0);
+  for(const [x,z,w,d] of fields)for(let a=x;a<=x+w;a+=2)for(let b=z;b<=z+d;b+=2)assert.equal(ground(a,b),0);
+});
+
+test('streamed vehicle meshes have bounded draw counts, usable pivots and valid indices',()=>{
+  for(const name of ['pickup','rig','boat','plane','tractor']){
+    const parts=decodeFleet(Uint8Array.from(readFileSync('assets/field/fleet-'+name+'.bin')).buffer);
+    assert.ok(parts.length<=3);
+    assert.ok(parts.some(p=>p.r===0));
+    if(name!=='boat')assert.ok(parts.some(p=>p.r>0));
+    if(name==='plane')assert.ok(parts.some(p=>p.r<0));
+    for(const {geo} of parts){
+      assert.ok(geo.boundingSphere.radius<9&&geo.boundingSphere.radius>.02);
+      assert.ok(geo.index.array.every(i=>i<geo.attributes.position.count));
+    }
+    assert.ok(parts.reduce((s,t)=>s+t.geo.index.count/3,0)<26000);
+  }
 });

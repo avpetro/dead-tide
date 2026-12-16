@@ -119,6 +119,15 @@ const surfaceGLSL=`
     w/=max(.0001,dot(w,vec3(1.)));
     return texture2D(tex,pos.zy).rgb*w.x+texture2D(tex,pos.xz).rgb*w.y+texture2D(tex,pos.xy).rgb*w.z;
   }`;
+// Expose cooler stone on steep banks and the outer ridges.
+const bluffGLSL=`
+  vec2 outerDistance=abs(terrainPosition.xz-320.)-320.;
+  float edge=smoothstep(0.,35.,max(outerDistance.x,outerDistance.y));
+  float cliff=max(edge*.86,smoothstep(.17,.64,1.-surfaceAxis.y));
+  if(cliff>.02){
+    vec3 stone=projectStone(loam,terrainPosition*.081,surfaceAxis);
+    albedo=mix(albedo,vec3(.68,.77,.79)*(.07+dot(stone,vec3(.47))),cliff);
+  }`;
 const terrainGLSL=`
   uniform sampler2D soil,loam,loamNormal,loamArm;
   vec2 p=terrainPosition.xz;
@@ -130,6 +139,7 @@ const terrainGLSL=`
   float erosion=texture2D(soil,p/2048.+(macro.rg-.1)*.007).r;
   float wet=smoothstep(.28,.86,erosion+.49*(n2.b-n1.b)+.42*(macro.r-.1));
   vec3 albedo=mix(phaseBlend(map,landUV)*vec3(1.,1.42,.87),texture2D(loam,landUV*1.26).rgb,wet);
+  ${bluffGLSL}
   diffuseColor.rgb*=albedo*(.79+1.95*macro.rgb);
   vec3 packedNH=mix(n1,n2,wet);
   vec3 arm=mix(texture2D(channels,landUV).rgb,texture2D(loamArm,landUV*1.26).rgb,wet);
@@ -179,6 +189,7 @@ export function fieldMaterial(key){
       vMapUv=uv*span*${scale}+fract(instanceMatrix[3].xz*.137);
       vNormalMapUv=vMapUv;`:land?`
       terrainPosition=position;
+      surfaceAxis=normal;
       vNormalMapUv=position.xz*.164;`:'';
     s.vertexShader='varying vec3 terrainPosition,surfaceAxis,surfacePoint;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n'+project);
     const simple=s.fragmentShader.includes('#define LAMBERT');
@@ -209,7 +220,9 @@ export function fieldMaterial(key){
         vec2 wear=texture2D(soil,st/2048.).rg;
         float wet=smoothstep(.23,.92,wear.r);
         vec3 grass=texture2D(map,st*.164).rgb*vec3(1.,1.42,.87);
-        diffuseColor.rgb*=mix(grass,texture2D(loam,st*.21).rgb,wet)*(.87+.78*grass.r)*wear.g;`:prop?`
+        vec3 albedo=mix(grass,texture2D(loam,st*.21).rgb,wet);
+        ${bluffGLSL}
+        diffuseColor.rgb*=albedo*(.87+.78*grass.r)*wear.g;`:prop?`
         #include <map_fragment>
         diffuseColor.rgb*=mix(.44,1.,texture2D(channels,vMapUv).r)*${leaves?'1.52':'1.'};`:`
         vec3 scan=texture2D(map,vMapUv).rgb;

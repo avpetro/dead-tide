@@ -2,6 +2,7 @@ import {signalLights} from 'tide/lantern-view.js';
 import {contactMaterial,scanGeometry} from 'tide/field-props.js';
 import {atmosphere,environmentLight} from 'tide/field-light.js';
 import {rainfall,assetRevision,fieldMap,fieldMaterial,scalableSurfaces} from 'tide/field-materials.js';
+import {fieldVehicle,motorEffects} from 'tide/field-fleet.js';
 import {vehicleBody} from 'tide/county-vehicles.js';
 import {countyMotion} from 'tide/county-motion.js';
 import {wallMask} from 'tide/county-batches.js';
@@ -93,11 +94,85 @@ function vehicle(kind){
     }
   }
   finish();
-  const fine=vehicleBody(kind);root.add(fine.root);
+  const fine=fieldVehicle(kind)??vehicleBody(kind);root.add(fine.root);
+  if(fine.rotor){root.remove(rotor);rotor=fine.rotor}
+  if(fine.paint&&turret){
+    const mount=kind==='pickup'?1.24:0;
+    turret.position.set(0,kind==='pickup'?2.29:2.99,mount);
+    turret.scale.setScalar(.62);
+    const frame=batch(turret);
+    frame.part('round',0,kind==='pickup'?-1.16:-.61,0,.52,kind==='pickup'?2.19:1.36,.52,slate);
+    frame.part('round',0,-.55,0,1.32,.16,1.32,0x434e56);
+    frame.finish();
+  }
   return {root,rotor,turret,coarse,fine};
 }
 function marker(parent,build){
   const root=new T.Group(),b=batch(root);build(b);b.finish();parent.add(root);return root;
+}
+// All collectible supplies share one scanned crate mesh and two batches
+// of fittings. Only compact the buffers when a cache enters or leaves range.
+function provisions(moving){
+  const geo=scanGeometry('crate'),size=geo.boundingBox.getSize(new T.Vector3());
+  const crate=new T.InstancedMesh(geo,fieldMaterial('crate'),caches.length);
+  const metal=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.54,metalness:.36}),caches.length*12);
+  const lights=new T.InstancedMesh(metal.geometry,new T.MeshBasicMaterial({color:0x82ffbf}),caches.length*10);
+  const groups=[crate,metal,lights],tmp=new T.Object3D();
+  for(const o of groups){
+    o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.frustumCulled=false;
+    o.castShadow=o.receiveShadow=o!==lights;
+    moving.add(o);
+  }
+  const rows=caches.map(c=>{
+    const y=(c.y??ground(c.x,c.z))+.022,parts=[];
+    function add(mesh,x,h,z,w,t,d,color){
+      tmp.position.set(c.x+x,y+h,c.z+z);tmp.scale.set(w,t,d);tmp.updateMatrix();
+      parts.push([mesh,tmp.matrix.clone(),color!=null?new T.Color(color):null]);
+    }
+    add(crate,0,-geo.boundingBox.min.y*.84/size.y,0,1.38/size.x,.84/size.y,1/size.z,0xacc8ad);
+    add(metal,0,.86,0,1.41,.065,1.03,teal);
+    add(lights,0,.816,0,1.41,.047,1.03);
+    for(const s of [-1,1]){
+      add(metal,.46*s,.46,0,.079,.92,1.046,slate);
+      add(metal,0,.67,s*.523,.28,.12,.035,black);
+      if(c.station){
+        add(metal,0,1.28,s*.529,.59,.59,.05,0x0a4537);
+        add(lights,0,1.28,s*.56,.42,.12,.03);
+        add(lights,0,1.28,s*.56,.12,.42,.03);
+        add(metal,s*.67,1.28,0,.05,.59,.59,0x0a4537);
+        add(lights,s*.7,1.28,0,.03,.12,.42);
+        add(lights,s*.7,1.28,0,.03,.42,.12);
+      }
+    }
+    if(c.station){
+      add(metal,0,1.25,0,1.32,.64,.98,teal);
+      add(metal,0,1.61,0,1.4,.1,1.03,slate);
+      add(metal,-.6,2.05,0,.065,.85,.065,slate);
+      add(lights,-.6,2.56,0,.15,.23,.15);
+    }
+    return {y,parts};
+  });
+  return (g,p,contact)=>{
+    let changed=false;
+    for(const [i,c] of caches.entries()){
+      const a=rows[i],d=distance(p,c);
+      const show=!(g.taken[i]>g.time)&&d<150;
+      if(a.show!==show){changed=true;a.show=show}
+      if(show&&d<36)contact(c.x,a.y,c.z,2.45,1.86,0);
+    }
+    if(changed){
+      for(const o of groups)o.count=0;
+      for(const a of rows)if(a.show)for(const [o,m,color] of a.parts){
+        if(color)o.setColorAt(o.count,color);
+        o.setMatrixAt(o.count++,m);
+      }
+      for(const o of groups){
+        o.instanceMatrix.needsUpdate=true;
+        if(o.instanceColor)o.instanceColor.needsUpdate=true;
+      }
+    }
+    return changed;
+  };
 }
 export function countyView(canvas,g,prefs){
   let quality=prefs.quality,lite=false;
@@ -148,23 +223,18 @@ export function countyView(canvas,g,prefs){
     });
     return {flag,sentry,fort,role};
   });
+  const fumes=motorEffects(moving);
   const lamps=signalLights(moving);
   let signalMask=-1;
-  const loot=caches.map(c=>{
-    const a=marker(moving,({box})=>{
-      box(0,.43,0,1.38,.86,1,teal);box(0,.88,0,1.46,.13,1.06,0x68eead,0,0,0,'light');
-      for(const s of [-1,1])box(.43*s,.44,0,.093,.97,1.1,slate);
-    });
-    a.position.set(c.x,ground(c.x,c.z),c.z);return a;
-  });
-  const shade=new T.Mesh(new T.CircleGeometry(.54,8),new T.MeshBasicMaterial({color:0x231906,transparent:true,opacity:.28,depthWrite:false}));
+  const loot=provisions(moving);
+  const shade=new T.Mesh(new T.PlaneGeometry(1.68,1.26),contactMaterial());
   const crowd=createCrowd(shade,['walker','runner']);crowd.select(moving,{});
-  const actors=new Map(),gear=createGear();gear.setWeapon('ripper',0,'standard','standard',prefs.finish);
+  const actors=new Map(),closeFoes=new Map(),pools={walker:[],runner:[]},gear=createGear();gear.setWeapon('ripper',0,'standard','standard',prefs.finish);
   const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xffaf38,transparent:true,opacity:.55}),96);
   const effects=[],tmp=new T.Object3D();
   moving.add(sparks);sparks.frustumCulled=false;
   const barrels=new T.InstancedMesh(scanGeometry('barrel'),fieldMaterial('barrel'),16);
-  const contacts=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),contactMaterial(),96);
+  const contacts=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),contactMaterial(),144);
   barrels.castShadow=barrels.receiveShadow=true;
   for(const o of [barrels,contacts]){
     o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.frustumCulled=false;
@@ -268,13 +338,16 @@ export function countyView(canvas,g,prefs){
         const [x,y,z,,id,yaw]=a;
         fallen.push({id,x,y,z,floor:y,yaw,kind:id%9?'walker':'runner',speed:0,gait:0,at:g.time});
         if(fallen.length>100)fallen.shift();
-      }else if(effects.length<128)effects.push({a,t:0});
+      }else if(effects.length<128){
+        effects.push({a,t:0});
+        if(a[3]===5.6&&cam.position.distanceToSquared(tmp.position.set(a[0],a[1],a[2]))<110**2)sound('explosion',.83);
+      }
     }
   }
   // Co-op feedback is cosmetic only. The server counts all shots and hits.
   function predict(p,input){
     const now=performance.now();
-    if(!input.fire||p.seat>=0||p.down||p.climb||p.reload||p.ammo<=predicted||now<forecast)return;
+    if(!input.fire||p.seat>=0||p.mount!=null||p.down||p.climb||p.reload||p.ammo<=predicted||now<forecast)return;
     if(!predicted&&p.cool>.05)return;
     forecast=now+145;predicted++;
     sound('ripper',.55);gear.fire();
@@ -400,22 +473,31 @@ export function countyView(canvas,g,prefs){
       const pos=a.root.position;
       const location=a===self?vehicle:motion.pose('v'+i,now);
       if(a===self)pos.copy(smooth);else pos.copy(location);
+      if(vehicle.kind!=='boat'&&pos.y<ground(pos.x,pos.z)+.18)pos.y+=.07;
       a.root.visible=a===self||pos.distanceToSquared(cam.position)<(far+14)**2;
-      const close=a===self||pos.distanceToSquared(cam.position)<64**2;
+      const close=a===self||pos.distanceToSquared(cam.position)<(a.fine.paint?155:88)**2;
+      if(a.fine.paint)a.fine.paint.color.setScalar(vehicle.wreck?.12:1);
+      if(a.turret)a.turret.visible=!vehicle.wreck;
+      if(a.rotor)a.rotor.visible=!vehicle.wreck;
       a.coarse.visible=!close;a.fine.root.visible=close;
       if(close&&location.speed&&a.fine.spin)a.fine.spin(dt*location.speed);
       const bearing=a===self?heading:location.yaw;
       const turn=(bearing-(a.heading??bearing))/Math.max(.01,dt);
       const bank=flying(vehicle)&&location.y>ground(pos.x,pos.z)+1?-.29:0;
       a.root.rotation.set(0,-bearing,T.MathUtils.damp(a.root.rotation.z,bank*clamp(turn,-1,1),5,dt),'YXZ');
+      if(!flying(vehicle)&&vehicle.kind!=='boat'&&close){
+        const x=Math.sin(bearing),z=-Math.cos(bearing);
+        const slope=(u,w)=>Math.atan2(ground(pos.x+u,pos.z+w)-ground(pos.x-u,pos.z-w),2);
+        a.root.rotation.x=slope(x,z);a.root.rotation.z=slope(-z,x);
+      }
       a.heading=bearing;
       if(close&&pos.y-ground(pos.x,pos.z)<.4&&vehicle.kind!=='boat'){
         const size=vehicle.kind==='atv'?.54:vehicle.kind==='bus'?1.28:1;
-        contact(pos.x,ground(pos.x,pos.z)+.052,pos.z,5.4*size,8.75*size,-bearing);
+        contact(pos.x,ground(pos.x,pos.z)+.082,pos.z,5.66*size,9.15*size,-bearing);
         const sin=Math.sin(bearing),cos=Math.cos(bearing);
         for(const w of a.fine.axles){
           const x=pos.x+w.x*cos-w.z*sin,z=pos.z+w.x*sin+w.z*cos;
-          contact(x,ground(x,z)+.056,z,2.14*w.r,2.96*w.r,-bearing);
+          contact(x,ground(x,z)+.085,z,2.14*w.r,2.96*w.r,-bearing);
         }
       }
       if((vehicle.driver||a.moving)&&pos.distanceToSquared(goal)<100**2)shadowDirty=true;
@@ -437,10 +519,8 @@ export function countyView(canvas,g,prefs){
     }
     if(signalMask!==g.signal.mask){signalMask=g.signal.mask;backdrop.invalidate()}
     lamps(g.signal,g.time,cam.position);
-    loot.forEach((a,i)=>{
-      const visible=!(g.taken[i]>g.time)&&distance(p,caches[i])<150;
-      if(a.visible!==visible){shadowDirty=true;a.visible=visible}
-    });
+    if(loot(g,p,contact))shadowDirty=true;
+    fumes(g,cam,fleet,now*.001);
     let shadow=null;
     if(renderer.shadowMap.enabled&&shadowDirty&&(shadowAt<0||g.time-shadowAt>=.16)){
       sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun);
@@ -478,14 +558,42 @@ export function countyView(canvas,g,prefs){
     }
     for(const [id,a] of actors)if(id!==-1&&!g.players.some(q=>q.id===id)){moving.remove(a.root);a.dispose();actors.delete(id)}
     contacts.instanceMatrix.needsUpdate=true;
-    // Use the arena's instanced 3D animation at every distance. Switching
-    // to a camera-facing atlas broke silhouettes as the detail budget filled.
+    // Keep the closest infected on full skeletons. Give a rig to the
+    // same ID until it leaves the near band, then recycle it by species.
+    const near=lite?10:17,limit=lite?9:quality>1?28:17;
+    for(const a of closeFoes.values())a.root.visible=false;
     crowd.begin();
     const rangeSq=Math.min(300,far)**2;
     for(const foe of g.foes){
       const e=motion.pose(foe.id,now);
-      if((e.x-p.x)**2+(e.z-p.z)**2+(p.y-e.y)**2<rangeSq&&visible(e.x,e.y,e.z))crowd.add(e,sampled,dt);
+      const d=(e.x-p.x)**2+(e.z-p.z)**2+(p.y-e.y)**2;
+      if(d>=rangeSq||!visible(e.x,e.y,e.z))continue;
+      let a=closeFoes.get(e.id);
+      if(d<(a?near+3:near)**2&&(a||closeFoes.size<limit)){
+        if(!a){
+          a=pools[e.kind].pop()??createActor(e.kind,e.id);
+          a.kind=e.kind;a.root.rotation.y=e.yaw;
+          if(!a.root.parent){
+            moving.add(a.root);
+            const skin=a.root.children[0];skin.castShadow=skin.receiveShadow=true;
+            skin.frustumCulled=false;
+          }
+          closeFoes.set(e.id,a);
+        }
+        a.root.visible=true;
+        const pos=a.root.position;
+        pos.set(e.x,e.y+.065,e.z);
+        const turn=e.yaw-a.root.rotation.y;
+        a.root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-13*dt));
+        a.update(dt,g.time,e.speed,e.attack,0,0,0,0,e.gait);
+        contact(pos.x,pos.y,pos.z,1.63,1.14,a.root.rotation.y);
+        // Directional contact stretches away from the same sun as the trees.
+        contact(pos.x-direction.x*.39,pos.y,pos.z-direction.z*.39,1.12,2.08,Math.atan2(direction.x,direction.z));
+        if(!lite&&g.time-shadowAt>.16)shadowDirty=true;
+      }else crowd.add(e,sampled,dt);
     }
+    for(const [id,a] of closeFoes)if(!a.root.visible){closeFoes.delete(id);pools[a.kind].push(a)}
+    contacts.instanceMatrix.needsUpdate=true;
     while(fallen.length&&g.time-fallen[0].at>3.2)fallen.shift();
     for(const e of fallen){
       if(!visible(e.x,e.y,e.z))continue;
@@ -508,7 +616,7 @@ export function countyView(canvas,g,prefs){
     sparks.instanceMatrix.needsUpdate=true;
     if(last!==null&&p.shots>last){
       if(v||p.shots-last>predicted){
-        sound(plane?'explosion':v?'sentry':'ripper',.55);
+        sound(plane?'explosion':v||p.mount!=null?'sentry':'ripper',.55);
         if(!v)gear.fire();
       }
       predicted=Math.max(0,predicted-(p.shots-last));
@@ -520,7 +628,7 @@ export function countyView(canvas,g,prefs){
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
     backdrop.draw(cam,vp,!!shadow||flowing);
-    if(!v&&!p.down&&!p.climb&&!p.aboard){
+    if(!v&&p.mount==null&&!p.down&&!p.climb&&!p.aboard){
       gear.update(dt,{time:g.time,motion:reduced.matches?0:prefs.cameraMotion*(prefs.steady?.25:1),map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});
       renderer.clearDepth();
       renderer.render(gear.scene,gear.camera);

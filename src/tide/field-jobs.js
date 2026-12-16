@@ -65,7 +65,7 @@ export function activateKit(g,p){
 }
 const memory=new WeakMap();
 const windows=buildings.filter(b=>['rowhouse','house','city'].includes(b.type)).flatMap(b=>
-  [-1,1].map(side=>({x:b.x+side*(b.type==='house'?4.4:7),z:b.z+b.d/2+.68,y:0})));
+  (b.type==='rowhouse'?[1]:[-1,1]).map(side=>({x:b.x+side*(b.type==='house'?4.4:7),z:b.z+b.d/2+.68,y:0})));
 function order(g,p,humans){
   let casualty,score=Infinity;
   for(const q of g.players){
@@ -137,12 +137,13 @@ export function fieldBot(g,p,humans,dt,walk,movePerson){
     if(g.time>=(p.buildAt||0))build(g,p,b.kind,goal);
     p.speed=0;return;
   }
-  const roof=goal.y===8&&ground(goal.x,goal.z)===0;
-  if(roof&&p.y<7.8||p.y>=7.8&&ground(p.x,p.z)<1&&!roof){
+  const loft=goal.y===4,roof=(goal.y===8||loft)&&ground(goal.x,goal.z)===0;
+  if(roof&&p.y<goal.y-.2||p.y>=3.9&&ground(p.x,p.z)<1&&!roof){
     const up=roof,s=nearest(stairs,up?goal:p,a=>a.label==='Skybridge');
     if(s&&distance(s,up?goal:p)<38){
-      goal=up?s.points[0]:s.points.at(-1);
-      if(distance(p,goal)<.9){p.climb={ix:stairs.indexOf(s),dir:up?1:-1,t:0,switchback:true};return}
+      const end=up?loft:p.y===4;
+      goal=up?s.points[0]:end?s.points[2]:s.points.at(-1);
+      if(distance(p,goal)<.9){p.climb={ix:stairs.indexOf(s),dir:up?1:-1,t:0,switchback:true,end:end?2:undefined};return}
     }
   }
   p.speed=0;
@@ -162,12 +163,19 @@ export function pursuit(e,a,dt,movePerson,g){
     movePerson(g,e,{pitch:0},dt*.27);e.speed=3;e.gait=(e.gait+1.5*dt)%1;
     return null;
   }
-  if(a.y!==8||e.y>=7.65||a.seat>=0||ground(a.x,a.z)>1)return a;
+  const loft=a.y===4;
+  if(!loft&&a.y!==8||a.seat>=0||ground(a.x,a.z)>1)return a;
+  if(loft&&e.y===4&&e.entry){
+    if(e.z>e.entry.z+.25)return e.entry;
+    delete e.entry;
+  }
+  if(e.y>=a.y-.35)return a;
   const s=nearest(stairs,a,o=>o.label==='Skybridge');
   if(!s||distance(s,a)>38)return a;
   const start=s.points[0];
   if(distance(e,start)<.68){
-    e.climb={ix:stairs.indexOf(s),dir:1,t:0,switchback:true};
+    if(loft)e.entry={x:s.x+4.73,z:s.z-5.35,y:4,waypoint:true};
+    e.climb={ix:stairs.indexOf(s),dir:1,t:0,switchback:true,end:loft?2:undefined};
     return null;
   }
   return start;
