@@ -3,15 +3,17 @@ import {inMarket,streets,relays} from 'tide/lantern.js';
 
 const entrances=[
   [[400,533],[400,433],[383,482],[431,510],[360,451],[440,444]],
-  [[225,662],[225,751],[180,705],[271,705],[198,676],[253,732]],
-  [[692,686],[757,719],[719,662],[705,737]],
-  [[710,239],[766,252],[705,301],[764,303]],
+  [[150,178],[224,197],[183,246],[157,168],[211,160],[151,218]],
+  [[516,425],[568,476],[549,418],[519,492]],
+  [[337,132],[390,152],[359,190],[398,175]],
   [[328,309],[393,293],[374,346],[343,279]]
 ].map(list=>list.map(([x,z])=>({x,z})));
 
+const railGates=[[53,76],[92,48],[114,97],[154,48],[165,112],[188,82],[208,39],[230,95],[270,67]].map(([x,z])=>({x,z}));
 function lanes(g,p){
   const market=inMarket(p.x,p.z);
-  const local=market?streets:entrances.flatMap((a,i)=>distance(g.sites[i],p)<90?a:[]);
+  const rail=p.x<318&&p.z<=122;
+  const local=market?streets:rail?railGates:entrances.flatMap((a,i)=>distance(g.sites[i],p)<90?a:[]);
   const eligible=local.filter(b=>distance(b,p)>=23&&distance(b,p)<=56);
   // The same openings stay active as a group moves down a street.
   // On open ground use a few stable compass bearings, rotated each minute.
@@ -29,7 +31,7 @@ function lanes(g,p){
 // get a share even if a player joins an already full expedition.
 export function arrivals(g){
   const groups=[];
-  for(const p of g.players)if(!p.bot&&!p.down&&!groups.some(q=>distance(q.p,p)<45))groups.push({p,count:0});
+  for(const p of g.players)if(!p.bot&&!p.down&&!p.aboard&&!groups.some(q=>distance(q.p,p)<45))groups.push({p,count:0});
   if(!groups.length)return;
   if(groups.length>1){
     for(const e of g.foes){
@@ -48,7 +50,7 @@ export function arrivals(g){
     for(const e of g.foes){
       if(!e.hp)continue;
       const q=groups.find(q=>q.count>softLimit&&distance(q.p,e)<100);
-      if(!q||g.players.some(p=>distance(e,p)<25||distance(e,p)<62&&visible(p,e)))continue;
+      if(!q||g.players.some(p=>distance(e,p)<25||!p.bot&&distance(e,p)<275&&visible(p,e)))continue;
       e.hp=0;g.herds[e.home].n++;q.count--;
     }
   }
@@ -68,6 +70,9 @@ export function arrivals(g){
     const test={x,z,y,id:g.serial+1};
     if(x<1||x>size-1||z<1||z>size-1||distance(p,test)>65||water(x,z)||blocked(x,y,z,.5)||
       g.players.some(q=>(q.x-x)**2+(q.z-z)**2<17**2))continue;
+    // Keep new arrivals behind cover or out of the players' forward view.
+    if(g.players.some(q=>!q.bot&&!q.down&&distance(test,q)<51&&
+      (x-q.x)*Math.sin(q.yaw)-(z-q.z)*Math.cos(q.yaw)>distance(test,q)*.29&&visible(q,test)))continue;
     if(path?!path.next(test):!visible(test,p))continue;
     const id=++g.serial;
     g.foes.push({x,z,y,hp:1,id,home:hIndex,speed:0,gait:rnd(),kind:id%9?'walker':'runner',cool:0,yaw:a});

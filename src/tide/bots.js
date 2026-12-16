@@ -1,3 +1,5 @@
+import {windows,nearbyWindow} from 'tide/climbers.js';
+import {devices,footprint} from 'tide/loadouts.js';
 // The room drives these survivors through the same controls as a human.
 // Only the host can fill seats, and a public room keeps a second human seat.
 import {DT,dist,sameLevel,clear,clamp,stats,toBox} from 'tide/shared.js';
@@ -59,6 +61,44 @@ function assignment(g,p,all){
   if(!lead)return {};
   if(g.extracting&&dist(lead,g.arena.mission.exit)<6)return {goal:g.arena.mission.exit};
   if(!lead.hp||lead.pinned)return {goal:lead};
+  // Rally during the initial briefing. In combat, reserve distinct work
+  // sites and reconsider them on every threat scan. A rescue always wins.
+  if(g.phase==='wave'||g.phase==='break'&&g.wave>0){
+    const brain=p.brain;
+    const claimed=key=>all.some(q=>q!==p&&q.bot&&q.hp&&q.brain?.order===key);
+    const pick=(goal,order,work)=>({goal,order,work});
+    const danger=brain.enemy;
+    if(danger&&dist(p,danger)<4)return pick(null,'cover');
+    if(g.arena.id!=='fortress'){
+      let job,score=35;
+      for(const [j,b] of g.arena.bars.entries()){
+        if(b.disabled||b.gate!=null||g.bars[j]>=100||claimed('bar'+j)||g.age-g.lastHit[j]<.75)continue;
+        const d=dist(p,b);
+        if(d>=score||!Number.isFinite(d))continue;
+        const side=b.w<b.d?Math.sign(p.x-b.x)||1:0;
+        const at={x:b.x+side*1.2,z:b.z+(side?0:Math.sign(p.z-b.z)||1)*1.2,floor:0};
+        if(!clear(at,at,.38,g.solid))continue;
+        score=d;job=pick(at,'bar'+j,'repair');
+      }
+      if(job)return job;
+    }
+    const engineer=p.slot%2===0||!all.some(q=>q.bot&&q.hp&&q.slot%2===0);
+    if(engineer&&(p.points>=100||p.bag.wire)&&(!danger||dist(p,danger)>8)&&!g.extracting){
+      let job,score=34;
+      for(const {pane,anchors} of windows(g.arena).result.values()){
+        if(!anchors.length||claimed(pane.key)||g.wires.some(w=>w.key===pane.key&&w.hp>=100))continue;
+        const goal=anchors[0].high,d=dist(p,goal)+(sameLevel(p,goal)?0:5);
+        if(d<score){score=d;job=pick(goal,pane.key,'window')}
+      }
+      if(job)return job;
+    }
+    if(danger)return pick(dist(p,danger)>7?danger:null,'hunt');
+    if(g.defense?.hp&&p.slot%2)return pick({...g.defense.site,floor:0},'defend');
+    const target=g.foes.find(e=>e.hp>0&&!claimed('hunt'+e.id)&&dist(p,e)<44);
+    if(target)return pick(target,'hunt'+target.id);
+    const patrol=g.arena.stations;
+    if(patrol.length)return pick(patrol[(p.slot+Math.floor(g.age/11))%patrol.length],'patrol');
+  }
   // Stay off the player's crosshair. Fall back to the leader's actual
   // position if the formation would put us on the other side of a wall.
   // Two on the flanks, two behind. Looking around while stationary
@@ -108,7 +148,14 @@ export function botInput(g,p,all){
   if(!b.next||g.age>=b.next){
     b.next=g.age+DT*(b.next?7:3+p.slot);
     b.enemy=threat(g,p);
-    const {goal,help}=assignment(g,p,all);
+    const {goal,help,order,work}=assignment(g,p,all);
+    b.order=order;b.work=work;b.goal=goal;
+    if(!help&&g.phase==='wave'&&b.enemy&&!g.supports.some(s=>s.owner===p.id)){
+      if(!p.cargo&&p.points>=devices.sentry.cost&&p.sentryWave!==g.wave){
+        g.purchase(p,'sentry');p.sentryWave=g.wave;
+      }
+      if(p.cargo==='sentry'&&footprint(p,g.arena,g.solid,g.supports))i.deploy=true;
+    }
     b.help=help?goal:null;
     b.walk=goal&&(!sameLevel(p,goal)||dist(p,goal)>(help?1.65:.85)||!clear(p,goal,0,g.solid));
     b.point=b.walk?waypoint(g,p,goal):null;
@@ -130,6 +177,13 @@ export function botInput(g,p,all){
     i.sprint=!!q||length>6;
   }
   if(near)i.use=true;
+  if(!q&&b.goal&&sameLevel(p,b.goal)&&dist(p,b.goal)<1.04){
+    if(b.work==='repair')i.use=true;
+    if(b.work==='window'&&p.itemDelay<=g.age){
+      const w=nearbyWindow(p,g.arena,g.wires);
+      if(w&&w.hp<100)i.item='wire';
+    }
+  }
   if(g.phase==='wave'&&p.itemDelay<=g.age&&kitLeft(p,g.wave)>0){
     if(p.kit==='rescue'&&q&&!q.hp&&!q.y&&!q.vault&&sameLevel(p,q)&&dist(p,q)<4.8&&clear(p,q,0,g.solid))i.item='kit';
     if(p.kit==='battery'&&p.loadout.some(a=>a.stock<stats(a).stock*.5))i.item='kit';

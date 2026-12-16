@@ -169,3 +169,7 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Ironworks rolling stock
+
+[Train Kit 1.1](https://kenney.nl/assets/train-kit) by Kenney with Guus Vermeulen and Tony Schaer is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Attribution is optional. The [PyPrompt USD conversion](https://github.com/pyprompt/trainkit/tree/c140477aea8ce35ddf5b31eeac0f78fc40ae2763/assets) includes the [original notice](https://github.com/pyprompt/trainkit/blob/c140477aea8ce35ddf5b31eeac0f78fc40ae2763/assets/License.txt). Five models were quantized into the local scenery format. Last Train and Highwater menu pictures were captured in the game. See the [field manifest](assets/field/manifest.json) for model names and the other district sources.

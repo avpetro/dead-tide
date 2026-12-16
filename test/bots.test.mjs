@@ -110,3 +110,27 @@ test('a bot pulls a Skitter off a pinned player using the shared rescue timer',(
   step(g,30);
   assert.equal(p.held,0);assert.equal(p.pinned,false);assert.equal(ally.rescues,1);
 });
+
+test('bots leave formation, purchase their own sentries, mend damaged walls and board windows',t=>{
+  let seed=1;
+  t.mock.method(Math,'random',()=>((seed=1664525*seed+1013904223>>>0)/4294967296));
+  const {g,p,b}=team(4);
+  g.timer=0;g.step();
+  for(const q of b)q.points=1400;
+  // A downed player drops cash, which is unrelated to the bot purchases.
+  p.grace=100;
+  const initial=p.points;
+  g.damageBar(0,100);
+  let deployed=false,separated=false;
+  for(let i=0;i<1050;i++){
+    const before=p.points;
+    g.step();
+    if(g.supports.some(s=>s.kind==='sentry'&&b.some(q=>q.id===s.owner)))deployed=true;
+    if(b.some(q=>Math.hypot(q.x-p.x,q.z-p.z)>12))separated=true;
+    assert.ok(p.points>=before);
+  }
+  assert.ok(deployed);assert.ok(separated);
+  assert.ok(b.some(q=>q.repairs>0));
+  assert.ok(g.wires.length>0);
+  assert.ok(p.points>=initial);
+});

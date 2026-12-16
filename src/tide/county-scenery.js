@@ -1,3 +1,4 @@
+import {districts} from 'tide/county-districts.js';
 import {relays} from 'tide/lantern.js';
 import {indoorProps,district,festival} from 'tide/lantern-view.js';
 import {fieldMaterial,fieldMap} from 'tide/field-materials.js';
@@ -166,13 +167,7 @@ function landscape(scene,sky){
   const lake=new T.Mesh(riverMesh,surface);
   scene.add(lake);
   const {box,part,finish}=batch(scene);
-  // Gravel shoulders and the wider Millbrook street grid.
-  box(225,.01,705,298,.07,293,0xbacad2,0,0,0,'concrete');
-  for(const dx of [-142,-84,-28,28,84,142]){
-    box(225+dx,.044,705,11,.048,290,0x56514a,0,0,0,'asphalt');
-    box(225,.046,705+dx,292,.049,11,0x56514a,0,0,0,'asphalt');
-  }
-  for(const [x,z,w,d] of [[365,289,27,26],[697,659,44,44],[400,468,24,27],[374,484,14,13]]){
+  for(const {x,z,w,d} of buildings){
     box(x,.024,z,w,.09,d,0xcdbda8,0,0,0,'concrete');
   }
 
@@ -252,12 +247,12 @@ function landscape(scene,sky){
     }
   }
 
-  box(807,.04,673.5,42,.16,527,0x49515a,0,0,0,'asphalt');
-  box(757,.019,673.5,95,.1,170,0x919398,0,0,0,'concrete');
-  for(let i=435;i<936;i+=30)box(807,.15,i,1,.035,13,cream);
+  box(605,.04,424,42,.16,386,0x49515a,0,0,0,'asphalt');
+  box(550,.019,440,80,.1,120,0x919398,0,0,0,'concrete');
+  for(let i=247;i<610;i+=30)box(605,.15,i,1,.035,13,cream);
   for(const s of [-1,1]){
-    box(807+s*19,.14,673.5,.4,.034,526,cream);
-    for(let k=414;k<936;k+=22)box(807+s*22,.31,k,.55,.5,.55,0xffd78a,0,0,0,'light');
+    box(605+s*19,.14,424,.4,.034,386,cream);
+    for(let k=232;k<615;k+=22)box(605+s*22,.31,k,.55,.5,.55,0xffd78a,0,0,0,'light');
   }
   finish(false);
   // Fill foreground depth before the full-screen grass and the horizon.
@@ -397,8 +392,8 @@ function construction(scene){
   for(const q of walls){
     const {type,x,z,w,d,h}=q;
     const cityPaint=[0xa27057,0x9e9585,0x99584b,0xc4906c,0x765953][Math.abs(Math.floor((x+z*3)/56))%5];
-    const paint={fence:0x966e48,city:cityPaint,house:0xebe0c0,barn:0xcb4533,shelter:0x8d9b9b,hangar:0xa76149}[type];
-    box(x,h*.5,z,w,h,d,paint,0,0,0,type==='city'?'red_bricks_02':type==='shelter'?'concrete':'distressed_painted_planks');
+    const paint={rowhouse:[0x913d36,0x597574,0xbb8852,0x547088][Math.floor(x+z)%4],fence:0x966e48,city:cityPaint,house:0xebe0c0,barn:0xcb4533,shelter:0x8d9b9b,hangar:0xa76149}[type];
+    box(x,h*.5,z,w,h,d,paint,0,0,0,type==='city'||type==='rowhouse'?'red_bricks_02':type==='shelter'?'concrete':'distressed_painted_planks');
     if(type==='fence'){
       for(let i=0;i<Math.max(w,d);i+=1.9)box(x+(w>d?i-w/2:0),1.36,z+(d>w?i-d/2:0),.49,2.9+rng()*.42,.49,timber);
     }
@@ -552,8 +547,8 @@ function construction(scene){
     }
   }
   for(const a of decks){
-    box(a.x,a.y-.12,a.z,a.w,.23,a.d,a.y===32?0x8c674a:0xe2d9cf,0,0,0,'dark_paneled_wood');
-    if(a.w===76||a.y<1)for(const s of [-1,1]){
+    box(a.x,a.y-.12,a.z,a.w,.23,a.d,a.y===8?0x8c674a:0xe2d9cf,0,0,0,'dark_paneled_wood');
+    if(a.y<1)for(const s of [-1,1]){
       box(a.x,a.y+.91,a.z+s*1.88,a.w,.13,.13,timber);
       for(let i=0;i<=a.w;i+=4)box(a.x-a.w/2+i,a.y+.51,a.z+s*1.88,.18,1,.18,timber);
     }
@@ -595,36 +590,19 @@ function construction(scene){
     }
   }
   stair.finish();
-  for(const sx of [169,281]){
-    for(const side of [-1,1]){
-      if(side<0)box(sx,32.62,632,36,1.24,.28,0xb98667);
-      else{
-        box(sx-11.7,32.62,666,12.6,1.24,.28,0xb98667);
-        box(sx+7.7,32.62,666,20.6,1.24,.28,0xb98667);
-      }
-      box(sx+side*17.5,32.62,639,.33,1.24,15,0xb98667);
-    }
-    prop('tent',sx+3,32,639,2.75);prop('sofa',sx-7,32,645,1.2);
-    prop('table',sx-4,32,642,1.05);
-    for(let j=-4;j<=4;j++)prop('bush',sx+3*j,32,634,.87);
-  }
+  districts(scene,b,prop,lamp);
   for(const s of [-1,1])for(const k of [-1,1]){
-    box(735+s*5,89,250+k*5,.7,40,.7,timber);
-    for(let i=0;i<5;i++){
-      beam([735+s*5,69+i*8,250+k*5],[735-s*5,77+i*8,250+k*5],.38,timber);
-      beam([735+s*5,69+i*8,250+k*5],[735+s*5,77+i*8,250-k*5],.38,timber);
+    box(364+s*5,35,138+k*5,.7,28,.7,timber);
+    for(let i=0;i<4;i++){
+      beam([364+s*5,21+i*7,138+k*5],[364-s*5,28+i*7,138+k*5],.38,timber);
+      beam([364+s*5,21+i*7,138+k*5],[364+s*5,28+i*7,138-k*5],.38,timber);
     }
   }
-  for(const [x,y,z] of [[735,109,250],[423,20,468],[777,24,674]]){
+  for(const [x,y,z] of [[364,49,138],[423,20,468],[569,24,421]]){
     for(const s of [-1,1])for(const t of [-1,1])box(x+s*5.2,y+1.6,z+t*4,.25,3.2,.25,timber);
     box(x,y+3.25,z,11.2,.45,9.5,teal,0,0,0,'iron');box(x,y+5,z,.11,5,.11,metal);
     box(x,y+.56,z-4,8,1.12,.26,teal);lamp(x,y+2.9,z);
     prop('table',x+1,y,z-2,.91);prop('radio',x+1,y+.93,z-2,.46);
-  }
-  for(let i=0;i<15;i++){
-    const x=427+i*13;
-    box(x,6,145,12.9,14,6,0x848786,0,0,0,'concrete');
-    box(x,4.9,148,9,10,.35,0xa7d9e0);lamp(x,13.35,145);
   }
   for(const {x,z} of places){
     const y=ground(x,z);
@@ -636,7 +614,7 @@ function construction(scene){
     prop('barrel',x-2,y,z+1,1);prop('crate',x+2,y,z,1);
     for(let i=0;i<80;i++){
       const a=rng()*2*PI,r=35+rng()*50,tx=x+Math.cos(a)*r,tz=z+Math.sin(a)*r;
-      if(!water(tx,tz)&&!nearRoad(tx,tz,8)&&x!==225&&x!==727)prop(i%4?'grass':'fern',tx,ground(tx,tz),tz,.3+rng()*.7,a);
+      if(!water(tx,tz)&&!nearRoad(tx,tz,8)&&x!==184&&x!==540)prop(i%4?'grass':'fern',tx,ground(tx,tz),tz,.3+rng()*.7,a);
     }
   }
   for(const s of [-1,1]){
@@ -657,7 +635,7 @@ function construction(scene){
       prop('bush',400+s*9,.66,494+i*2.1,1);
     }
   }
-  for(const [x,z] of [[372,504],[368,464],[435,499],[450,471],[412,443],[715,239],[362,307],[667,706]]){
+  for(const [x,z] of [[372,504],[368,464],[435,499],[450,471],[412,443],[344,128],[362,307],[521,476]]){
     prop('oakFall',x,ground(x,z),z,12.2,rng()*6);
   }
 
@@ -672,7 +650,7 @@ function construction(scene){
     box(x,1.45,497.1,.1,2.9,.14,cream);
   }
   // Set dressings framing each approach.
-  for(const [x,z] of [[360,454],[361,498],[439,484],[424,512],[381,514],[715,260],[752,268],[722,240],[361,293],[353,312],[675,706]]){
+  for(const [x,z] of [[360,454],[361,498],[439,484],[424,512],[381,514],[342,151],[381,156],[350,136],[361,293],[353,312],[520,462]]){
     const y=ground(x,z);
     prop('pine',x,y,z,14+rng()*6);
     for(let i=0;i<6;i++){

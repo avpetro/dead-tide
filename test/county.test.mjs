@@ -10,7 +10,7 @@ const hook=registerHooks({
   resolve(k,ctx,next){return Object.hasOwn(modules,k)?{url:'county:'+k,shortCircuit:true}:next(k,ctx)},
   load(k,ctx,next){return k.startsWith('county:')?{source:modules[k.slice(7)],format:'module',shortCircuit:true}:next(k,ctx)}
 });
-const {migrate,county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
+const {tuneCounty,county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
 const {market,relays,routeMarker,streets}=await import('tide/lantern.js');
 const {size,fields,places,ground,blocked,visible,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
 const {preferences}=await import('tide/settings.js');
@@ -27,7 +27,7 @@ const input=(g,p,i)=>tick(g,{[p.id]:{...idle,...i}});
 const stand=(p,a)=>Object.assign(p,{x:a.x,z:a.z,y:a.y??ground(a.x,a.z)});
 
 test('all five starts are walkable, all caches reachable and the bridges cross the river',()=>{
-  assert.equal(places.length,5);
+  assert.equal(places.length,5);assert.equal(size,640);
   for(const [i,s] of places.entries()){
     const g=county(),p=join(g,'Test',false,i);
     assert.ok(!blocked(p.x,p.y,p.z)&&!water(p.x,p.z));
@@ -53,15 +53,15 @@ test('continuous climb, roof traversal and descent on every route',()=>{
     interact(g,p);for(let i=0;i<210&&p.climb;i++)movePerson(g,p,idle);
     assert.equal(p.y,start.y);assert.ok(distance(p,start)<.01);
   }
-  stand(p,{x:places[1].x-56,y:32,z:places[1].z-56});
+  stand(p,{x:130,y:8,z:168});
   for(let i=0;i<435;i++)movePerson(g,p,{...idle,r:1});
-  assert.ok(p.x>places[1].x+55&&p.y===32);
+  assert.ok(p.x>238&&p.y===8);
 });
 
 test('drive or fly every vehicle, take bots along, land before exiting, conserve supplies',()=>{
   for(let j=0;j<county().vehicles.length;j++){
     const g=county(),p=join(g,'Hunter'),bot=join(g,'B',true),v=g.vehicles[j];
-    stand(p,v);interact(g,p);assert.equal(p.seat,j,v.kind);
+    stand(p,v);stand(bot,v);interact(g,p);assert.equal(p.seat,j,v.kind);
     const start={...v};
     for(let i=0;i<70;i++)input(g,p,{f:1,jump:true});
     assert.ok(distance(start,p)>3,v.kind);assert.equal(bot.seat,j);assert.equal(bot.x,p.x);
@@ -76,7 +76,7 @@ test('drive or fly every vehicle, take bots along, land before exiting, conserve
   }
 });
 
-test('supply caches, upgrading, recruiting and the five-shelter goal survive a solo save',()=>{
+test('supply caches, upgrading, recruiting and the five-shelter goal reset on a fresh match',()=>{
   const g=county(),p=join(g,'a');
   stand(p,places[0]);interact(g,p);interact(g,p);
   assert.equal(g.sites[0].level,2);assert.equal(g.stock,0);
@@ -85,8 +85,7 @@ test('supply caches, upgrading, recruiting and the five-shelter goal survive a s
   g.stock=50;
   for(const s of places){stand(p,s);interact(g,p)}
   assert.ok(g.victory);assert.equal(g.sites[0].level,3);
-  const saved=JSON.parse(JSON.stringify(g));
-  tick(g);tick(saved);assert.deepEqual(JSON.parse(JSON.stringify(g)),JSON.parse(JSON.stringify(saved)));
+  const next=county();assert.equal(next.victory,false);assert.equal(next.stock,8);assert.ok(next.sites.every(s=>!s.level));
 });
 
 test('the first herd routes around the barn and can overrun the courtyard',()=>{
@@ -193,7 +192,7 @@ test('county public directory, four humans, one bot, mixed bandwidth and last-pl
   await until(()=>reduced.times.some((time,i)=>i&&time-reduced.times[i-1]<.11));
   reduced.ws.close();fourth.ws.close();
   await until(()=>host.g.players.length===3);
-  assert.equal(host.g.version,2);
+  assert.equal(host.g.version,3);
   for(let i=0;i<77;i++){host.ws.send(JSON.stringify({seq:i+1,f:1,sprint:true,yaw:-.665}));await sleep(50)}
   host.ws.send(JSON.stringify({seq:78,use:true}));
   await until(()=>guest.g?.signal.mask===2);
@@ -296,8 +295,8 @@ test('a stationary county view reuses depth while motion, shadows, lighting and 
   assert.equal(fresh,7);assert.ok(world.visible&&actors.visible&&scene.background===sky);
 });
 
-test('walk up and down every switchback with movement alone, including all 16 town roofs',()=>{
-  assert.equal(stairs.filter(s=>s.label==='Roof').length,16);
+test('walk up and down every switchback with movement alone, including all six Highwater roofs',()=>{
+  assert.equal(stairs.filter(s=>s.label==='Skybridge').length,6);
   const g=county(),p=join(g,'Hiker');
   for(const s of stairs){
     stand(p,s.points[0]);
@@ -353,7 +352,7 @@ test('remote strides and steering interpolate across wraps at 20, 10 and 5 Hz wi
 
 test('all nine close vehicle models have finite bounds with one body and at most one wheel batch',()=>{
   const fleet=county().vehicles;
-  assert.equal(fleet.length,9);
+  assert.equal(new Set(fleet.map(v=>v.kind)).size,9);
   for(const {kind} of fleet){
     const {root,spin}=vehicleBody(kind);
     assert.ok(root.children.length<=2);
@@ -451,7 +450,7 @@ test('crop plots are on level ground outside the river and the runway',()=>{
   for(const [x,z,w,d] of fields)for(const dx of [0,w*.5,w])for(const dz of [0,d*.5,d]){
     assert.equal(ground(x+dx,z+dz),0);
     assert.ok(!water(x+dx,z+dz));
-    assert.ok(Math.abs(x+dx-807)>21||z+dz<410);
+    assert.ok(Math.abs(x+dx-605)>21||z+dz<231);
   }
 });
 test('all six drops keep full waves in several nearby approaches and clear of players and water',()=>{
@@ -516,21 +515,102 @@ test('Last Light supports split objectives, a shared timed hold, a pause and one
     assert.equal(saved.stock,24);
   }
 });
-test('a v1 expedition preserves progress, all allies and vehicle condition on the compact map',()=>{
-  const g=county(),p=join(g,'Scout'),q=join(g,'Ally',true);
-  Object.assign(g,{version:1,stock:37,kills:42,time:33});
-  delete g.signal;
-  Object.assign(g.sites[1],{level:2,hp:121,role:2,x:870,z:920});
-  Object.assign(g.vehicles[4],{fuel:21,hp:44,x:1513,z:1510});
-  Object.assign(p,{base:1,seat:4,x:1513,z:1510});
-  g.taken[3]=210;
-  const next=migrate(structuredClone(g));
-  assert.equal(next.version,2);assert.equal(next.stock,37);assert.equal(next.taken[3],210);
-  assert.equal(next.sites[1].role,2);assert.equal(next.sites[1].hp,121);
-  assert.equal(next.vehicles[4].fuel,21);assert.equal(next.vehicles[4].hp,44);
-  assert.equal(next.players[1].name,q.name);assert.equal(next.players[0].seat,-1);
-  for(const a of [...next.players,...next.vehicles])assert.ok(a.x<size&&a.z<size&&!blocked(a.x,a.y,a.z));
-  tick(next);
-  assert.equal(next.kills+next.foes.length+next.herds.reduce((n,h)=>n+h.n,0),next.total);
-  assert.equal(migrate(next),next);
+test('the field client has no game storage, continue menu or autosave path',()=>{
+  const field=modules['tide/county.js'];
+  assert.doesNotMatch(field,/localStorage|sessionStorage|cLoad|Save and exit|autosave/i);
+  assert.match(field,/pagehide',stop/);
+  assert.doesNotMatch(modules['tide/client.js'],/county-world-[12]/);
+});
+
+test('Last Train holds, arrives on the line, waits for the squad and departs',()=>{
+  const g=county({mode:'rail',density:25}),a=join(g,'One'),b=join(g,'Two');
+  for(const q of g.players)q.shield=180;
+  function use(p,x,z,expected){
+    stand(p,{x,z});assert.ok(!blocked(x,p.y,z));assert.equal(action(g,p)?.type,'goal');
+    assert.equal(action(g,p).id,expected);interact(g,p);
+  }
+  use(a,88,86,0);use(b,219,51,1);use(a,155,82,2);
+  stand(a,{x:121,z:86});tick(g);assert.equal(g.mission.held,0);
+  stand(a,{x:155,z:82});
+  for(let i=0;i<502;i++)tick(g);
+  assert.ok(g.mission.arrived);assert.equal(g.victory,false);
+  use(a,155,74,3);tick(g);assert.equal(a.aboard,true);assert.ok(!g.mission.departed);
+  use(b,155,74,3);
+  for(let i=0;i<105;i++)tick(g);
+  assert.equal(g.victory,true);assert.ok(a.x>160);
+  assert.equal(unpackCounty(server.countyPacket(g,b)).mode,'rail');
+});
+
+test('Highwater only accepts rooftop rescues and the hold requires a human on the roof',()=>{
+  const g=county({mode:'spans',density:25}),p=join(g,'Guide');
+  p.shield=180;
+  for(const [x,z] of [[130,168],[238,168],[238,228],[130,228]]){
+    stand(p,{x,z,y:0});assert.notEqual(action(g,p)?.type,'goal');
+    p.y=8;assert.equal(action(g,p)?.type,'goal');interact(g,p);
+  }
+  assert.ok(g.mission.started);p.y=0;tick(g);assert.equal(g.mission.held,0);
+  p.y=8;for(let i=0;i<501;i++)tick(g);
+  assert.equal(g.victory,true);assert.equal(g.vehicles.length,0);
+});
+
+test('infected climb actual Highwater stairs and public packets retain height',()=>{
+  const g=county({mode:'spans',density:25}),p=join(g,'Guide');
+  stand(p,{x:130,z:168,y:8});p.shield=180;
+  let climbing=false;
+  for(let i=0;i<650;i++){
+    tick(g);
+    if(g.foes.some(q=>q.climb&&q.y>1&&q.y<7))climbing=true;
+  }
+  assert.ok(climbing);
+  const copy=unpackCounty(server.countyPacket(g,p));
+  assert.ok(copy.foes.some(e=>e.y===8&&distance(e,p)<3));
+  assert.ok(copy.foes.every(e=>Math.abs(e.y-g.foes.find(a=>a.id===e.id).y)<.006));
+});
+
+test('field bots build independently, use no player stock and return for a reachable rescue',()=>{
+  for(const mode of ['county','rail','spans']){
+    const g=county({mode,density:25}),p=join(g,'Lead',false,5);
+    for(let i=0;i<4;i++)join(g,'Scout',true,5);
+    for(let i=0;i<650;i++)tick(g);
+    const jobs=new Set(g.works.map(w=>w.kind));
+    assert.ok(jobs.has('sentry')&&jobs.has('wall'),mode);
+    if(mode==='spans')assert.ok(jobs.has('boards'));
+    assert.ok(g.players.some(q=>q.bot&&distance(q,p)>9&&q.kills));
+    assert.equal(g.stock,8+Math.floor(g.kills/5));
+  }
+  const g=county({density:25}),p=join(g,'Down'),q=join(g,'Medic',true);
+  stand(q,{x:p.x,z:p.z-10});p.down=8;p.hp=0;
+  for(let i=0;i<62;i++)tick(g);
+  assert.ok(p.hp>0&&p.hp<100);assert.match(p.msg,/Revived/);
+});
+
+test('a player directly below a downed survivor does not mask a rooftop bot rescue',()=>{
+  const g=county({mode:'spans',density:25}),p=join(g,'Down'),below=join(g,'Street'),medic=join(g,'Medic',true);
+  stand(p,{x:130,z:168,y:8});p.down=5;p.hp=0;
+  stand(below,{x:130,z:168,y:0});
+  stand(medic,{x:131,z:168,y:8});
+  tick(g);
+  assert.equal(p.down,0);assert.equal(p.msg,'Revived by Medic');
+});
+
+test('the host can adjust the incoming reserve without making live zombies disappear',()=>{
+  const g=county({mode:'rail',total:500,density:100}),p=join(g,'Host');
+  tick(g);const ids=g.foes.map(q=>q.id);
+  tuneCounty(g,{difficulty:1.3,amount:50,density:25});tick(g);
+  assert.deepEqual(g.foes.map(q=>q.id),ids);
+  assert.equal(g.total,100);assert.equal(g.difficulty,1.3);
+  tuneCounty(g,{amount:1000,density:500});tick(g);
+  assert.equal(g.foes.length,500);assert.equal(g.herds.reduce((v,h)=>v+h.n,0),500);
+  assert.ok(g.foes.every(e=>distance(e,p)<66));
+});
+test('support kit selection takes effect, respects cooldowns and shares across a packet',()=>{
+  const g=county(),p=join(g,'Test',false,0,'flare');
+  input(g,p,{kit:true});const until=g.lure.until;
+  input(g,p,{kit:true});assert.equal(g.lure.until,until);
+  const state=unpackCounty(server.countyPacket(g,p));
+  assert.equal(state.players[0].kit,'flare');
+  assert.ok(state.players[0].kitAt>state.time);
+  stand(p,{x:400,z:508});p.kit='rescue';p.kitAt=0;
+  const q=join(g,'Ally');q.down=6;q.hp=0;input(g,p,{kit:true});
+  assert.equal(q.down,0);assert.ok(q.hp>0);
 });

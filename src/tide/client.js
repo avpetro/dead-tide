@@ -1,3 +1,5 @@
+import {expeditions,levels} from 'tide/expeditions.js';
+import {difficulties} from 'tide/schedule.js';
 import {preferences,openPreferences} from 'tide/settings.js';
 import {mouseLook,cursorLook,captureMouse} from 'tide/mouse-look.js';
 import {bindings,keyLabel,moving,strideKeys} from 'tide/bindings.js';
@@ -92,7 +94,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v2.4 • '+arena.name;
+  document.title='Dead Tide v2.5 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -127,7 +129,65 @@ function status(text,on=false){$('status').textContent=text;$('status').classLis
 function error(txt){$('error').textContent=txt||''}
 function toggleAudio(){const play=live&&screen==='play'&&!socket?.reconnecting;if(!play)updateFlyover();setAudio(volume,play);$('sound').innerHTML=svg(volume?'speaker':'mute')}
 $('sound').innerHTML=svg(volume?'speaker':'mute');
-front.setup({weekly,records,fileOnly,online,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
+let expedition,fieldModule,fieldReady=false;
+function preloadField(){
+  fieldModule??=import('tide/county.js').then(async m=>{await m.prepareField();return m});
+  return fieldModule;
+}
+function roomScreen(s,me,summary,submit){
+  show('lobby',
+    (s.host===me?btn('start','Start match',true):btn('standby',s.ready?.includes(me)?'Ready ✓  ·  Undo':'Ready up',true))+
+    '<button class="back" data-do="leave">← &nbsp; Leave room</button>');
+  squadRoom(s,me,{summary,select:patch=>{
+    if(screen!=='lobby')return;
+    if(patch.kit)front.setKit(patch.kit);
+    if(patch.finish)studio.equip(patch.finish);
+    if(patch.character!=null)save('character',patch.character);
+    submit({type:'customize',...patch});
+  }});
+}
+function pauseScreen(title,offline,controls){
+  show('pause',heading(title,offline?'Paused':'Squad menu')+(!offline?'<p>Match in progress</p>':'')+
+    btn('resume','Resume',true)+controls+btn('keys','Controls')+btn('settings','Settings')+btn('leave','Leave match'));
+}
+async function launchField(mode,code,field=front.selection().field){
+  if(opening||expedition)return;
+  const turn=++attempt,offline=mode==='solo';
+  waiting(true);error();status('Loading '+expeditions[field].name);
+  try{
+    const m=await preloadField();
+    if(turn!==attempt)return;
+    const config={...front.selection(),field,name,solo:offline,finish:studio.current,character:Number(saved('character',-1)),
+      capacity:+$('dt-capacity').value,...(code?{code}:{})};
+    Object.assign(prefs,{volume,quality});
+    expedition=m.startField({config,prefs,dialog,
+      showPlay(){waiting(false);status(offline?'Solo':'Cloudflare connected',true);show('play');$('hud').hidden=true},
+      room(g,me,submit){
+        waiting(false);status('Cloudflare connected',true);
+        fieldReady=g.ready.includes(me);
+        roomScreen(g,me,expeditions[g.mode].name+' · '+g.density+' at once',submit);
+      },
+      pause(g,me,tune){
+        pauseScreen(expeditions[g.mode].name,offline,difficultyMenu(true));
+        const readOnly=!offline&&g.host!==me;
+        const level=difficulties[levels.indexOf(g.difficulty)]||'survival';
+        bindRanges($('dt-level-range'),{difficulty:level},readOnly,v=>tune({difficulty:levels[difficulties.indexOf(v.difficulty)]}));
+        const group=$('dt-match-horde'),amount=group.querySelector('[data-range=amount]');
+        amount.min=50;amount.max=50000;amount.previousElementSibling.previousElementSibling.textContent='Total infected';
+        bindRanges(group,{amount:g.total,density:g.density},readOnly,tune);
+        $('dt-horde-count').textContent=g.kills+' cleared · '+g.foes.length+' active';
+        $('dt-horde-info').textContent=readOnly?'Host controls these settings.':'Changes affect incoming zombies.';
+      },
+      complete(g){show('over',heading(expeditions[g.mode].name,g.mode==='rail'?'Train departed':'Families rescued')+
+        '<p>'+g.kills+' infected cleared · '+Math.floor(g.time/60)+'m '+Math.floor(g.time%60)+'s</p>'+btn('leave','Main menu',true))}
+    });
+  }catch(e){
+    console.error(e);waiting(false);fieldModule=null;
+    error('Could not open the area. '+e.message);status('Retry');
+  }
+}
+
+front.setup({field:()=>preloadField().catch(()=>{fieldModule=null}),weekly,records,fileOnly,online,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
   arena=arenaFor(map);hunt=!!isHunt;save('map5',arena.id);save('mode',hunt?'hunt':'survival');showSelection();
 }});
 showSelection();
@@ -141,7 +201,8 @@ function showDialog(type){
   dialog.classList.toggle('plans',type==='plans');
   if(type==='opts'||type==='keys'){
     Object.assign(prefs,{volume,quality});
-    return openPreferences(dialog,type,prefs,{save,hosted:hostedPage,changed(key){
+    return openPreferences(dialog,type,prefs,{save,county:!!expedition||!!front.selection().field,hosted:hostedPage,changed(key){
+      expedition?.changed(key);
       ({volume,quality,sensitivity,lookMode,prioritize,lowData,showFPS,autoSprint,toggleCrouch,polite}=prefs);
       if(['adsSpeed','cameraFov','cameraMotion','bodyLens','steady'].includes(key))ctrl[key]=prefs[key];
       if(key==='toggleCrouch')crouchToggle=false;
@@ -232,23 +293,15 @@ function search(){
   if(fileOnly)return online('search');
   if(!pickName(nickname))return;
   stopSearch?.();
-  stopSearch=showGames({show,arena,name,blocked:()=>opening||!!socket,enter:(mode,c)=>{
-    if(mode==='host'){show('home');front.navigate('maps','public')}
+  stopSearch=showGames({show,arena,name,blocked:()=>opening||!!socket,enter:(mode,c,field)=>{
+    if(field){front.chooseField(field);return launchField(mode,c,field)}
+    if(mode==='host'||mode==='shared'&&front.selection().field){show('home');front.navigate('maps','public')}
     else connect(mode,c,4);
   }});
 }
 function lobby(){
   const key=JSON.stringify([state.host,state.players.map(q=>[q.id,q.character,q.finish,q.kit]),state.ready,state.options.hordeSize,state.options.swarm]);if(key===prevLobby)return;prevLobby=key;
-  show('lobby',
-    (state.host===id?btn('start','Start match',true):btn('standby',state.ready?.includes(id)?'Ready ✓  ·  Undo':'Ready up',true))+
-    '<button class="back" data-do="leave">← &nbsp; Leave room</button>');
-  squadRoom(state,id,{summary:front.settingsLine(arena,state.options,state.hunt,state.host!==id),select:patch=>{
-    if(screen!=='lobby')return;
-    if(patch.kit)front.setKit(patch.kit);
-    if(patch.finish)studio.equip(patch.finish);
-    if(patch.character!=null)save('character',patch.character);
-    send({type:'customize',...patch});
-  }});
+  roomScreen(state,id,front.settingsLine(arena,state.options,state.hunt,state.host!==id),send);
   if(state.host===id&&!hunt&&!state.options.weekly){
     const summary=panel.querySelector('.sq-summary');
     if(state.options.swarm){
@@ -275,8 +328,8 @@ function changeSwarm(swarm){
   if(!socket?.reconnecting&&state.host===id&&state.options.swarm)
     send({type:'swarm',swarm});
 }
-function difficultyMenu(){
-  const controls=state.options.swarm?swarmSliders:'<div class="dt-caption">Horde size</div>'+hordeButtons('horde-size');
+function difficultyMenu(field=false){
+  const controls=field||state.options.swarm?swarmSliders:'<div class="dt-caption">Horde size</div>'+hordeButtons('horde-size');
   return '<section id="dt-match-level"><div id="dt-level-range">'+difficultySlider+'</div><p role="status"></p>'+
     '<div id="dt-match-horde">'+controls+'<p id="dt-horde-count"></p><p id="dt-horde-info" role="status"></p></div></section>';
 }
@@ -318,8 +371,7 @@ function syncDifficulty(){
 function pause(){
   if(!live||screen!=='play')return;
   if(shop.active&&solo)send({type:'shop',open:false});
-  shop.close();show('pause',heading(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+(state.wave||1)),solo?'Paused':'Squad menu')+(!solo?'<p>Match in progress</p>':'')+
-    btn('resume','Resume',true)+difficultyMenu()+btn('keys','Controls')+btn('settings','Settings')+btn('leave','Leave match'));
+  shop.close();pauseScreen(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+(state.wave||1)),solo,difficultyMenu());
   syncDifficulty();
   release();toggleAudio();if(solo)send({type:'pause',on:true});
 }
@@ -384,15 +436,16 @@ function graphicsChanged(lost){
   notice(lost?'Restoring graphics…':'Graphics restored  ·  Performance mode',lost?Infinity:3500);
   $('notices').hidden=false;
 }
-const loading=graphics(graphicsChanged).then(g=>{engine=g;engine.setQuality(quality,prioritize,prefs.resolution);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')});
-status('Loading arena');
+let loading;
+function loadArena(){return loading??=graphics(graphicsChanged).then(g=>{engine=g;engine.setQuality(quality,prioritize,prefs.resolution);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')})}
+status(portable?'Ready':'Server online',true);
 async function connect(mode,c,capacity){
   if(opening||socket)return;
   const turn=++attempt;
   waiting(true);error();
   if(!ready)status('Loading arena');
   if(mode==='solo')lock();
-  await loading;
+  await loadArena();
   if(turn!==attempt)return;
   if(loadError){waiting(false);error(loadError);release();return}
   // The title and floor plans need no world meshes. A shared-room visitor
@@ -585,6 +638,18 @@ $('shell').addEventListener('click',async e=>{
   const act=e.target.closest('[data-do]')?.dataset.do;if(!act)return;
   toggleAudio();sound('click');
   if(opening&&!['home','leave'].includes(act))return;
+  if(expedition){
+    if(act==='leave'||act==='home')expedition.quit();
+    if(act==='start')expedition.send({type:'start'});
+    if(act==='standby')expedition.send({type:'standby',ready:!fieldReady});
+    if(act==='resume')expedition.resume();
+    if(act==='settings'||act==='keys')showDialog(act==='keys'?'keys':'opts');
+    return;
+  }
+  if((act==='public'||act==='solo')&&front.selection().field){
+    if(pickName(nickname))launchField(act);
+    return;
+  }
   if(act==='home'&&!opening&&!socket&&screen==='games'){
     show('home');front.navigate('coop');
   }else if(act==='home'||act==='leave')leave();
@@ -656,6 +721,7 @@ for(const type of ['pointerrawupdate','pointermove','mousemove'])
   window.addEventListener(type,look,{capture:true,passive:true});
 world.addEventListener('mouseleave',()=>{if(!locked){resetMouse();aimButton=ctrl.fire=false;ctrl.aim=keys.has('KeyO')}});
 addEventListener('keydown',e=>{
+  if(expedition)return;
   const action=bindings.resolve(e.code);
   if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
   if(socket?.reconnecting&&action!=='Escape')return;
@@ -859,4 +925,9 @@ if(hostedPage){
   const action=new URLSearchParams(location.search).get('coop');
   if(action==='open')front.navigate('maps','public');
   if(action==='search')search();
+}
+
+const requested=new URLSearchParams(location.search);
+if(requested.has('county')){
+  front.chooseField(requested.get('field')||'county');front.navigate('maps',requested.get('coop')==='open'?'public':'solo');
 }

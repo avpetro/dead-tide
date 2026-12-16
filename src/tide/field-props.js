@@ -96,6 +96,9 @@ export function undergrowth(world){
         if(i%4===1)patch(400+side*(3.93+rng()),z,.56,6);
       }
     }
+    for(const b of buildings)if(b.type==='rowhouse'||b.type==='hangar'||b.type==='city'){
+      for(const side of [-1,1])for(let i=0;i<b.d;i+=1.4)patch(b.x+side*(b.w/2+.86),b.z-b.d/2+i,.78,7);
+    }
     for(const {x,z,h} of trees){
       const y=ground(x,z);
       if(y<.1||y>68.8)add('shadow',x,y+.028,z,h*.58);
@@ -108,7 +111,7 @@ export function undergrowth(world){
         }
       }
     }
-    for(const [x,z] of [[389,510],[416,492],[376,497],[426,481],[725,267],[373,305]]){
+    for(const [x,z] of [[389,510],[416,492],[376,497],[426,481],[358,159],[373,305]]){
       const y=ground(x,z);
       if(blocked(x,y,z,.6))continue;
       add('stump',x,y-.065,z,.46,rng()*6);
@@ -167,7 +170,7 @@ export function meadow(world){
     for(let j=cz-8;j<=cz+8;j++)for(let i=cx-8;i<=cx+8;i++){
       const rand=random(Math.imul(i,73856093)^Math.imul(j,19349663));
       const x=2*(i+rand()),z=2*(j+rand()),r=Math.hypot(eye.x-x,eye.z-z);
-      if(r>16||nearRoad(x,z,6.3)||water(x,z)||inMarket(x,z)||Math.abs(x-807)<24&&z>410&&z<937||
+      if(r>16||nearRoad(x,z,6.3)||water(x,z)||inMarket(x,z)||Math.abs(x-605)<24&&z>218||z<102&&x<318||
          places.some(p=>Math.hypot(p.x-x,p.z-z)<p.radius)||
          fields.some(([a,b,w,d])=>x>a-1&&x<a+w+1&&z>b-1&&z<b+d+1))continue;
       const scale=(.12+rand()*.25)*(1-T.MathUtils.smoothstep(r,11,16));

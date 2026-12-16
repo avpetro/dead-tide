@@ -6,15 +6,16 @@ import {vehicleBody} from 'tide/county-vehicles.js';
 import {countyMotion} from 'tide/county-motion.js';
 import {wallMask} from 'tide/county-batches.js';
 import {countyBackdrop,countySky,countyShadows} from 'tide/county-cache.js';
-import {horizonCrowd} from 'tide/county-crowd.js';
+import {missionArt} from 'tide/county-districts.js';
+import {createChorus} from 'tide/chorus.js';
 import * as T from 'three';
 import {createActor} from 'tide/actors.js';
 import {createCrowd} from 'tide/crowd-render.js';
 import {createGear} from 'tide/gear.js';
 import {batch,buildWorld} from 'tide/county-scenery.js';
 import {ground,blocked,caches,distance,places,clamp,stairs,buildings,walls} from 'tide/county-land.js';
-import {limit,flying} from 'tide/county-sim.js';
-import {sound} from 'tide/audio.js';
+import {flying} from 'tide/county-sim.js';
+import {sound,playInfected} from 'tide/audio.js';
 
 const PI=Math.PI,slate=0x233744,black=0x191c22,glass=0x426675,gold=0xf6a42a,teal=0x145752,cream=0xffe6c3;
 function vehicle(kind){
@@ -158,7 +159,7 @@ export function countyView(canvas,g,prefs){
   });
   const shade=new T.Mesh(new T.CircleGeometry(.54,8),new T.MeshBasicMaterial({color:0x231906,transparent:true,opacity:.28,depthWrite:false}));
   const crowd=createCrowd(shade,['walker','runner']);crowd.select(moving,{});
-  const actors=new Map(),gear=createGear();gear.setWeapon('ripper');
+  const actors=new Map(),gear=createGear();gear.setWeapon('ripper',0,'standard','standard',prefs.finish);
   const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xffaf38,transparent:true,opacity:.55}),96);
   const effects=[],tmp=new T.Object3D();
   moving.add(sparks);sparks.frustumCulled=false;
@@ -210,7 +211,28 @@ export function countyView(canvas,g,prefs){
   });
   let surfaces=-1,solarTime=-1;
   const direction=new T.Vector3();
-  const distant=horizonCrowd(renderer,moving,limit);
+  const mission=missionArt(moving,g.mode,batch);
+  const chorus=createChorus(playInfected),fallen=[],works=[];
+  const lure=marker(moving,({box})=>box(0,.35,0,.2,.7,.2,0xff5622,0,0,0,'light'));
+  function fortifications(g){
+    lure.visible=!!g.lure;
+    if(g.lure)lure.position.copy(g.lure);
+    for(const [i,w] of g.works.entries()){
+      const cache=works[i]??={};
+      const a=cache[w.kind]??=marker(moving,({box,part})=>{
+        if(w.kind==='sentry'){
+          part('round',0,.94,0,.38,1.88,.38,slate);
+          box(0,2,0,1.08,.72,1,teal);box(0,2.46,0,.56,.16,.48,gold,0,0,0,'light');
+        }else{
+          const boards=w.kind==='boards',width=boards?2.95:4.3;
+          for(let j=0;j<5;j++)box(0,(boards?.95:.17)+j*.35,0,width,.3,.2,0x977354,0,0,j%2?.045:-.035,'timber');
+          for(const s of [-1,1])box(s*width*.4,boards?1.75:.86,.15,.17,1.91,.19,slate);
+        }
+      });
+      a.visible=true;a.position.copy(w);
+    }
+    for(const [i,pool] of works.entries())for(const [kind,obj] of Object.entries(pool))obj.visible=kind===g.works[i]?.kind;
+  }
   const smooth=new T.Vector3(),goal=new T.Vector3(),origin=new T.Vector3();
   // Local movement uses predicted physics positions. Only smooth chassis
   // steering here, keeping raw mouse rotation independent of the tick rate.
@@ -236,12 +258,18 @@ export function countyView(canvas,g,prefs){
   let lastSeat=-2,shadowDirty=false,zoom=0;
   const eye=new T.Vector3(),dim=new T.Color(0x446382),bright=new T.Color(0xd5ddd7);
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const motion=countyMotion(),nearby=[],sampled={solo:true,sampled:true};
+  const motion=countyMotion(),sampled={solo:true,sampled:true};
   let shadowAt=-1,last=null,hits=null,progress=-1,ratio=1;
   let forecast=0,predicted=0;
   function snapshot(g,now=performance.now()){
     if(!motion.sample(g,now))return;
-    for(const a of g.events)if(effects.length<128)effects.push({a,t:0});
+    for(const a of g.events){
+      if(a[3]<0){
+        const [x,y,z,,id,yaw]=a;
+        fallen.push({id,x,y,z,floor:y,yaw,kind:id%9?'walker':'runner',speed:0,gait:0,at:g.time});
+        if(fallen.length>100)fallen.shift();
+      }else if(effects.length<128)effects.push({a,t:0});
+    }
   }
   // Co-op feedback is cosmetic only. The server counts all shots and hits.
   function predict(p,input){
@@ -285,6 +313,8 @@ export function countyView(canvas,g,prefs){
   function render(g,p,dt,yaw,pitch,aim){
     const now=performance.now();
     snapshot(g,now);
+    mission(g,p,dt);fortifications(g);
+    chorus.update(dt,{phase:'wave',enemies:g.foes},{x:p.x,z:p.z,floor:p.y,yaw:-yaw,id:p.id});
     const v=g.vehicles[p.seat],alt=p.y-ground(p.x,p.z),plane=flying(v);
     if(lastSeat!==p.seat||goal.x!==p.x||goal.y!==p.y||goal.z!==p.z)moved(g,p);
     const phase=clamp((performance.now()-movedAt)/50,0,1);
@@ -293,7 +323,7 @@ export function countyView(canvas,g,prefs){
       heading=v.yaw-steering*(1-phase);
       yaw+=heading-v.yaw;
     }
-    const distanceLimit=prefs.visibility||(lite?200:[200,320,500,800][quality]);
+    const distanceLimit=prefs.visibility||(lite&&software?145:lite?200:[200,320,500,800][quality]);
     const horizon=T.MathUtils.smoothstep(alt,5,60);
     const range=T.MathUtils.lerp(distanceLimit,Math.max(distanceLimit,plane?1320:1050),horizon);
     const day=clamp(Math.min((g.time%720+45)/45,(510-g.time%720)/60),0,1)+clamp((g.time%720-666)/54,0,1);
@@ -434,7 +464,7 @@ export function countyView(canvas,g,prefs){
       const pose=motion.pose('p'+q.id,now);
       if(!visible(pose.x,pose.y,pose.z)||cam.position.distanceToSquared(bounds.center)<1.2)continue;
       if(!actors.has(q.id)){
-        const a=createActor('player',q.id);actors.set(q.id,a);moving.add(a.root);
+        const a=createActor('player',q.character??q.slot);actors.set(q.id,a);moving.add(a.root);
       }
       const a=actors.get(q.id);
       a.root.visible=true;
@@ -448,34 +478,31 @@ export function countyView(canvas,g,prefs){
     }
     for(const [id,a] of actors)if(id!==-1&&!g.players.some(q=>q.id===id)){moving.remove(a.root);a.dispose();actors.delete(id)}
     contacts.instanceMatrix.needsUpdate=true;
-    crowd.begin();distant.begin(day);
-    const detail=ratio<.78||quality===0?16:quality>1?39:27;
-    const budget=detail*2,rangeSq=Math.min(320,far)**2;
-    nearby.length=0;
+    // Use the arena's instanced 3D animation at every distance. Switching
+    // to a camera-facing atlas broke silhouettes as the detail budget filled.
+    crowd.begin();
+    const rangeSq=Math.min(300,far)**2;
     for(const foe of g.foes){
       const e=motion.pose(foe.id,now);
-      const r=(e.x-p.x)**2+(e.z-p.z)**2+(p.y-e.y)**2;
-      if(r>rangeSq||!visible(e.x,e.y,e.z))continue;
-      if(r>detail*detail)distant.add(e,p);
-      else{e.dist=r;nearby.push(e)}
+      if((e.x-p.x)**2+(e.z-p.z)**2+(p.y-e.y)**2<rangeSq&&visible(e.x,e.y,e.z))crowd.add(e,sampled,dt);
     }
-    if(nearby.length>budget)nearby.sort((a,b)=>a.dist-b.dist);
-    for(let i=0;i<nearby.length;i++){
-      if(i<budget)crowd.add(nearby[i],sampled,dt);
-      else distant.add(nearby[i],p);
+    while(fallen.length&&g.time-fallen[0].at>3.2)fallen.shift();
+    for(const e of fallen){
+      if(!visible(e.x,e.y,e.z))continue;
+      const age=g.time-e.at;
+      e.fall=Math.min(1,age*1.9);
+      e.floor=e.y+.23*e.fall-Math.max(0,age-2.5);
+      crowd.add(e,sampled,dt);
     }
-    crowd.finish();distant.finish();
+    crowd.finish();
     sparks.count=0;
     for(let i=effects.length-1;i>=0;i--){
-      const fx=effects[i], [x,y,z,r,ax,ay,az]=fx.a,t=fx.t;fx.t+=dt;
-      if(t>(r>1?.65:.19)){effects.splice(i,1);continue}
+      const fx=effects[i], [x,y,z,r]=fx.a,t=fx.t;fx.t+=dt;
+      if(t>(r>1?.65:.08)){effects.splice(i,1);continue}
       if(sparks.count>=96)continue;
       tmp.position.set(x,y,z);tmp.rotation.set(0,0,0);
-      if(ax!=null){
-        tmp.position.lerp(eye.set(ax,ay,az),.5);tmp.lookAt(ax,ay,az);
-        tmp.scale.set(.036,.036,Math.hypot(ax-x,ay-y,az-z)/2);
-      }else if(r>1)tmp.scale.set(r*t*1.6,2,r*t*1.6);
-      else tmp.scale.setScalar(r*(1-t*4));
+      if(r>1)tmp.scale.set(r*t*1.6,2,r*t*1.6);
+      else tmp.scale.setScalar(Math.min(.115,r)*(1-t*12));
       tmp.updateMatrix();sparks.setMatrixAt(sparks.count++,tmp.matrix);
     }
     sparks.instanceMatrix.needsUpdate=true;
@@ -493,7 +520,7 @@ export function countyView(canvas,g,prefs){
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
     backdrop.draw(cam,vp,!!shadow||flowing);
-    if(!v&&!p.down&&!p.climb){
+    if(!v&&!p.down&&!p.climb&&!p.aboard){
       gear.update(dt,{time:g.time,motion:reduced.matches?0:prefs.cameraMotion*(prefs.steady?.25:1),map:'ashfield',player:p,speed:p.speed,aspect:cam.aspect,aim:pose,sprint:p.speed>6,reload:p.reload?1-p.reload/1.5:0});
       renderer.clearDepth();
       renderer.render(gear.scene,gear.camera);
@@ -526,5 +553,5 @@ export function countyView(canvas,g,prefs){
   // the player's own device without collecting any graphics identifiers.
   const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
   const software=!!debug&&/swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  return {cam,render,resize,labels,software,snapshot,predict,moved};
+  return {cam,render,quiet:chorus.reset,resize,labels,software,snapshot,predict,moved};
 }

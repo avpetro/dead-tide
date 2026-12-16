@@ -3,7 +3,7 @@
 const common=new Set(['walker','runner','sprinter','brute']);
 const clamp=x=>Math.min(1,Math.max(0,x));
 export function spatialVoice(e,p,act){
-  const x=e.x-p.x,z=e.z-p.z,y=(e.floor||0)-(p.floor||0)-(p.y||0);
+  const x=e.x-p.x,z=e.z-p.z,y=(e.floor??e.y??0)-(p.floor||0)-(p.y||0);
   const d=Math.hypot(x,y,z),yaw=p.yaw||0;
   if(!Number.isFinite(d))return null;
   const side=(x*Math.cos(yaw)-z*Math.sin(yaw))/Math.max(1,d);
@@ -61,7 +61,7 @@ export function createChorus(play,random=Math.random){
     if(local>0&&far>0&&special>0)return;
     let near,away,other,witch,n=15,f=32,b=33,count=0;
     for(const e of s.enemies){
-      const d=Math.hypot(e.x-p.x,e.z-p.z,(e.floor||0)-(p.floor||0));
+      const d=Math.hypot(e.x-p.x,e.z-p.z,(e.floor??e.y??0)-(p.floor||0));
       if(d>43)continue;
       if(common.has(e.kind)&&d<15)count++;
       if(voices.has(e.id)||cooldown.has(e.id))continue;

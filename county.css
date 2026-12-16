@@ -2,33 +2,16 @@
 #shell .dt-play #dt-county:hover{background:#563724}
 #shell.dt-front[data-stage=title] h1{margin-bottom:2vh;font-size:clamp(68px,min(13.45vw,17vh),210px)}
 body.county{background:#0a1418;color:#fff4dd}
-#cv,#cHUD,.cScreen,#cMap{position:fixed;inset:0;width:100%;height:100%}
+#cv,#cHUD,#cMap{position:fixed;inset:0;width:100%;height:100%}
 #cv{outline:none;cursor:none}
 #cHUD{pointer-events:none;font:clamp(11px,1vw,15px) Mono;text-shadow:0 1px 3px #000;letter-spacing:.045em}
 #cHUD>*{position:absolute}
-.cScreen{display:flex;align-items:safe center;overflow:auto;padding:clamp(15px,3.25vh,70px) clamp(22px,5vw,89px);background:linear-gradient(90deg,#031218fa 2%,#021118d9 30%,#00151b40 66%,#0002),linear-gradient(0deg,#011316aa,transparent 43%),url(data:image/png;base64,{{assets/menu/county.png}}) 44% center/cover}
-.cScreen section{width:min(432px,100%);display:grid;gap:clamp(9px,1.8vh,24px)}
-.cScreen h1,.cScreen h2{font:clamp(54px,min(11vh,7vw),128px)/1 Anton,sans-serif;margin:0;letter-spacing:.006em;color:#fff1d4;text-transform:uppercase;transform:none}
-.cScreen h1 em{font:inherit;color:#ff8749}
-.cScreen h2{font-size:clamp(39px,6vh,76px)}
-.cScreen p{margin:0;line-height:1.35;font-size:clamp(15px,1.12vw,20px)}
-.cScreen .cKicker{font:13px Mono;letter-spacing:.14em;color:#ffd899}
-.cScreen .cKicker:before{content:'///';font-weight:bold;color:#ff803e;margin-right:12px}
-.cScreen button{background:#0b1b20d4;border:1px solid #ffffff55;padding:12px 15px;font:21px Cond;text-transform:uppercase;letter-spacing:.07em;text-align:left;min-height:43px}
-.cScreen button:hover,.cScreen button:focus-visible{border-color:#ffcb8e;color:#ffcb8e}
-.cScreen .cPrime{background:#ff7138;color:#0a1213;border-color:#ff8742;font-size:24px}
-.cScreen .cPrime:hover{background:#ff995c;color:black}
-.cScreen .cBack{width:max-content;padding:0;border:0;background:transparent;font-size:16px;min-height:24px}
-.cScreen label{margin:0;font:17px Cond;text-transform:uppercase;letter-spacing:.055em;display:grid;gap:6px;min-width:0}
-.cScreen select,.cScreen input[type=text]{min-width:0;background:#102022da;border:1px solid #91abb38a;color:#fcf7ed;font:17px Barlow;padding:8px}
-.cScreen input[type=range]{width:100%;accent-color:#fe8649;cursor:pointer;margin:0;height:16px;padding:0}
-.cScreen .cCols{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
-.cScreen output{float:right;color:#ffb87e}
-.cScreen .cStats{font:13px Mono;color:#bcebd5;letter-spacing:.05em}
-.cScreen .cStack{display:grid;gap:9px}
-.cScreen small{font:13px Mono}
-#cPause{background:#030f15dc;backdrop-filter:blur(6px);justify-content:center}
-#cPause section{max-width:490px;width:100%}
+:root{--art-county:url('data:image/png;base64,{{assets/menu/county.png}}');--art-rail:url('data:image/jpeg;base64,{{assets/menu/rail.jpg}}');--art-spans:url('data:image/jpeg;base64,{{assets/menu/spans.jpg}}')}
+#dt-switch{font:17px Cond;letter-spacing:.05em;text-transform:uppercase;color:var(--lit);margin-left:auto}
+#dt-drop{margin-top:.4em;width:100%;font:16px Barlow;padding:.32em;color:inherit;background:#162628;border:1px solid #456166}
+#shell.dt-front[data-stage=maps] #dt-grid{grid-auto-rows:minmax(clamp(96px,17vh,245px),1fr)}
+body.county #world{display:none}
+body.county #shell{z-index:10}
 #cInfo,#cHealth,#cGear,#cSquad,#cPrompt,#cNote,#cCompass,#cHelp{background:#071417d9;padding:10px 15px;border-left:3px solid #ff8b46}
 #cInfo{top:24px;left:24px;line-height:1.5}
 #cInfo b,#cGear b,#cHealth b{font:clamp(19px,1.8vw,32px) Cond;letter-spacing:.05em;display:block;text-transform:uppercase}
@@ -64,35 +47,18 @@ body.county{background:#0a1418;color:#fff4dd}
  #cMini{display:none}
  #cSquad{right:6px;top:8px}
  #cAtlas{width:min(85vh,90vw)}
- .cScreen{background-position:32% center}
+
 }
-@media(max-height:660px){
- .cScreen section{gap:8px}
- .cScreen h1{font-size:46px}
- .cScreen button{padding:7px 11px}
-}
-#shell .dt-play #dt-county small,.cAlpha strong{display:block;font:normal clamp(10px,.83vw,15px)/1.25 Mono;letter-spacing:.06em;color:#ffcb68;text-transform:uppercase}
+#shell .dt-play #dt-county small{display:block;font:normal clamp(10px,.83vw,15px)/1.25 Mono;letter-spacing:.06em;color:#ffcb68;text-transform:uppercase}
 #shell .dt-play #dt-county small{margin-top:4px}
-#dt-county small:before,.cAlpha strong:before{content:"";display:inline-block;width:1.6em;height:.8em;background:repeating-linear-gradient(-55deg,#ffbf50 0 3px,transparent 3px 6px);margin-right:.6em}
-.cAlpha{background:#251d13cf;padding:9px 12px;border-left:3px solid #ffc05a;font:15px Barlow;color:#ffedcc}
-.cAlpha strong{font-size:13px;margin-bottom:3px}
-.cScreen nav{display:flex;gap:22px}
-.cScreen #cHome{margin-right:auto}
-.cScreen #opts,.cScreen #controls{color:#ffddad}
-#cGuide{display:grid;gap:10px}
-#cGraphicsHelp{color:#ffd189;border-left:3px solid #ffb659;padding-left:10px;font-size:15px}
-.cScreen .cStats:empty{display:none}
-@media(max-height:800px){
-  #cStart section{gap:9px}
-  #cStart h1{font-size:clamp(40px,7.2vh,58px)}
-  #cStart .cCols{row-gap:7px}
-  #cStart button:not(.cBack){padding:8px 12px;min-height:38px}
-}
+#dt-county small:before{content:"";display:inline-block;width:1.6em;height:.8em;background:repeating-linear-gradient(-55deg,#ffbf50 0 3px,transparent 3px 6px);margin-right:.6em}
 @media(max-width:460px){
-  .cScreen nav{gap:12px}
-  .cScreen .cBack{letter-spacing:.02em}
+
+
   #shell .dt-play #dt-county{gap:12px;padding:0 12px}
   #shell .dt-play #dt-county small{font-size:9px}
 }
 #cTask{border-top:1px solid #ffcd8059;margin-top:7px;padding-top:6px;color:#ffca85;font:16px/1.26 Cond;letter-spacing:.06em}
 #cSignal{color:#ffce8d}
+
+#cMarks{left:0;top:0;width:100%;height:100%}

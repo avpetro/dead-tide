@@ -66,7 +66,7 @@ export function editBindings(dialog,county=false){
   const tabs=county?{
     Movement:{...groups.Movement,KeyC:'Crouch / descend',Space:'Jump / climb'},
     Combat:{KeyF:'Fire',KeyO:'Aim',KeyR:'Reload'},
-    Field:{KeyE:'Interact / board',KeyB:'Repair / recover',KeyH:'Heal',KeyK:'Recruit',KeyT:'Shelter role'},
+    Field:{KeyE:'Interact / board',KeyB:'Repair / recover',KeyH:'Heal',KeyK:'Recruit',KeyT:'Support kit',KeyY:'Shelter role'},
     Squad:{KeyM:'Map'}
   }:groups;
   dialog.innerHTML='<h3>Controls</h3><div class="bind-tabs">'+Object.keys(tabs).map((name,i)=>

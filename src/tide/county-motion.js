@@ -1,12 +1,12 @@
 // The simulation steps at 20 Hz and public games send 5 or 10 poses/sec.
 // Render between samples, independent of frame rate. Never modify the state
-// used for collisions, aim, prediction or saves.
+// used for collisions, aim, prediction or the next tick.
 export function countyMotion(){
   const tracks=new Map();
   let time=-1;
   function update(key,a,now,interval){
     let t=tracks.get(key);
-    if(!t)tracks.set(key,t={id:a.id,kind:a.kind,x:a.x,y:a.y,z:a.z,yaw:a.yaw,gait:a.gait||0});
+    if(!t)tracks.set(key,t={id:a.id,kind:a.kind,x:a.x,y:a.y,floor:a.y,z:a.z,yaw:a.yaw,gait:a.gait||0});
     else pose(key,now);
     const jump=!interval||interval>260||(a.x-t.x)**2+(a.y-t.y)**2+(a.z-t.z)**2>64;
     t.time=time;t.start=now;t.duration=jump?0:interval;

@@ -1,6 +1,7 @@
+import {spans,tasks,expeditions} from 'tide/expeditions.js';
 import {rowBounds} from 'tide/row-bounds.js';
 import {market,origin,relays} from 'tide/lantern.js';
-import {size,places,river,width,roads,fields,trees,buildings,ground} from 'tide/county-land.js';
+import {size,places,river,width,roads,fields,trees,buildings,ground,lots} from 'tide/county-land.js';
 export function atlas(full,mini){
   const layer=document.createElement('canvas');
   layer.width=layer.height=1200;
@@ -20,18 +21,22 @@ export function atlas(full,mini){
   for(const [i,r] of roads.entries()){
     ctx.lineWidth=i===8?4:11;ctx.beginPath();for(const point of r)ctx.lineTo(...point);ctx.stroke();
   }
-  ctx.fillStyle='#333f45';ctx.fillRect(786,410,42,527);
-  ctx.fillStyle='#fff8c8';for(let i=419;i<927;i+=48)ctx.fillRect(804,i,6,22);
-  ctx.fillStyle='#c5b798';for(const a of buildings)ctx.fillRect(a.x-a.w/2,a.z-a.d/2,a.w,a.d);
+  ctx.fillStyle='#333f45';ctx.fillRect(584,231,42,386);
+  ctx.fillStyle='#fff8c8';for(let i=238;i<613;i+=48)ctx.fillRect(602,i,6,22);
+  ctx.fillStyle='#c5b798';for(const a of [...buildings,...lots])ctx.fillRect(a.x-a.w/2,a.z-a.d/2,a.w,a.d);
+  ctx.fillStyle='#1b2327';ctx.fillRect(0,68,438,4);
+  ctx.fillStyle='#f9c67e';for(const [x,z,w,d] of spans)ctx.fillRect(x-w/2,z-d/2,w,d);
   ctx.strokeStyle='#d4af78';ctx.lineWidth=10;ctx.lineJoin='round';
   ctx.beginPath();ctx.moveTo(184,386);ctx.lineTo(market.x,market.z);ctx.lineTo(294,456);ctx.lineTo(293,489);
   ctx.moveTo(market.x,market.z);ctx.lineTo(257,365);ctx.stroke();
   ctx.fillStyle='#392e2c';
   for(const [x,z,w,d] of rowBounds)ctx.fillRect(origin.x+x-w/2,origin.z+z-d/2,w+.25,d+.25);
-  ctx.fillStyle='#1d302944';for(let x=555;x<size;x+=20)for(let z=0;z<860;z+=20)if(Math.floor(ground(x,z)/5)%2)ctx.fillRect(x,z,20,20);
+  ctx.fillStyle='#1d302944';for(let x=278;x<size;x+=20)for(let z=0;z<245;z+=20)if(Math.floor(ground(x,z)/5)%2)ctx.fillRect(x,z,20,20);
   return function draw(g,p,mark,open){
-    const c=open?full:mini,sz=c.width,scale=sz/(open?size:145),a=c.getContext('2d');
-    const cx=open?size/2:p.x,cz=open?size/2:p.z;
+    const [l,r,t,b]=expeditions[g.mode].bounds;
+    const span=g.mission?Math.max(r-l,b-t)+22:size;
+    const c=open?full:mini,sz=c.width,scale=sz/(open?span:145),a=c.getContext('2d');
+    const cx=open?(l+r)/2:p.x,cz=open?(t+b)/2:p.z;
     const X=x=>sz/2+(x-cx)*scale,Y=z=>sz/2+(z-cz)*scale;
     a.fillStyle='#122326';a.fillRect(0,0,sz,sz);
     a.drawImage(layer,X(0),Y(0),size*scale,size*scale);
@@ -41,7 +46,7 @@ export function atlas(full,mini){
       a.fillStyle=color;a.beginPath();a.arc(x,y,r,0,7);a.fill();
     };
     a.textAlign='center';a.font='bold 23px Barlow';
-    for(const h of g.herds)if(h.n)dot(h,'#ff482f99',Math.min(25,6+Math.sqrt(h.n)*.64));
+    if(!g.mission)for(const h of g.herds)if(h.n)dot(h,'#ff482f99',Math.min(25,6+Math.sqrt(h.n)*.64));
     const radius=open?2.4:3.1;
     a.fillStyle='#ff6647';a.beginPath();
     for(const e of g.foes){
@@ -51,7 +56,12 @@ export function atlas(full,mini){
     }
     a.fill();
     for(const v of g.vehicles){dot(v,'#1b262b',8);dot(v,'#ffe89a',5)}
-    for(const [i,b] of g.sites.entries()){
+    if(g.mission){
+      a.fillStyle='#001018b0';a.beginPath();a.rect(0,0,sz,sz);a.rect(X(l),Y(t),(r-l)*scale,(b-t)*scale);a.fill('evenodd');
+      a.strokeStyle='#ffcf8b';a.lineWidth=2;a.strokeRect(X(l),Y(t),(r-l)*scale,(b-t)*scale);
+      for(const q of tasks(g)){dot(q,'#ffbe62',8);if(open)a.fillText(q.name,X(q.x),Y(q.z)-17)}
+    }
+    if(!g.mission)for(const [i,b] of g.sites.entries()){
       dot(b,b.level?'#80f6b2':'#ffe2b2',10);
       if(open){
         const s=places[i].name,w=a.measureText(s).width;
@@ -59,10 +69,10 @@ export function atlas(full,mini){
         a.fillStyle=b.level?'#91eabb':'#fff7d6';a.fillText(s,X(b.x),Y(b.z)-26);
       }
     }
-    for(const [i,r] of relays.entries()){
+    if(!g.mission)for(const [i,r] of relays.entries()){
       dot(r,'#162829',9);dot(r,g.signal.mask&(1<<i)?'#88eeb7':r.color,6);
     }
-    if(open){
+    if(open&&!g.mission){
       a.fillStyle='#10202a';a.fillRect(X(market.x)-86,Y(market.z)-96,172,35);
       a.fillStyle='#ffda9d';a.fillText(market.name,X(market.x),Y(market.z)-71);
     }

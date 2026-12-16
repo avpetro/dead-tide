@@ -3,7 +3,7 @@ import {blocked,ground,floorAt,water,size,clamp} from 'tide/county-land.js';
 // Upright steel drums. Metres, kilograms, seconds. The same fixed steps
 // run offline and in the room. The renderer only interpolates the results.
 const radius=.316,mass=18,gravity=9.81;
-const sites=[[394,482.85],[406,482.85],[384,499],[237,697],[233,716],[718,694],[749,704],[727,264],[359,312]];
+const sites=[[394,482.85],[406,482.85],[384,499],[128,189],[231,184],[547,438],[525,436],[357,164],[359,312]];
 export function drums(){
   return sites.map(([x,z],i)=>({x,z,y:ground(x,z),yaw:i*2.4,vx:0,vz:0,vy:0,spin:0}));
 }

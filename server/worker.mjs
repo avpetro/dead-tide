@@ -18,7 +18,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'2.4',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'2.5',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -35,7 +35,7 @@ export default {
       const code=url.searchParams.has('code')?url.searchParams.get('code'):key(6);
       if(!validCode.test(code))return new Response('Invalid county',{status:400});
       const headers=new Headers(req.headers);headers.set('X-Tide-Code',code);
-      return env.ROOMS.get(env.ROOMS.idFromName('county/v2/'+code)).fetch(new Request(req,{headers}));
+      return env.ROOMS.get(env.ROOMS.idFromName('county/v3/'+code)).fetch(new Request(req,{headers}));
     }
     if(!['host','join','shared'].includes(mode))return new Response('Unknown lobby',{status:400});
     let code=mode==='shared'?shared:mode==='host'?key(6):url.searchParams.get('code')?.toUpperCase();

@@ -7,7 +7,7 @@ import {ladderStep} from 'tide/roofs.js';
 import {twistAt,difficultyFor} from 'tide/campaign.js';
 
 const layouts=new WeakMap();
-function windows(a){
+export function windows(a){
   if(layouts.has(a))return layouts.get(a);
   const result=new Map(),byHouse=new Map();
   const lower=a.fixed.ground.concat(a.bars);

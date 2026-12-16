@@ -115,7 +115,7 @@ export function createCrowd(shadow,kinds=['walker','runner','sprinter','brute'])
     a.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-13*dt));
     a.root.rotation.y=a.yaw;
     scratch.position.copy(pos);
-    scratch.rotation.set(0,a.yaw,0);
+    scratch.rotation.set(e.fall?1.55*e.fall*e.fall:0,a.yaw,0,'YXZ');
     scratch.scale.copy(mesh.userData.scale);
     scratch.updateMatrix();
     mesh.setMatrixAt(index,scratch.matrix);

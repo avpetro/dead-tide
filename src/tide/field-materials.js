@@ -63,7 +63,7 @@ function soilMap(){
   for(const b of buildings){
     c.fillStyle='#aaaaaa';c.fillRect(b.x-b.w/2-1.5,b.z-b.d/2-1.5,b.w+3,b.d+3);
   }
-  const paths=[...roads,[[400,476],[400,523]],[[373,490],[387,501],[406,496],[423,481]],[[735,258],[735,295]]];
+  const paths=[...roads,[[400,476],[400,523]],[[373,490],[387,501],[406,496],[423,481]],[[364,146],[364,178]]];
   for(const [j,line] of paths.entries()){
     c.beginPath();
     for(const [x,z] of line)c.lineTo(x,z);

@@ -1,3 +1,4 @@
+import {expeditions} from 'tide/expeditions.js';
 import {arenaFor} from 'tide/shared.js';
 import {front} from 'tide/front.js';
 import {difficultyInfo} from 'tide/schedule.js';
@@ -6,9 +7,9 @@ const $=id=>document.getElementById(id);
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
 function format(r){
-  const map=arenaFor(r.map),playing=r.phase!=='lobby';
-  const kind=r.map==='fortress'?front.generatorLabel(r):r.weekly?'Weekly':r.hunt?'Hunt':r.endless?'Endless':'8 waves';
-  const badge=playing?(r.hunt?'On hunt':r.phase==='break'?'Resupply':'Wave '+r.wave):'Lobby';
+  const map=r.field?{id:r.field,...expeditions[r.field]}:arenaFor(r.map),playing=r.phase!=='lobby';
+  const kind=r.field?map.run:r.map==='fortress'?front.generatorLabel(r):r.weekly?'Weekly':r.hunt?'Hunt':r.endless?'Endless':'8 waves';
+  const badge=playing?(r.field?'In progress':r.hunt?'On hunt':r.phase==='break'?'Resupply':'Wave '+r.wave):'Lobby';
   const title=esc(r.names[0]);
   const slots=Array.from({length:r.capacity},(_,i)=>'<i class="'+(i<r.names.length?'taken':'')+'"></i>').join('');
   const image=document.querySelector('#home [data-map="'+map.id+'"] .dt-plan');
@@ -41,7 +42,7 @@ export function showGames({show,enter,arena,name,blocked}){
     if(stopped)return;
     const q=query.value.trim().toLowerCase();
     visible=full.filter(r=>(!$('dt-waiting').checked||r.phase==='lobby')&&
-      (!q||[...r.names,arenaFor(r.map).name].some(x=>x.toLowerCase().includes(q))));
+      (!q||[...r.names,r.field?expeditions[r.field].name:arenaFor(r.map).name].some(x=>x.toLowerCase().includes(q))));
     const snapshot=JSON.stringify([visible,ok,!!full.length,!!q]);
     tag.textContent=!ok?'Search offline':visible.length+' open '+(visible.length===1?'squad':'squads');
     quick.disabled=!ok||!visible.length&&(!!full.length||!!q);
@@ -62,11 +63,12 @@ export function showGames({show,enter,arena,name,blocked}){
     request=new AbortController();loading=true;refresh.disabled=true;
     const timeout=setTimeout(()=>request.abort(),7500);
     try{
-      const r=await fetch('/games',{cache:'no-store',signal:request.signal});
+      const opts={cache:'no-store',signal:request.signal};
+      const [r,fields]=await Promise.all([fetch('/games',opts),fetch('/games?county=1',opts).then(r=>r.json()).catch(()=>null)]);
       if(!r.ok)throw Error('offline');
       const result=await r.json();
       if(!Array.isArray(result.rooms))throw Error('Invalid list');
-      full=result.rooms.filter(r=>r&&/^[A-Z0-9]{6}$/.test(r.code)&&Array.isArray(r.names)&&r.names.length&&r.names.length<r.capacity&&r.capacity<=5);
+      full=result.rooms.concat((fields?.rooms||[]).filter(r=>Object.hasOwn(expeditions,r.field))).filter(r=>r&&/^[A-Z0-9]{6}$/.test(r.code)&&Array.isArray(r.names)&&r.names.length&&r.names.length<r.capacity&&r.capacity<=5);
       ok=true;
     }catch{ok=false;full=[]}
     finally{clearTimeout(timeout);loading=false;refresh.disabled=false}
@@ -75,8 +77,8 @@ export function showGames({show,enter,arena,name,blocked}){
   box.innerHTML='<div class="dt-empty">Looking for open squads…</div>';
   query.oninput=draw;$('dt-waiting').onchange=draw;
   query.onkeydown=e=>{if(e.key==='Enter'&&visible.length&&!blocked())quick.click()};
-  box.onclick=e=>{const button=e.target.closest('[data-room]');if(button&&!blocked())enter('join',button.dataset.room)};
-  quick.onclick=()=>{if(!blocked())visible.length?enter('join',visible[0].code):enter('shared')};
+  box.onclick=e=>{const button=e.target.closest('[data-room]');if(button&&!blocked())enter('join',button.dataset.room,visible.find(q=>q.code===button.dataset.room)?.field)};
+  quick.onclick=()=>{if(!blocked())visible.length?enter('join',visible[0].code,visible[0].field):enter('shared')};
   $('dt-open').onclick=()=>{if(!blocked())enter('host')};
   refresh.onclick=scan;document.addEventListener('visibilitychange',scan);
   poll=setInterval(scan,4000);scan();

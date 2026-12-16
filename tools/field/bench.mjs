@@ -31,13 +31,15 @@ try{
     localStorage.setItem('tide-mouse-mode','cursor');
   },[QUALITY,SCALE]);
   await page.goto('http://127.0.0.1:'+Number(PORT)+'/?county=1');
-  await page.waitForSelector('#cNew');
-  await page.evaluate(start=>{
-    for(const [id,value] of Object.entries({cBots:4,cDensity:25,cAmount:500,cSpawn:start})){
-      document.getElementById(id).value=value;
+  await page.click('[data-bots="4"]');
+  await page.selectOption('#dt-drop',String(start));
+  await page.evaluate(()=>{
+    for(const [key,value] of Object.entries({density:25,amount:500})){
+      const el=document.querySelector('#dt-swarms [data-range='+key+']');
+      el.value=value;el.dispatchEvent(new Event('change'));
     }
-  },start);
-  await page.click('#cNew');
+  });
+  await page.click('#dt-deploy');
   await page.waitForSelector('#cHUD:visible');
   await page.waitForTimeout(750);
   const result=await page.evaluate(async start=>{
@@ -48,8 +50,8 @@ try{
     // test frames to include GPU work that would otherwise just be queued.
     for(let pass=0;pass<3;pass++)for(let i=0;i<23;i++){
       await new Promise(requestAnimationFrame);
-      p.x=start===5?222+i*.16:start===0?400+Math.sin(i*.15)*2:225+i*.28;
-      p.z=start===5?424-i*.32:start===0?508-i*.35:710-i*.38;
+      p.x=start===5?222+i*.16:start===0?400+Math.sin(i*.15)*2:166+i*.28;
+      p.z=start===5?424-i*.32:start===0?508-i*.35:202-i*.38;
       const begin=performance.now();
       run();
       const sim=performance.now()-begin;

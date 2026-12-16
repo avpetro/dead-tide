@@ -80,13 +80,11 @@ export function openPreferences(dialog,type,prefs,{save,changed,hosted,county=fa
     }
     line('cameraFov','Vertical field of view',58,89,prefs.cameraFov,'°',v=>set('cameraFov','camera-fov',v));
     line('motionLevel','Camera movement',0,100,Math.round(prefs.cameraMotion*100),'%',v=>set('cameraMotion','motion-level',v/100));
-    if(county){
-      for(const id of ['polite','lensEnabled'])$(id).parentElement.remove();
+    {
       $('resolution').insertAdjacentHTML('afterend','<label for="visibility">County view distance</label><select id="visibility"><option value="0">Automatic</option>'+
         [180,250,350,500,800,1100].map(n=>'<option value="'+n+'">'+n+' m</option>').join('')+'</select>');
       $('visibility').value=prefs.visibility;
       $('visibility').onchange=e=>set('visibility','visibility',+e.target.value);
-    }else{
       check('lensEnabled','bodyLens','lens');check('polite','polite','polite');
     }
     check('steady','steady','steady');check('autosprint','autoSprint','autosprint');
@@ -114,8 +112,8 @@ export function openPreferences(dialog,type,prefs,{save,changed,hosted,county=fa
       $('qualityInfo').textContent=[
         'For older hardware. Lower resolution with the lightest effects.',
         prefs.resolution?'Fixed resolution with adaptive graphics.':'Adjusts resolution during busy waves.',
-        county?'Sharper surfaces and detailed shadows.':'Sharper surfaces, contact shading and detailed shadows.',
-        county?'Up to 4K with finer shadows.':'Up to 4K with finer shadows and richer shading.'
+        'Sharper surfaces, contact shading and detailed shadows.',
+        'Up to 4K with finer shadows and richer shading.'
       ][prefs.quality];
     };
     for(const key of ['quality','resolution']){

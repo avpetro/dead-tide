@@ -1,14 +1,14 @@
-# Dead Tide v2.4
+# Dead Tide v2.5
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
-## Blackpine County
+## Blackpine County, Last Train and Highwater
 
-**Alpha · Under construction**. The county is playable and may have performance issues or bugs. Choose **Settings** on the county menu or press **Esc → Settings** during play. Mouse sensitivity, aim speed, field of view, camera motion, graphics, render resolution, sound and key bindings are shared with the arenas. Use **Show FPS and ping** to see frame rate, rendered size and public game latency. **Low bandwidth for co-op** halves the county update frequency for your connection. The simulation still runs at 20 Hz. Movement between updates is smoothed locally.
+**Alpha · Under construction**. Select **Solo + bots** or **Play co-op** to see all nine maps. The Blackpine County shortcut opens the same map picker. Use the regular settings, support kits, locker and pause screen.
 
-**New in v2.4** — [Last Light on Lantern Row](docs/lantern-v24/). Solo expeditions default to the market. Public expeditions start there together. Recover the medical kits at the red clinic and switch on tram power at the amber depot, in either order. At the green rescue sign, press **E** and keep someone on foot inside the circle for 30 seconds. Progress pauses if everyone leaves. The rescue restores the team, gives 16 supplies and adds June if a seat is open. Follow the south gate to the bus or set a destination with **M**.
+**New in v2.5** · [Field plans and in-game views](docs/field-v25/). The rebuilt county covers 640 × 640 m. Two standalone missions use smaller playable areas of the same world. [Last Train](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=rail) requires two switches, a 25-second platform defense and boarding the evacuation train. In [Highwater](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=spans), reach three families across six connected rooftops and guard the rooftop beacon for 25 seconds. Press **E** at each objective. Infected can follow you up the stairs.
 
 The street reuses the Amazon Lumberyard Bistro exterior. The county interiors now include furniture from four AWS RoboMaker environments. See [asset permissions](CREDITS.md#lantern-row-and-county-interiors) and [the offline converter](tools/lantern/).
 
@@ -18,7 +18,7 @@ Version 2.3 added [scanned scenery and HDR lighting](docs/field-rendering.md). [
 
 Look for yellow stripes at the bottom of exterior stairs. Walk up with the movement keys and turn at each flat landing. Press **E** near either end to ride the full route automatically.
 
-[Enter the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) or select **Blackpine County** on the title screen. The 960 m × 960 m open world is a separate mode. Solo expeditions autosave locally every ten game seconds and when you pause. Each browser has one active solo county slot. On first loading a legacy expedition, players return to a shelter and the vehicles return home. The old save stays in its original storage slot. A public county stays open until the last human disconnects. Open and find these games inside the county menu. A public squad has up to five seats including bots and starts at Hollis Farm.
+[Enter Blackpine County](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) and choose your starting location. Lantern Row is the default. All three field maps are session-only. Leaving a solo run ends it. Public rooms close when the last human leaves. Settings and arena records remain separate. The client ignores retired local county slots.
 
 Approach the radio table with three yellow stripes. Press **E** to claim a shelter, then return with supplies to add a sentry and fortify it. The farm is free. Each other shelter costs four supplies. A green crate gives four. Take all five and keep them standing as the herds move between them. Nights make the infected faster and storms cut visibility. Look for distress calls on the map to rescue survivors.
 
@@ -26,31 +26,32 @@ Approach the radio table with three yellow stripes. Press **E** to claim a shelt
 |---|---|
 | Lantern Row | Split up to collect the kits and restore power. Regroup at the arch and follow the lanterns to Linden Square. |
 | Hollis Farm | Claim the courtyard, climb the silo and drive the yellow pickup through the south gate. A tractor and a harvester are nearby. |
-| Millbrook | Climb any of the 16 rooftops. Two north of the main intersection connect by a skybridge. Search the shops and wards for green supply caches. |
-| County Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
+| Millbrook | Follow the yellow stairs to the top of the houses. Six skybridges form a loop around the neighborhood. |
+| Kestrel Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
 | Pine Ridge Lookout | Climb the fire tower for a view across the river. Ride the quad back down the ridge. |
-| Spillway Shelter | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |
+| Ferry Market | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |
 
 | Default input | County action |
 |---|---|
 | Mouse, WASD or arrows | Look and move. In a vehicle, steer with left and right. |
 | E | Use the closest prompt, board, disembark, collect supplies or follow the stairs |
 | M | Open the map, select a location, mark terrain or track a distress call |
-| T at a claimed radio | Switch between healing nearby allies, servicing vehicles and extending sentry range |
+| Y at a claimed radio | Switch between healing nearby allies, servicing vehicles and extending sentry range |
 | K at a claimed radio | Recruit an ally for four supplies if a seat is free |
 | H | Heal with one supply |
 | B | Repair and refuel for two supplies, or recall parked vehicles to their starting points from a claimed radio |
 | W, Space, C | Accelerate to take off in a plane, climb and descend. The helicopter can lift from rest. Land before getting out. |
 | Left click, right click, R | Fire, aim and reload. Empty magazines reload automatically. Aircraft have a cooldown-based arcade air burst. |
-| Esc | Field guide, resolution settings and exit. Public games continue while menus are open. |
+| T | Activate your support kit. The kit recharges after 45 seconds. |
+| Esc | Pause, change settings or leave. Public games continue while menus are open. |
 
-County controls follow the key bindings in the main menu. **Infected** sets the county population. **At once** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Solo supports up to four bots. Public hosts can add three and keep a seat free for a friend.
+County controls follow the key bindings in the main menu. **Total infected** sets the county population. **Swarm density** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Solo supports up to four bots. Public hosts can add three and keep a seat free for a friend.
 
 ## Arena modes
 
 Choose **Solo + bots**, pick a map, then set **Bot teammates** below the map cards. Choose **Off** to play alone. You can bring three bots to Blackpine Station or four to any other district.
 
-Bots follow the squad, fight infected, help pinned survivors and revive fallen teammates. They use their own ammo and refill between waves. They count toward squad size in Classic mode. The swarm sliders still set the total and density directly.
+Bots patrol, hunt, repair defenses, board reachable windows and attempt rescues. Arena bots spend their own points on sentries. County bots carry field supplies and leave shared shelter stock for players. Nearby teammates can ride with you. Distant teammates travel on foot.
 
 Public hosts can add bots on the map screen before opening a lobby. Bots take squad slots and leave at least one open for a friend. Four-player lobbies allow two bots and five-player lobbies allow three. Only human players need to vote to skip a break or request early pickup.
 

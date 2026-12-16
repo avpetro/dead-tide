@@ -908,7 +908,7 @@ export function createGear(){
   // The locally animated lamps must not change the colour of shared shop props.
   const localCharge=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
   let throwArm,flipArm;
-  let impulse=0,flashing=0,swapping=0,bob=0,walking=0,running=0,swayX=0,swayY=0,tilt=0,lift=0;
+  let forwardUntil=0,impulse=0,flashing=0,swapping=0,bob=0,walking=0,running=0,swayX=0,swayY=0,tilt=0,lift=0;
   const stripes=new T.InstancedMesh(new T.BoxGeometry(.08,.86,.29),new T.MeshStandardMaterial({color:0xb6a17b,roughness:.71}),5);
   stripes.frustumCulled=false;
   body.add(stripes);
@@ -987,6 +987,7 @@ export function createGear(){
   }
   setWeapon('spark');
   function fire(){
+    running=0;forwardUntil=performance.now()+320;
     impulse=Math.min(1.58,impulse+.93*options[current].kick);
     tilt=(Math.random()-.5)*.097;flashing=1;
     flare.material.rotation=Math.random()*PI
@@ -1090,7 +1091,7 @@ export function createGear(){
     if(flipArm)flipArm.visible=gesture>0;
     const damp=(x,y,lambda)=>T.MathUtils.damp(x,y,lambda,dt);
     walking=damp(walking,grounded?Math.min(1,speed*.23):0,15);
-    running=damp(running,sprint&&speed>.8?1:0,13);
+    running=damp(running,sprint&&speed>.8&&performance.now()>forwardUntil?1:0,13);
     const {turn=0,turnY=0,crouch=0,landing=0,strafe=0,lean=0,acceleration=0}=state;
     const weight=short?.81:pod?1.23:1;
     // Camera velocities already incorporate the local frame time. Dampen

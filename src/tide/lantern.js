@@ -47,7 +47,7 @@ export function furnish(type,x,z,i){
       case 3: loading(x,z);break;
     }
   }else if(type==='hangar'||type==='barn')loading(x,z);
-  else if(type==='house'){
+  else if(type==='house'||type==='rowhouse'){
     add('Bed',x-4,z-3,1.35,0,2.2,2.2);add('Sofa',x+4,z+2,1.05,1.57,2.6,2.6);
     add('Refrigerator',x+5,z-5,1.84,0,1,.8);add('NightStand',x-2,z-4,.64);
   }else if(type==='shelter'){

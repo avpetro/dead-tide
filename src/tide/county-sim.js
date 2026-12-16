@@ -1,3 +1,6 @@
+import {indexCrowd,separate} from 'tide/swarm.js';
+import {expeditions,tasks,levels,trainX} from 'tide/expeditions.js';
+import {activateKit,useGoal,missionTick,fieldBot,pursuit} from 'tide/field-jobs.js';
 import {arrivals} from 'tide/arrivals.js';
 import {market,relays} from 'tide/lantern.js';
 import {drums,updateDrums} from 'tide/field-physics.js';
@@ -13,10 +16,15 @@ export function county(options={}){
   function add(kind,x,z,yaw=0){
     vehicles.push({kind,x,z,y:ground(x,z),yaw,speed:0,driver:0,fuel:100,hp:100,home:[x,z,yaw],cargo:0});
   }
-  add('pickup',405,496,Math.PI);add('tractor',383,502,Math.PI);
-  add('atv',741,275,Math.PI);add('bus',306,521,Math.PI/2);
-  add('rig',720,706,Math.PI/2);add('plane',807,736);
-  add('boat',river(323)-width(323)+8,323,Math.PI);add('heli',749,656);add('combine',460,542,Math.PI);
+  const mode=Object.hasOwn(expeditions,options.mode)?options.mode:'county';
+  const mission=mode==='county'?null:{mask:0,started:false,held:0};
+  if(!mission){
+    add('pickup',405,496,Math.PI);add('tractor',383,502,Math.PI);
+    add('atv',370,163,Math.PI);add('bus',306,521,Math.PI/2);
+    add('rig',542,463,Math.PI/2);add('plane',605,504);
+    add('boat',river(328)-width(328)+6,328,Math.PI);add('heli',560,480);add('combine',419,549,Math.PI);
+    add('pickup',292,499,Math.PI);add('atv',193,197,Math.PI);add('rig',145,88);
+  }
   const rnd=random(925),herds=[];
   const density=clamp(Math.round(Number(options.density)||100),25,limit);
   const total=clamp(Math.round(Number(options.total)||5000),density,50000);
@@ -26,39 +34,30 @@ export function county(options={}){
     herds.push({x:i===0?400:x,z:i===0?340:z,target:i%5,n:Math.min(n,i<5?density:500),seed:i});
     n-=herds.at(-1).n;
   }
-  return {version:2,signal:{mask:0,started:false,held:0},density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
+  return {version:3,mode,mission,works:[],signal:{mask:0,started:false,held:0},density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
     sites:places.map((s,i)=>({...s,id:i,level:0,hp:0,cool:0,shots:0,role:0})),
     vehicles,drums:drums(),herds,players:[],foes:[],taken:{},next:1,serial:0,events:[],victory:false};
 }
-// Keep v1 progress while moving the squad and fleet onto valid ground.
-// The original localStorage slot stays untouched for recovery.
-export function migrate(old){
-  if(old.version===2)return old;
-  const g=county(old);
-  for(const key of ['stock','taken','next','serial','time','victory','kills','players','nextCall'])if(key in old)g[key]=old[key];
-  g.sites.forEach((s,i)=>Object.assign(s,old.sites[i],places[i],{y:ground(s.x,s.z)}));
-  g.vehicles.forEach((v,i)=>{
-    const {hp,fuel,cargo}=old.vehicles[i]||v;
-    Object.assign(v,{hp,fuel,cargo});
-  });
-  for(const p of g.players){
-    const s=g.sites[p.base]||g.sites[0];
-    place(p,s.x,s.z+5);p.seat=-1;p.climb=null;p.shield=8;
-  }
-  let used=g.kills;
-  for(const h of g.herds){const n=Math.min(h.n,used);h.n-=n;used-=n}
-  return g;
-}
-export function join(g,name,bot=false,site=0){
+export function join(g,name,bot=false,site=0,kit='rescue'){
   const atRow=site===5,s=atRow?market:g.sites[site],id=g.next++;
-  const p={id,name,bot,x:s.x+(bot?id%2?2:-2:0),z:s.z+(site===0?bot?12:18:bot?9:5),y:ground(s.x,s.z),yaw:0,pitch:site===0?.115:0,vy:0,
+  const slot=[0,1,2,3,4].find(i=>!g.players.some(q=>q.slot===i));
+  const p={id,name,bot,slot,kit,kitAt:0,buildAt:1+slot*1.1,x:s.x+(bot?id%2?2:-2:0),z:s.z+(site===0?bot?12:18:bot?9:5),y:ground(s.x,s.z),yaw:0,pitch:site===0?.115:0,vy:0,
     hp:100,speed:0,seat:-1,base:site,ammo:36,reload:0,cool:0,climb:null,kills:0,shield:5,down:0,ack:0,shots:0};
+  if(!atRow&&slot){
+    const offsets=[[-2,1],[2,1],[-2,3],[2,3],[0,-2]];
+    const [dx,dz]=offsets.find(([dx,dz])=>!blocked(s.x+dx,p.y,p.z+dz)&&
+      g.players.every(a=>(a.x-s.x-dx)**2+(a.z-p.z-dz)**2>1))||[0,0];
+    place(p,s.x+dx,p.z+dz);
+  }
   if(atRow){
-    // Leave the head of the formation free for the host when public
-    // rooms create the bot seats first. A late join can reuse a vacated spot.
+    // A late join can reuse a vacated spot.
     const slots=bot?[[2,2],[-2,3],[3,4],[0,2]]:[[0,0],[2,2],[-2,3],[3,4],[0,2]];
     const [dx,dz]=slots.find(([x,z])=>g.players.every(a=>(a.x-s.x-x)**2+(a.z-s.z-z)**2>1))||[0,0];
     Object.assign(p,{x:s.x+dx,z:s.z+dz,yaw:.56,pitch:.12,base:0,row:true});
+  }
+  if(g.mission){
+    const [x,z,yaw]=expeditions[g.mode].spawn;
+    place(p,x+slot*1.35,z+slot%2*2);p.yaw=yaw;p.pitch=0;p.row=false;
   }
   g.players.push(p);return p;
 }
@@ -76,6 +75,10 @@ export function action(g,p){
     const r=distance(p,obj);
     if(r<=d&&abs(p.y-(obj.y??ground(obj.x,obj.z)))<2.4)choices.push({type,label,id,r});
   }
+  if(g.mission){
+    if(p.aboard)return;
+    for(const q of tasks(g))if(!g.mission.started||g.mission.arrived&&!g.mission.departed)offer(q,4,'goal',q.name,q.id);
+  }
   const {mask,started}=g.signal;
   if(!(mask&1))offer(relays[0],4,'signal','Restart tram power',0);
   if(!(mask&2))offer(relays[1],4,'signal','Collect medical kits',1);
@@ -87,7 +90,7 @@ export function action(g,p){
     offer(s.points.at(-1),4,'down','Descend · '+s.label,i);
   }
   for(const [i,c] of caches.entries())if(!(g.taken[i]>g.time))offer(c,3,'loot','Collect supplies',i);
-  for(const s of g.sites){
+  if(!g.mission)for(const s of g.sites){
     const price=s.id===0&&!s.level?0:cost[s.level];
     offer(s,5.8,'base',s.level===3?'Resupply · '+s.short:
       ['Claim '+s.short,'Add sentry','Fortify shelter'][s.level]+(price?' · '+price+' supplies':''),s.id);
@@ -118,6 +121,7 @@ export function interact(g,p){
   const a=action(g,p);
   if(!a||p.climb||p.down)return;
   const ix=a.id;
+  if(a.type==='goal')return useGoal(g,p,ix);
   if(a.type==='signal'){
     const mission=g.signal;
     if(ix<2)mission.mask|=1<<ix;
@@ -129,7 +133,7 @@ export function interact(g,p){
   if(a.type==='exit')return leave(g,p,g.vehicles[p.seat]);
   if(a.type==='rescue'){
     const call=g.rescue;g.rescue=null;g.stock+=10;
-    if(g.players.length<5){
+    if(g.players.length<(g.capacity||5)){
       const ally=join(g,'Scout '+g.next,true,p.base);
       place(ally,call.x,call.z,call.y);
     }
@@ -193,13 +197,10 @@ function drive(g,p,v,input,dt){
 }
 // Pure movement is also used to replay unacknowledged online inputs.
 export function movePerson(g,p,input,dt=step){
-  if(p.down)return;
+  if(p.down||p.aboard)return;
   p.pitch=input.pitch;
   if(p.climb){
     const c=p.climb,pts=stairs[c.ix].points,n=pts.length-1;
-    // A legacy climb used one segment per flight. Continue at the same
-    // height on the replacement stairs, preserving the old save slot.
-    if(!c.switchback){c.t=Math.min(n,c.t*2);c.switchback=true}
     let travel=dt*14;
     while(c.t<n&&travel>0){
       const at=Math.floor(c.t),j=c.dir>0?at:n-1-at;
@@ -224,8 +225,9 @@ export function movePerson(g,p,input,dt=step){
   const dx=(f*sin(p.yaw)+r*cos(p.yaw))*stride,dz=(-f*cos(p.yaw)+r*sin(p.yaw))*stride;
   p.speed=f||r?spd:0;
   const onFloor=!p.vy&&abs(floorAt(p.x,p.z,p.y)-p.y)<.001;
-  const x=clamp(p.x+dx,1,size-1),z=clamp(p.z+dz,1,size-1);
-  const ok=(a,b)=>!blocked(a,p.y,b)&&(!water(a,b)||floorAt(a,b,p.y)>.1);
+  const [l,right,top,bottom]=expeditions[g.mode].bounds;
+  const x=clamp(p.x+dx,l,right),z=clamp(p.z+dz,top,bottom);
+  const ok=(a,b)=>!(g.mode==='rail'&&Math.abs(b-70)<2.12&&a>=trainX(g)-67&&a<=trainX(g)+6.4)&&!blocked(a,p.y,b)&&(!water(a,b)||floorAt(a,b,p.y)>.1);
   if(ok(x,p.z))p.x=x;if(ok(p.x,z))p.z=z;
   const h=floorAt(p.x,p.z,p.y);
   if(onFloor&&abs(p.y-h)<.38)p.y=h;
@@ -238,12 +240,13 @@ export function cleanInput(i){
   const real=(n,m)=>Number.isFinite(n)?clamp(n,-m,m):0;
   const out={f:Math.sign(real(i.f,1)),r:Math.sign(real(i.r,1)),yaw:real(i.yaw,1e5),pitch:real(i.pitch,1.46),
     look:real(i.look,6.3),seq:real(i.seq,1e9)};
-  for(const k of ['jump','sprint','fire','tap','crouch','use','service','heal','reload','recruit','role'])out[k]=i[k]===true;
+  for(const k of ['jump','sprint','fire','tap','crouch','use','service','heal','reload','recruit','role','kit'])out[k]=i[k]===true;
   return out;
 }
 function defeat(g,e,p){
   if(!e.hp)return;
   e.hp=0;g.kills++;
+  if(g.events.length<96)g.events.push([e.x,e.y,e.z,-1,e.id,e.yaw]);
   if(p)p.kills++;
   if(!(g.kills%5))g.stock++;
 }
@@ -296,7 +299,7 @@ function defend(g,humans,dt){
   m.held=Math.min(30,m.held+dt);
   if(m.held>=30){
     m.mask=7;g.stock+=16;
-    if(g.players.length<5){
+    if(g.players.length<(g.capacity||5)){
       const ally=join(g,'June',true,5);
       place(ally,relays[2].x-3,relays[2].z+2);
     }
@@ -315,7 +318,9 @@ function walk(a,target,stride){
   for(const turn of [0,.74*s,-.74*s,1.54*s,-1.54*s]){
     const x=a.x+sin(angle+turn)*stride,z=a.z+cos(angle+turn)*stride;
     if(x<0||z<0||x>size||z>size||blocked(x,a.y,z,.29)||water(x,z))continue;
-    place(a,x,z);return true;
+    const y=floorAt(x,z,a.y);
+    if(a.y>=7.8&&y<a.y-.5&&target.y===8)continue;
+    place(a,x,z,y);return true;
   }
   return false;
 }
@@ -333,7 +338,7 @@ function autoFire(g,a,range){
   if(e){
     defeat(g,e,a.bot?a:null);a.shots++;a.cool=a.bot?.67:a.level===3?.21:.37;
     if(a.bot)a.yaw=atan2(e.x-a.x,e.z-a.z);
-    g.events.push([e.x,e.y+1,e.z,.35,a.x,a.y+(a.bot?1.35:3.2),a.z]);
+    g.events.push([e.x,e.y+1,e.z,.14]);
   }
 }
 export function night(t){return t%720>480}
@@ -341,53 +346,45 @@ export function tick(g,inputs={},dt=step){
   g.time+=dt;g.events=[];
   const humans=g.players.filter(p=>!p.bot);
   if(g.rescue&&g.time>=g.rescue.until)g.rescue=null;
-  if(g.time>=(g.nextCall??65)){
+  if(!g.mission&&g.time>=(g.nextCall??65)){
     // Pick a distress site away from the squad, but reachable on foot.
-    const choices=[['Grain silo',423,466,20],['Millbrook roof',170,649,32],['Control tower',777,674,24],
-      ['Pine Ridge',737,250,109],['Boathouse',365,292,0],['Hangar',703,662,0]];
+    const choices=[['Grain silo',423,466,20],['Millbrook roof',130,168,8],['Control tower',569,421,24],
+      ['Pine Ridge',366,138,49],['Boathouse',365,292,0],['Hangar',534,412,0]];
     const available=choices.filter(([,x,z])=>humans.every(p=>distance(p,{x,z})>45));
     const [name,x,z,y]=available[Math.floor(random(127+g.serial+Math.floor(g.time))()*available.length)]||choices[0];
     g.rescue={name,x,z,y,until:g.time+260};g.nextCall=g.time+315;
   }
   for(const p of g.players){
     p.shield-=dt;p.cool-=dt;
+    if(p.aboard){
+      p.x=trainX(g)-48.8+p.slot*1.45-2.9;p.z=70;p.y=2.95;
+      p.yaw=inputs[p.id]?.yaw??p.yaw;p.pitch=inputs[p.id]?.pitch??p.pitch;continue;
+    }
+    if(g.mode==='rail'&&Math.abs(p.z-70)<2.14&&p.x>trainX(g)-67&&p.x<trainX(g)+6.4)p.z=p.z<70?67.78:72.22;
     if(p.down){
       p.down-=dt;
-      const ally=nearest(g.players,p,a=>a!==p&&!a.down&&a.seat<0);
-      if(ally&&distance(ally,p)<3&&abs(ally.y-p.y)<2&&p.down<6){p.down=0;p.hp=65;p.shield=4;note(g,p,'Revived by '+ally.name)}
+      // A player on another floor must not hide a reachable rescuer.
+      const ally=p.down<6&&nearest(g.players,p,a=>a!==p&&!a.down&&!a.aboard&&a.seat<0&&
+        abs(a.y-p.y)<2&&distance(a,p)<3&&visible(a,p));
+      if(ally){p.down=0;p.hp=65;p.shield=4;note(g,p,'Revived by '+ally.name)}
       else if(p.down<=0){
         const s=p.row?market:g.sites[p.base].level?g.sites[p.base]:g.sites[0];
-        place(p,s.x,s.z+(p.row?0:5));p.down=0;p.hp=100;p.shield=8;p.climb=null;p.ammo=36;
+        if(g.mission){const [x,z]=expeditions[g.mode].spawn;place(p,x,z)}
+        else place(p,s.x,s.z+(p.row?0:5));
+        p.down=0;p.hp=100;p.shield=8;p.climb=null;p.ammo=36;
       }
       continue;
     }
     if(p.bot){
-      const leader=nearest(humans,p);
-      if(!leader)continue;
-      const d=distance(p,leader),v=g.vehicles[leader.seat];
-      p.seat=leader.seat;
-      if(v||leader.climb||d>28||abs(p.y-leader.y)>3){
-        place(p,leader.x,leader.z,leader.y);p.speed=0;
-      }else{
-        // Keep the space in front of the camera open. Pair up on opposite
-        // flanks behind the leader, closing in only when a revive is needed.
-        const side=(p.id%2?1:-1)*(p.id%4<2?3.5:2.6),back=p.id%4<2?5.3:2;
-        const dx=cos(leader.yaw),dz=sin(leader.yaw);
-        const goal=leader.down?leader:{x:leader.x+side*dx-back*dz,z:leader.z+side*dz+back*dx};
-        p.speed=distance(p,goal)>.8?Math.min(8,d+2):0;
-        if(p.speed){
-          const f=p.y;
-          walk(p,goal,p.speed*dt);
-          p.y=floorAt(p.x,p.z,f);
-        }
-        autoFire(g,p,31);
-      }
+      fieldBot(g,p,humans,dt,walk,movePerson);
+      if(!p.climb&&p.seat<0)autoFire(g,p,27);
       continue;
     }
     const i=inputs[p.id]||{...idle,yaw:p.yaw,pitch:p.pitch};
     if(i.seq)p.ack=i.seq;
     if(i.use)interact(g,p);
     if(i.service)service(g,p);
+    if(i.kit&&p.seat<0)activateKit(g,p);
     if(i.role){
       const s=nearest(g.sites,p);
       if(!s.level||distance(s,p)>8)note(g,p,'Choose a role at a claimed shelter');
@@ -396,7 +393,7 @@ export function tick(g,inputs={},dt=step){
     if(i.recruit){
       const s=nearest(g.sites,p);
       if(!s.level||distance(s,p)>8)note(g,p,'Recruit at a claimed shelter');
-      else if(g.players.length>=5)note(g,p,'Squad full');
+      else if(g.players.length>=(g.capacity||5))note(g,p,'Squad full');
       else if(g.stock<4)note(g,p,'Recruiting needs 4 supplies');
       else{g.stock-=4;join(g,'Scout '+g.next,true,s.id);note(g,p,'A survivor joined your squad')}
     }
@@ -423,43 +420,67 @@ export function tick(g,inputs={},dt=step){
     }
     if(s.level>=2){s.cool-=dt;autoFire(g,s,s.role===3?65:42)}
   }
-  defend(g,humans,dt);
+  if(g.lure&&g.lure.until<=g.time)g.lure=null;
+  g.works=g.works.filter(w=>w.hp>0&&w.until>g.time);
+  for(const w of g.works)if(w.kind==='sentry'){w.cool-=dt;autoFire(g,w,19)}
+  if(g.mission)missionTick(g,humans,dt);
+  else defend(g,humans,dt);
   advanceHerds(g,dt);
   const targets=[...g.players.filter(p=>!p.down),...g.sites.filter(s=>s.level)];
   const paths=new Map();
+  for(const e of g.foes)e.floor=e.y;
+  indexCrowd(g);
   for(const e of g.foes){
     if(!e.hp)continue;
+    if(g.mode==='rail'&&Math.abs(e.z-70)<1.97&&e.x>trainX(g)-67&&e.x<trainX(g)+6.4){
+      defeat(g,e,null);continue;
+    }
     let a=null,d=Infinity,near=false;
     for(const t of targets){
       const r=(e.x-t.x)**2+(e.z-t.z)**2;
-      if(!t.short&&r<106**2)near=true;
+      if(!t.short&&!t.bot&&r<106**2)near=true;
       if(r<d&&!(t.bot&&t.seat>=0)){d=r;a=t}
     }
-    if(!near&&g.players.some(p=>!p.down)){
+    if(!near&&humans.some(p=>!p.down)&&!humans.some(p=>distance(p,e)<275&&visible(p,e))){
       const h=g.herds[e.home];if(!h.n){h.x=e.x;h.z=e.z}
       h.n++;e.hp=0;continue;
     }
     if(!a)continue;
+    if(g.lure&&distance(g.lure,e)<23)a=g.lure;
+    a=pursuit(e,a,dt,movePerson,g);
+    if(!a)continue;
+    d=(a.x-e.x)**2+(a.z-e.z)**2;
     const vehicle=g.vehicles[a.seat];
-    const reach=vehicle?.kind==='combine'?4.2:vehicle?2.45:1.42;
+    let barrier;
+    for(const w of g.works){
+      if(Math.abs(w.y-e.y)>2||w.hp<=0||Math.abs(e.x-w.x)>2.4||Math.abs(e.z-w.z)>1.15)continue;
+      barrier=w;break;
+    }
+    if(barrier){e.speed=0;e.cool-=dt;if(e.cool<=0){barrier.hp-=12;e.cool=.82}continue}
+    const reach=a.id==null&&a!==g.lure ? .15 : vehicle?.kind==='combine'?4.2:vehicle?2.45:1.42;
     e.cool-=dt;
     const occluded=d<=25&&!vehicle&&!visible(e,a,1.24,1.24);
     if(d>reach*reach||occluded){
       const t=g.time*.47+e.id,spread=Math.min(12,Math.sqrt(d)*.21);
-      const target={x:a.x+spread*cos(t),z:a.z+spread*sin(t)};
+      const target={x:a.x+spread*cos(t),z:a.z+spread*sin(t),y:a.y};
       e.speed=(e.kind==='runner'?3.8:1.62+(e.id%13)*.065)*(night(g.time)?1.28:1);
-      e.gait=(e.gait+e.speed*dt*.49)%1;
+
       let path;
-      if((d>25||occluded)&&!(a.seat>=0)){
+      if((d>25||occluded)&&e.y<7.8&&!(a.seat>=0)){
         path=paths.get(a);
         if(!path&&(path=routeTo(a,e)))paths.set(a,path);
       }
-      const stride=e.speed*dt;
-      if(path&&!occluded&&d<65**2&&path.clear(e,target))walk(e,target,stride);
-      else walk(e,path?.next(e)||target,stride);
+      const goal=path&&(occluded||d>=65**2||!path.clear(e,target))?path.next(e)||target:target;
+      const x=e.x,z=e.z,dx=goal.x-x,dz=goal.z-z;
+      const scale=e.speed/Math.max(.01,hypot(dx,dz));
+      const [vx,vz]=separate(g,e,dx*scale,dz*scale,.72);
+      const stride=Math.min(e.speed*1.12,hypot(vx,vz))*dt;
+      if(stride>.001)walk(e,{x:x+vx,z:z+vz,y:a.y},stride);
+      const moved=hypot(e.x-x,e.z-z);
+      e.speed=moved/dt;e.gait=(e.gait+moved*.49)%1;
     }else{
-      e.speed=0;
-      if(Math.abs(a.y-e.y)>2.4||e.cool>0||a.shield>0)continue;
+      e.speed=0;e.yaw=atan2(a.x-e.x,a.z-e.z);
+      if(a===g.lure||Math.abs(a.y-e.y)>2.4||e.cool>0||a.shield>0)continue;
       if(vehicle&&abs(vehicle.speed)>(vehicle.kind==='combine'?2:6)){defeat(g,e,a);continue}
       e.cool=1.15;
       const hurt=7*g.difficulty;
@@ -490,14 +511,14 @@ export function prepareCountyFrame(game){
 // recipient still gets only the individuals in their own area.
 export function countyPacket(game,who,data=prepareCountyFrame(game)){
   const {foes}=game;
-  const buf=new ArrayBuffer(data.length+4+foes.length*11),v=new DataView(buf);
+  const buf=new ArrayBuffer(data.length+4+foes.length*13),v=new DataView(buf);
   v.setUint32(0,data.length);new Uint8Array(buf,4,data.length).set(data);
   let n=4+data.length;
   for(const e of foes){
     if((who.x-e.x)**2+(who.z-e.z)**2>300**2)continue;
     v.setUint32(n,e.id);v.setUint16(n+4,Math.round(e.x*25));v.setUint16(n+6,Math.round(e.z*25));
     v.setUint8(n+8,Math.round(e.yaw*128/Math.PI));v.setUint8(n+9,e.gait*255);v.setUint8(n+10,e.speed*32);
-    n+=11;
+    v.setUint16(n+11,Math.round(e.y*100));n+=13;
   }
   return n===buf.byteLength?buf:buf.slice(0,n);
 }
@@ -505,9 +526,23 @@ export function unpackCounty(buf){
   const v=new DataView(buf),len=v.getUint32(0);
   const state=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,len)));
   state.foes=[];
-  for(let i=len+4;i<buf.byteLength;i+=11){
+  for(let i=len+4;i<buf.byteLength;i+=13){
     const id=v.getUint32(i),x=v.getUint16(i+4)/25,z=v.getUint16(i+6)/25;
-    state.foes.push({id,x,z,y:ground(x,z),yaw:v.getInt8(i+8)*Math.PI/128,gait:v.getUint8(i+9)/255,speed:v.getUint8(i+10)/32,kind:id%9?'walker':'runner'});
+    state.foes.push({id,x,z,y:v.getUint16(i+11)/100,yaw:v.getInt8(i+8)*Math.PI/128,gait:v.getUint8(i+9)/255,speed:v.getUint8(i+10)/32,kind:id%9?'walker':'runner'});
   }
   return state;
+}
+
+// Changes only the unspawned reserve. Never remove a live infected to
+// satisfy a smaller slider value, or restore a previously defeated one.
+export function tuneCounty(g,values){
+  if(levels.includes(values.difficulty))g.difficulty=values.difficulty;
+  if(Number.isInteger(values.density))g.density=clamp(values.density,25,limit);
+  if(!Number.isInteger(values.amount))return;
+  const floor=g.kills+g.foes.filter(e=>e.hp).length;
+  const total=clamp(values.amount,Math.max(50,floor),50000);
+  let left=total-floor;
+  for(const h of g.herds){h.n=Math.min(h.n,left);left-=h.n}
+  if(left)g.herds[0].n+=left;
+  g.total=total;
 }
