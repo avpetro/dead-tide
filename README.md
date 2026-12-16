@@ -1,4 +1,4 @@
-# Dead Tide v2.3
+# Dead Tide v2.4
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -8,20 +8,25 @@ A first-person survival game for up to five players. Explore Blackpine County, d
 
 **Alpha · Under construction**. The county is playable and may have performance issues or bugs. Choose **Settings** on the county menu or press **Esc → Settings** during play. Mouse sensitivity, aim speed, field of view, camera motion, graphics, render resolution, sound and key bindings are shared with the arenas. Use **Show FPS and ping** to see frame rate, rendered size and public game latency. **Low bandwidth for co-op** halves the county update frequency for your connection. The simulation still runs at 20 Hz. Movement between updates is smoothed locally.
 
-Version 2.3 adds [scanned scenery and HDR lighting](docs/field-rendering.md). [View 12 in-game screenshots](docs/field-v23/). In **Settings → Graphics**, High and Ultra show the full material detail. Performance keeps the scans with simpler lighting. Adaptive uses the lighter materials on software renderers. Turn on the FPS display to check the frame time and resolution. A 60 FPS frame takes about 16.7 ms.
+**New in v2.4** — [Last Light on Lantern Row](docs/lantern-v24/). Solo expeditions default to the market. Public expeditions start there together. Recover the medical kits at the red clinic and switch on tram power at the amber depot, in either order. At the green rescue sign, press **E** and keep someone on foot inside the circle for 30 seconds. Progress pauses if everyone leaves. The rescue restores the team, gives 16 supplies and adds June if a seat is open. Follow the south gate to the bus or set a destination with **M**.
+
+The street reuses the Amazon Lumberyard Bistro exterior. The county interiors now include furniture from four AWS RoboMaker environments. See [asset permissions](CREDITS.md#lantern-row-and-county-interiors) and [the offline converter](tools/lantern/).
+
+Version 2.3 added [scanned scenery and HDR lighting](docs/field-rendering.md). [View 12 in-game screenshots](docs/field-v23/). In **Settings → Graphics**, High and Ultra show the full material detail. Performance keeps the scans with simpler lighting. Adaptive uses the lighter materials on software renderers. Turn on the FPS display to check the frame time and resolution. A 60 FPS frame takes about 16.7 ms.
 
 **County view distance** controls the range at ground level. Automatic follows the graphics preset. Choose a shorter distance to reduce the number of objects drawn on slower devices. Haze blends the horizon into the mountains, visibility increases at altitude and storms shorten the view.
 
 Look for yellow stripes at the bottom of exterior stairs. Walk up with the movement keys and turn at each flat landing. Press **E** near either end to ride the full route automatically.
 
-[Enter the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) or select **Blackpine County** on the title screen. The 2 km × 2 km open world is a separate mode. Solo expeditions autosave locally every ten game seconds and when you pause. Each browser has one solo county slot. A public county stays open until the last human disconnects. Open and find these games inside the county menu. A public squad has up to five seats including bots and starts at Hollis Farm.
+[Enter the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) or select **Blackpine County** on the title screen. The 960 m × 960 m open world is a separate mode. Solo expeditions autosave locally every ten game seconds and when you pause. Each browser has one active solo county slot. On first loading a legacy expedition, players return to a shelter and the vehicles return home. The old save stays in its original storage slot. A public county stays open until the last human disconnects. Open and find these games inside the county menu. A public squad has up to five seats including bots and starts at Hollis Farm.
 
 Approach the radio table with three yellow stripes. Press **E** to claim a shelter, then return with supplies to add a sentry and fortify it. The farm is free. Each other shelter costs four supplies. A green crate gives four. Take all five and keep them standing as the herds move between them. Nights make the infected faster and storms cut visibility. Look for distress calls on the map to rescue survivors.
 
 | Location | Things to try |
 |---|---|
+| Lantern Row | Split up to collect the kits and restore power. Regroup at the arch and follow the lanterns to Linden Square. |
 | Hollis Farm | Claim the courtyard, climb the silo and drive the yellow pickup through the south gate. A tractor and a harvester are nearby. |
-| Millbrook | Climb any of the 16 rooftops. Two north of the main intersection connect by a skybridge. Pick up the rescue bus. |
+| Millbrook | Climb any of the 16 rooftops. Two north of the main intersection connect by a skybridge. Search the shops and wards for green supply caches. |
 | County Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
 | Pine Ridge Lookout | Climb the fire tower for a view across the river. Ride the quad back down the ridge. |
 | Spillway Shelter | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |

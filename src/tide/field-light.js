@@ -104,7 +104,10 @@ export function atmosphere(root,canvas,ready){
   });
   const seen=new Set();
   root.traverse(o=>{
-    const m=o.material;
+    if(Array.isArray(o.material))o.material.forEach(m=>prepareSurface(o,m));
+    else prepareSurface(o,o.material);
+  });
+  function prepareSurface(o,m){
     if(!m?.fog||seen.has(m)||m.isShaderMaterial)return;
     seen.add(m);
     const prepare=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -151,7 +154,7 @@ export function atmosphere(root,canvas,ready){
           gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor+scatter*vec3(.21,.133,.05),amount);
         #endif`);
     };
-  });
+  }
   return (direction,day,quality)=>{
     bearing.value.copy(direction);
     strength.value=loaded&&quality>0?.45+.55*day:0;

@@ -1,9 +1,9 @@
-import {blocked,ground,floorAt,water,clamp} from 'tide/county-land.js';
+import {blocked,ground,floorAt,water,size,clamp} from 'tide/county-land.js';
 
 // Upright steel drums. Metres, kilograms, seconds. The same fixed steps
 // run offline and in the room. The renderer only interpolates the results.
 const radius=.316,mass=18,gravity=9.81;
-const sites=[[394,482.85],[406,482.85],[384,499],[882,912],[878,931],[1511,1498],[1542,1508],[1672,374],[896,399]];
+const sites=[[394,482.85],[406,482.85],[384,499],[237,697],[233,716],[718,694],[749,704],[727,264],[359,312]];
 export function drums(){
   return sites.map(([x,z],i)=>({x,z,y:ground(x,z),yaw:i*2.4,vx:0,vz:0,vy:0,spin:0}));
 }
@@ -48,7 +48,7 @@ export function updateDrums(g,inputs,dt){
   for(let k=0;k<n;k++){
     for(const d of bodies){
       if(!d.vx&&!d.vz&&!d.vy&&!d.spin&&d.y===ground(d.x,d.z))continue;
-      const x=clamp(d.x+d.vx*h,1,1999),z=clamp(d.z+d.vz*h,1,1999);
+      const x=clamp(d.x+d.vx*h,1,size-1),z=clamp(d.z+d.vz*h,1,size-1);
       if(blocked(x,d.y,d.z,radius)||water(x,d.z))d.vx*=-.24;else d.x=x;
       if(blocked(d.x,d.y,z,radius)||water(d.x,z))d.vz*=-.24;else d.z=z;
       d.vy-=gravity*h;d.y+=d.vy*h;

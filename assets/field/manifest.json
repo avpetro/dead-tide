@@ -815,5 +815,86 @@
       },
       "size": 768
     }
-  }
+  },
+  "scope": "The CC0 terms above apply to assets in the assets object. The arcade.bin and arcade.webp files contain mixed-license art listed under district.",
+  "district": [
+    {
+      "title": "Amazon Lumberyard Bistro v5.2",
+      "author": "Amazon.com, Inc. or its affiliates",
+      "url": "https://developer.nvidia.com/orca/amazon-lumberyard-bistro",
+      "repo": "neftaly/bistro-gltf",
+      "commit": "41b6f6ca07da385b5be8f632f440b25a03a427f5",
+      "license": "CC-BY-4.0",
+      "terms": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Credit Amazon, identify source and changes, include license link. See CREDITS.md.",
+      "changes": "glTF web adaptation by neftaly. Exterior subset, new gate, simplified meshes, resampled base colors, collision, lights and new layout by Dead Tide."
+    },
+    {
+      "title": "AWS RoboMaker Bookstore World",
+      "url": "https://github.com/aws-robotics/aws-robomaker-bookstore-world/tree/ed542eb41809d5c5f1c67f32d4ba24e0e90886b3",
+      "repo": "aws-robotics/aws-robomaker-bookstore-world",
+      "commit": "ed542eb41809d5c5f1c67f32d4ba24e0e90886b3",
+      "author": "Amazon.com, Inc. or its affiliates",
+      "license": "Amazon permissive license",
+      "terms": "https://github.com/aws-robotics/aws-robomaker-bookstore-world/tree/ed542eb41809d5c5f1c67f32d4ba24e0e90886b3/LICENSE",
+      "attribution": "Original permission and copyright reproduced in CREDITS.md",
+      "models": [
+        "aws_robomaker_retail_Bicycle_01",
+        "aws_robomaker_retail_InfoDesk_01",
+        "aws_robomaker_retail_BookshelfC_01"
+      ]
+    },
+    {
+      "title": "AWS RoboMaker Hospital World",
+      "url": "https://github.com/aws-robotics/aws-robomaker-hospital-world/tree/39969a9d250135835cf13b480865647d1a87b6f4",
+      "repo": "aws-robotics/aws-robomaker-hospital-world",
+      "commit": "39969a9d250135835cf13b480865647d1a87b6f4",
+      "author": "Amazon.com, Inc. or its affiliates",
+      "license": "Amazon permissive license",
+      "terms": "https://github.com/aws-robotics/aws-robomaker-hospital-world/tree/39969a9d250135835cf13b480865647d1a87b6f4/LICENSE",
+      "attribution": "Original permission and copyright reproduced in CREDITS.md",
+      "models": [
+        "aws_robomaker_hospital_nursesstation_01"
+      ]
+    },
+    {
+      "title": "AWS RoboMaker Small House World",
+      "url": "https://github.com/aws-robotics/aws-robomaker-small-house-world/tree/dd44be6205b2e6577bf641300dacc1699cb2ca81",
+      "repo": "aws-robotics/aws-robomaker-small-house-world",
+      "commit": "dd44be6205b2e6577bf641300dacc1699cb2ca81",
+      "author": "Amazon.com, Inc. or its affiliates",
+      "license": "Amazon permissive license",
+      "terms": "https://github.com/aws-robotics/aws-robomaker-small-house-world/tree/dd44be6205b2e6577bf641300dacc1699cb2ca81/LICENSE",
+      "attribution": "Original permission and copyright reproduced in CREDITS.md",
+      "models": [
+        "aws_robomaker_residential_Sofa_01",
+        "aws_robomaker_residential_Bed_01",
+        "aws_robomaker_residential_ChairD_01",
+        "aws_robomaker_residential_CoffeeTable_01",
+        "aws_robomaker_residential_KitchenCabinet_01",
+        "aws_robomaker_residential_Refrigerator_01",
+        "aws_robomaker_residential_NightStand_01",
+        "aws_robomaker_residential_ReadingDesk_01"
+      ]
+    },
+    {
+      "title": "AWS RoboMaker Small Warehouse World",
+      "url": "https://github.com/aws-robotics/aws-robomaker-small-warehouse-world/tree/3c23a698bf0b4e366ddf8b084af507c519bd3483",
+      "repo": "aws-robotics/aws-robomaker-small-warehouse-world",
+      "commit": "3c23a698bf0b4e366ddf8b084af507c519bd3483",
+      "author": "Amazon.com, Inc. or its affiliates",
+      "license": "Amazon permissive license",
+      "terms": "https://github.com/aws-robotics/aws-robomaker-small-warehouse-world/tree/3c23a698bf0b4e366ddf8b084af507c519bd3483/LICENSE",
+      "attribution": "Original permission and copyright reproduced in CREDITS.md",
+      "models": [
+        "aws_robomaker_warehouse_ShelfD_01",
+        "aws_robomaker_warehouse_ClutteringA_01",
+        "aws_robomaker_warehouse_ClutteringC_01",
+        "aws_robomaker_warehouse_ClutteringD_01",
+        "aws_robomaker_warehouse_PalletJackB_01",
+        "aws_robomaker_warehouse_TrashCanC_01",
+        "aws_robomaker_warehouse_DeskC_01"
+      ]
+    }
+  ]
 }

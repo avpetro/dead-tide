@@ -1,10 +1,12 @@
+import {market,relays,inMarket,routeMarker} from 'tide/lantern.js';
+import {warmArcade} from 'tide/lantern-view.js';
 import {streamField} from 'tide/field-materials.js';
 import {warmLight} from 'tide/field-light.js';
 import {inputClock} from 'tide/input-clock.js';
 import {bindings,moving,keyLabel} from 'tide/bindings.js';
 import {captureMouse,mouseLook,cursorLook} from 'tide/mouse-look.js';
-import {places,stairs,nearest,distance,ground,clamp} from 'tide/county-land.js';
-import {step,roles,county,join,tick,action,fleet,flying,movePerson,unpackCounty,night} from 'tide/county-sim.js';
+import {size,places,stairs,nearest,distance,ground,clamp} from 'tide/county-land.js';
+import {migrate,step,roles,county,join,tick,action,fleet,flying,movePerson,unpackCounty,night} from 'tide/county-sim.js';
 import {countyView} from 'tide/county-view.js';
 import {atlas} from 'tide/county-map.js';
 import {preferences,openPreferences} from 'tide/settings.js';
@@ -12,21 +14,22 @@ import {setAudio,sound,setFeedbackVolume} from 'tide/audio.js';
 
 const $=id=>document.getElementById(id);
 function read(k,f){try{return localStorage.getItem('tide-'+k)??f}catch{return f}}
-const slot='county-world-1';
+const slot='county-world-2';
 const write=(k,v)=>{try{localStorage.setItem('tide-'+k,v);return true}catch{return false}};
 let saved;
 try{
-  const g=JSON.parse(read(slot,'null'));
-  if(g?.version===1&&g.players?.some(p=>!p.bot)&&g.sites.length===5)saved=g;
+  const g=JSON.parse(read(slot,read('county-world-1','null')));
+  if([1,2].includes(g?.version)&&g.players?.some(p=>!p.bot)&&g.sites.length===5)saved=migrate(g);
 }catch{}
-const options=places.map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join('');
+const options='<option value="5">Lantern Row</option>'+places.map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join('');
 const slider=(id,name,min,max,v,by)=>'<label><span>'+name+'<output id="'+id+'-out"></output></span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+by+'" value="'+v+'"></label>';
 const online=location.protocol.startsWith('http');
-const controls=()=>'<p>'+keyLabel('W')+keyLabel('A')+keyLabel('S')+keyLabel('D')+' or arrows to move · Mouse to look · Click to fire · Right click to aim · '+keyLabel('R')+' to reload</p>'+
+const controls=()=>'<p>Last Light · Start tram power and collect the clinic kits in either order. Call for rescue at Linden Square and stay inside the circle on foot for 30 seconds.</p>'+
+  '<p>'+keyLabel('W')+keyLabel('A')+keyLabel('S')+keyLabel('D')+' or arrows to move · Mouse to look · Click to fire · Right click to aim · '+keyLabel('R')+' to reload</p>'+
   '<p>'+keyLabel('E')+' to interact or board · Walk up stairs or press '+keyLabel('E')+' for a guided climb · '+keyLabel('M')+' to navigate · '+keyLabel('H')+' to heal · '+keyLabel('K')+' to recruit at a shelter</p>'+
   '<p>At your radio, '+keyLabel('T')+' cycles shelter roles. Infirmaries heal, workshops service vehicles, and watch posts extend sentry range.</p>'+
   '<p>Drive with movement keys. Hold forward to take off. '+keyLabel('Space')+' climbs and '+keyLabel('C')+' descends. '+keyLabel('B')+' repairs your ride or returns parked vehicles home at a shelter.</p>';
-document.title='Dead Tide v2.3 • Blackpine County';
+document.title='Dead Tide v2.4 • Blackpine County';
 const dialog=$('dialog'),prefs=preferences(read,true);
 setFeedbackVolume(prefs.hitVolume);
 document.body.className='county';
@@ -35,13 +38,13 @@ document.body.innerHTML=
   '<div id="cHUD" hidden><canvas id="cMarks"></canvas><div id="cInfo"></div><div id="cHealth"></div><div id="cGear"></div><div id="cCompass"></div><div id="cSquad"></div>'+
   '<div id="cPrompt"></div><div id="cNote"></div><div id="cCross"></div><div id="cHelp"></div><canvas id="cMini" width="300" height="300"></canvas></div>'+
   '<div id="cMap" hidden><canvas id="cAtlas" width="1000" height="1000"></canvas><aside><h2>Blackpine County</h2>'+
-  '<p>2 × 2 km · Select a destination or mark the map. Red dots track infected. Gold dots show vehicles.</p>'+
+  '<p>960 × 960 m · Tap a destination. Red dots show infected and gold dots show vehicles.</p><button id="cSignal">Last Light · Lantern Row</button>'+
   places.map((s,i)=>'<button data-site="'+i+'">'+s.name+'</button>').join('')+
   '<button id="cCall" hidden></button><button id="cReturn">Return to game</button></aside></div>'+
   '<div id="cStart" class="cScreen"><section><nav><button class="cBack" id="cHome">← Dead Tide</button><button class="cBack" id="opts">Settings</button><button class="cBack" id="controls">Controls</button></nav>'+
-  '<div class="cKicker">OPEN WORLD &nbsp; / &nbsp; 4 KM²</div><h1>Blackpine<br><em>County</em></h1>'+
+  '<div class="cKicker">OPEN WORLD &nbsp; / &nbsp; LAST LIGHT</div><h1>Blackpine<br><em>County</em></h1>'+
   '<div class="cAlpha"><strong>Alpha · Under construction</strong> You may experience lag or bugs.</div>'+
-  '<p>Claim five shelters. Scavenge green crates, build sentries and keep your squad alive after dark.</p>'+
+  '<p>Restore power, recover the medical kits and hold Linden Square. Then secure all five shelters.</p>'+
   '<div id="cChoices" class="cStack">'+
   (saved?'<button id="cLoad" class="cPrime">Continue · '+saved.sites.filter(a=>a.level).length+'/5 claimed</button>':'')+
   '<div class="cCols"><label>Call sign<input type="text" id="cName" maxlength="16"></label><label>Solo start<select id="cSpawn">'+options+'</select></label>'+
@@ -90,9 +93,13 @@ const status=s=>$('cStatus').textContent=s;
 const starts=['cNew','cLoad','cHost','cFind'].map($).filter(Boolean);
 for(const button of starts)button.disabled=true;
 status('Loading scenery…');
-Promise.race([Promise.all([streamField(),warmLight()]),new Promise(resolve=>setTimeout(resolve,5000))]).finally(()=>{
+Promise.all([warmArcade(),Promise.race([Promise.allSettled([streamField(),warmLight()]),new Promise(resolve=>setTimeout(resolve,5000))])]).then(()=>{
   for(const button of starts)button.disabled=false;
   status('');
+}).catch(e=>{
+  console.error(e);status('District download interrupted. ');
+  const retry=document.createElement('button');retry.textContent='Retry';
+  retry.onclick=()=>location.reload();$('cStatus').append(retry);
 });
 const nickname=()=>$('cName').value.replace(/[^a-zA-Z0-9 _.-]/g,'').trim()||'Survivor';
 $('cName').value=read('name','').slice(0,16);
@@ -119,7 +126,7 @@ function save(){
 function enter(){
   id=p.id;seat=p.seat;yaw=p.yaw;pitch=p.pitch;
   look=seat<0?0:yaw-g.vehicles[seat].yaw;
-  mark=nearest(g.sites,p,a=>!a.level)||g.sites[0];
+  mark=(inMarket(p.x,p.z)&&routeMarker(g,p))||nearest(g.sites,p,a=>!a.level)||g.sites[0];
   write('name',nickname());
   view=countyView(canvas,g,prefs);
   $('cGraphicsHelp').hidden=!view.software;
@@ -237,16 +244,19 @@ function updateMap(){
     btn.textContent=a.name+' · '+Math.round(distance(p,a))+' m'+(a.level?' · L'+a.level:'');
     btn.setAttribute('aria-pressed',String(mark?.name===a.name));
   }
+  $('cSignal').textContent=g.signal.mask===7?'Lantern Row · Rescued':'Last Light · Lantern Row';
+  $('cSignal').setAttribute('aria-pressed',String(!!mark.signal));
   const call=$('cCall');
   call.hidden=!(g.rescue?.until>g.time);
   if(!call.hidden)call.textContent='Rescue · '+g.rescue.name+' · '+Math.ceil(g.rescue.until-g.time)+' s';
   drawMap(g,p,mark,true);
 }
 for(const b of document.querySelectorAll('[data-site]'))b.onclick=()=>{mark=g.sites[+b.dataset.site];updateMap()};
+$('cSignal').onclick=()=>{mark=routeMarker(g,p)||market;updateMap()};
 $('cCall').onclick=()=>{mark=g.rescue;updateMap()};
 $('cAtlas').onclick=e=>{
   const r=e.target.getBoundingClientRect();
-  mark={name:'Waypoint',x:2000*(e.clientX-r.x)/r.width,z:2000*(e.clientY-r.y)/r.height};updateMap();
+  mark={name:'Waypoint',x:size*(e.clientX-r.x)/r.width,z:size*(e.clientY-r.y)/r.height};updateMap();
 };
 $('cReturn').onclick=$('cResume').onclick=resume;
 $('cQuit').onclick=()=>{
@@ -324,12 +334,17 @@ function run(){
   if(claimed<g.sites.filter(a=>a.level).length){sound('radioOpen');mark=nearest(g.sites,p,s=>!s.level)||mark}
 }
 function ui(){
+  const mission=g.signal;
+  if(mark.signal)mark=routeMarker(g,p)||nearest(g.sites,p,s=>!s.level)||g.sites[0];
   if(mode==='map'){updateMap();return}
   const near=nearest(g.sites,p),v=g.vehicles[p.seat],here=distance(p,near)<near.radius;
   view.labels(g,p,mark,$('cMarks'),fleet);
   const a=action(g,p),n=g.sites.filter(s=>s.level).length;
-  draw($('cInfo'),'<b>'+(here?near.name:'Blackpine County')+'</b>'+n+'/5 claimed · '+g.stock+' supplies<br><span>'+
-    (night(g.time)?'Night':'Day')+' '+(1+Math.floor(g.time/720))+' · '+g.kills.toLocaleString()+' kills</span>');
+  const local=inMarket(p.x,p.z);
+  const job=mission.started?(distance(p,relays[2])>14||p.seat>=0||p.down||p.y>=2?'Regroup on foot · 14 m':'Hold the square')+' · '+Math.ceil(30-mission.held)+' s':
+    mission.mask===3?'Call for rescue':mission.mask===1?'Find medical kits':mission.mask===2?'Restore tram power':'Power + medical kits';
+  draw($('cInfo'),'<b>'+(local?market.name:here?near.name:'Blackpine County')+'</b>'+n+'/5 claimed · '+g.stock+' supplies<br><span>'+
+    (night(g.time)?'Night':'Day')+' '+(1+Math.floor(g.time/720))+' · '+g.kills.toLocaleString()+' kills</span>'+((local||mark.signal)&&mission.mask!==7?'<div id="cTask">LAST LIGHT<br>'+job+'</div>':''));
   draw($('cHealth'),'<b>'+Math.ceil(p.hp)+' HP</b>'+keyLabel('H')+'  Heal · 1 supply<i style="width:'+p.hp+'%"></i>');
   text('cSquad',(socket?'CO-OP':'SOLO')+(prefs.showFPS&&fps?' · '+fps+' FPS'+(socket&&ping!=null?' · '+ping+' ms':'')+'\n'+canvas.width+' × '+canvas.height+' · '+frameMs+' ms/frame':'')+'\n'+g.players.filter(a=>a!==p).map(a=>a.name+'  '+(a.down?'DOWN':Math.ceil(a.hp)+' HP')).join('\n'));
   const weapon=v?fleet[v.kind]:p.reload?'Reloading':'Jackal · '+p.ammo+' / 36';

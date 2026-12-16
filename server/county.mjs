@@ -17,12 +17,12 @@ export function countySocket(room,url,code){
     const get=k=>Number(url.searchParams.get(k));
     room.county=county({density:get('density'),total:get('total'),difficulty:get('difficulty')});
     room.created=Date.now();
-    for(let i=0;i<Math.min(3,Math.floor(get('bots')));i++)join(room.county,['Mara','Ellis','Jay'][i],true);
+    for(let i=0;i<Math.min(3,Math.floor(get('bots')));i++)join(room.county,['Mara','Ellis','Jay'][i],true,5);
   }
   const g=room.county,links=room.links;
   if(g.players.length>=5)return reject('That county is full.');
-  const player=join(g,(url.searchParams.get('name')||'').replace(/[^a-z0-9 ._-]/ig,'').trim().slice(0,16)||'Survivor');
-  const link={player,lowData:url.searchParams.get('lowData')==='1',time:Date.now(),queue:[],last:idle,credits:50,at:Date.now()};
+  const player=join(g,(url.searchParams.get('name')||'').replace(/[^a-z0-9 ._-]/ig,'').trim().slice(0,16)||'Survivor',false,5);
+  const link={player,lowData:url.searchParams.get('lowData')==='1',time:Date.now(),queue:[],last:{...idle,yaw:player.yaw,pitch:player.pitch},credits:50,at:Date.now()};
   links.set(server,link);
   function list(){
     const data=links.size&&g.players.length<5?{code,phase:'wave',names:g.players.map(p=>p.name),created:room.created,claimed:g.sites.filter(s=>s.level).length}:null;
@@ -60,7 +60,7 @@ export function countySocket(room,url,code){
         if(Date.now()-c.time>30000){c.leave();continue}
         const i=c.queue.shift();
         if(i)c.last={...i,tap:false,use:false,role:false,heal:false,recruit:false,service:false,reload:false,seq:0};
-        inputs[c.player.id]=i||(Date.now()-c.time>280?idle:c.last);
+        inputs[c.player.id]=i||(Date.now()-c.time>280?{...idle,yaw:c.player.yaw,pitch:c.player.pitch}:c.last);
       }
       if(!links.size)return;
       tick(g,inputs);events.push(...g.events);

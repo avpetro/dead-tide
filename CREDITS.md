@@ -6,7 +6,7 @@ Thanks to the artists and field recordists who made their work available under t
 
 [Kenney](https://kenney.nl/) created the packs below. Each archive includes a CC0 license. The public download pages are linked for each version used.
 
-The layouts were built specifically for Dead Tide. The scenery library uses geometry from the original GLB and OBJ files. Static transforms are baked, palettes are adapted for the game's lighting, and recesses receive a subtle baked shadow. Each mesh uses a bottom-centered pivot and unit height. The renderer instances free-standing objects across a district. Door and window fittings and interior props are baked into their own building so they fall with it.
+The original arena layouts were built specifically for Dead Tide. The scenery library uses geometry from the original GLB and OBJ files. Static transforms are baked, palettes are adapted for the game's lighting, and recesses receive a subtle baked shadow. Each mesh uses a bottom-centered pivot and unit height. The renderer instances free-standing objects across a district. Door and window fittings and interior props are baked into their own building so they fall with it.
 
 | Source | Models in the scenery library |
 | --- | --- |
@@ -117,3 +117,55 @@ Poly Haven releases the following assets under [CC0 1.0](https://polyhaven.com/l
 | [Caged Hanging Light](https://polyhaven.com/a/caged_hanging_light) | Ulan Cabanilla |
 | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
 | [Withered Grass](https://polyhaven.com/a/withered_grass) | Charlotte Baglioni |
+
+## Lantern Row and county interiors
+
+**Amazon Lumberyard Bistro v5.2** © Amazon.com, Inc. or its affiliates.
+[Original via NVIDIA ORCA](https://developer.nvidia.com/orca/amazon-lumberyard-bistro) ·
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+[neftaly converted the FBX distribution to glTF](https://github.com/neftaly/bistro-gltf/tree/41b6f6ca07da385b5be8f632f440b25a03a427f5), including processed materials, compressed geometry and a lossy web variant.
+Dead Tide adapts part of the street exterior, cuts the south gate, reduces geometry and textures,
+and adds collision, lighting, signage, furnishings and original game content. Amazon does not endorse this adaptation.
+
+The following AWS RoboMaker models were transformed, simplified, grouped and retextured for the county.
+The Amazon permissions below apply to those models. The hospital world also carries the notice
+“Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.”
+
+- [Bookstore](https://github.com/aws-robotics/aws-robomaker-bookstore-world/tree/ed542eb41809d5c5f1c67f32d4ba24e0e90886b3) includes Bicycle, InfoDesk, BookshelfC.
+- [Hospital](https://github.com/aws-robotics/aws-robomaker-hospital-world/tree/39969a9d250135835cf13b480865647d1a87b6f4) includes nursesstation.
+- [Small House](https://github.com/aws-robotics/aws-robomaker-small-house-world/tree/dd44be6205b2e6577bf641300dacc1699cb2ca81) includes Sofa, Bed, ChairD, CoffeeTable, KitchenCabinet, Refrigerator, NightStand, ReadingDesk.
+- [Small Warehouse](https://github.com/aws-robotics/aws-robomaker-small-warehouse-world/tree/3c23a698bf0b4e366ddf8b084af507c519bd3483) includes ShelfD, ClutteringA, ClutteringC, ClutteringD, PalletJackB, TrashCanC, DeskC.
+
+### Bookstore, Hospital and Small House
+
+Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+### Small Warehouse
+
+Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

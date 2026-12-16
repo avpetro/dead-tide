@@ -1,3 +1,4 @@
+import {signalLights} from 'tide/lantern-view.js';
 import {contactMaterial,scanGeometry} from 'tide/field-props.js';
 import {atmosphere,environmentLight} from 'tide/field-light.js';
 import {rainfall,assetRevision,fieldMap,fieldMaterial,scalableSurfaces} from 'tide/field-materials.js';
@@ -146,6 +147,8 @@ export function countyView(canvas,g,prefs){
     });
     return {flag,sentry,fort,role};
   });
+  const lamps=signalLights(moving);
+  let signalMask=-1;
   const loot=caches.map(c=>{
     const a=marker(moving,({box})=>{
       box(0,.43,0,1.38,.86,1,teal);box(0,.88,0,1.46,.13,1.06,0x68eead,0,0,0,'light');
@@ -259,7 +262,7 @@ export function countyView(canvas,g,prefs){
     if(software){
       for(const group of [world,gear.scene])group.traverse(o=>{
         const map=o.material?.map;
-        if(!map)return;
+        if(!map?.isTexture)return;
         map.userData.filterLevel??=map.anisotropy;
         const level=quality>1?map.userData.filterLevel:1;
         if(level!==map.anisotropy){map.anisotropy=level;map.needsUpdate=true}
@@ -402,6 +405,8 @@ export function countyView(canvas,g,prefs){
         const panel=a.role.children[0];panel.setColorAt(0,new T.Color([cream,0x88ffaf,0x62d4ff,gold][service]));panel.instanceColor.needsUpdate=true;
       }
     }
+    if(signalMask!==g.signal.mask){signalMask=g.signal.mask;backdrop.invalidate()}
+    lamps(g.signal,g.time,cam.position);
     loot.forEach((a,i)=>{
       const visible=!(g.taken[i]>g.time)&&distance(p,caches[i])<150;
       if(a.visible!==visible){shadowDirty=true;a.visible=visible}
@@ -413,7 +418,7 @@ export function countyView(canvas,g,prefs){
       renderer.shadowMap.needsUpdate=true;shadowAt=g.time;shadowDirty=false;
     }
     mask.update(cam.position);
-    const flowing=woods(cam.position,far,frustum,shadow,mask,day,g.time,lite);
+    const flowing=woods(cam.position,far,frustum,shadow,mask,day,g.time,lite,g.signal.mask);
     for(const a of actors.values())a.root.visible=false;
     if(g.rescue&&!actors.has(-1)){
       const a=createActor('player',4);actors.set(-1,a);moving.add(a.root);
@@ -511,11 +516,11 @@ export function countyView(canvas,g,prefs){
       pen.fillStyle=color;pen.fillText(text,x,y);pen.fillRect(x-2,y+8,4,4);
     }
     if(g.rescue)tag(g.rescue,'Rescue','#ffb783',2.4,115);
-    if(target)tag(target,target.name,'#ffcc83',3,2000);
+    if(target)tag(target,target.name,'#ffcc83',target.signal?5.1:3,2000);
     for(const q of g.players)if(q!==p&&q.seat<0)tag(q,q.name,'#a1edda',2.4,60);
     if(p.seat>=0)return;
     for(const s of stairs){const a=p.y>s.points[0].y+2?s.points.at(-1):s.points[0];tag(a,s.label,'#ffcf93',2.2,55)}
-    for(const v of g.vehicles)tag(v,names[v.kind],'#f5e6be',3.9,110);
+    for(const v of g.vehicles)tag(v,names[v.kind],'#f5e6be',3.9,target?.signal?45:110);
   }
   // Software WebGL can bottleneck even an empty county. Report this on
   // the player's own device without collecting any graphics identifiers.

@@ -1,3 +1,5 @@
+import {relays} from 'tide/lantern.js';
+import {indoorProps,district,festival} from 'tide/lantern-view.js';
 import {fieldMaterial,fieldMap} from 'tide/field-materials.js';
 import {undergrowth,meadow} from 'tide/field-props.js';
 import * as T from 'three';
@@ -113,8 +115,8 @@ export function batch(root){
   return {box,part,beam,finish};
 }
 function landscape(scene,sky){
-  const rng=random(1984),geo=new T.PlaneGeometry(3200,3200,160,160);
-  geo.rotateX(-PI/2);geo.translate(1000,-.025,1000);
+  const rng=random(1984),geo=new T.PlaneGeometry(1800,1800,300,300);
+  geo.rotateX(-PI/2);geo.translate(480,-.025,480);
   const pos=geo.attributes.position,colors=[];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i);
@@ -126,7 +128,7 @@ function landscape(scene,sky){
   const land=new T.Mesh(geo,fieldMaterial('grass_ground'));
   land.receiveShadow=true;scene.add(land);
   const riverMesh=new T.BufferGeometry(),coords=[],indices=[],uv=[];
-  for(let i=0;i<=420;i++){
+  for(let i=0;i<=212;i++){
     const z=i*5-50;
     for(const a of [-1,1]){
       const x=river(z)+a*(width(z)+2);
@@ -165,12 +167,12 @@ function landscape(scene,sky){
   scene.add(lake);
   const {box,part,finish}=batch(scene);
   // Gravel shoulders and the wider Millbrook street grid.
-  box(870,.01,920,298,.07,293,0xbacad2,0,0,0,'concrete');
+  box(225,.01,705,298,.07,293,0xbacad2,0,0,0,'concrete');
   for(const dx of [-142,-84,-28,28,84,142]){
-    box(870+dx,.044,920,11,.048,290,0x56514a,0,0,0,'asphalt');
-    box(870,.046,920+dx,292,.049,11,0x56514a,0,0,0,'asphalt');
+    box(225+dx,.044,705,11,.048,290,0x56514a,0,0,0,'asphalt');
+    box(225,.046,705+dx,292,.049,11,0x56514a,0,0,0,'asphalt');
   }
-  for(const [x,z,w,d] of [[902,376,27,26],[1490,1463,44,44],[400,468,24,27],[374,484,14,13]]){
+  for(const [x,z,w,d] of [[365,289,27,26],[697,659,44,44],[400,468,24,27],[374,484,14,13]]){
     box(x,.024,z,w,.09,d,0xcdbda8,0,0,0,'concrete');
   }
 
@@ -183,9 +185,9 @@ function landscape(scene,sky){
       const a=2*PI*i/N,t=a+band*.82;
       const ridge=(142+band*150)*(1+.25*Math.cos(5*t)+.2*Math.sin(9*t)+.06*Math.sin(36*t)+rng()*.096);
       for(let j=0;j<levels;j++){
-        const f=j/(levels-1),r=1750+band*500+200*f+65*Math.cos(t*25)+rng()*18;
+        const f=j/(levels-1),r=980+band*380+200*f+65*Math.cos(t*25)+rng()*18;
         const y=-63+(ridge+63)*f;
-        verts.push(1000+r*Math.sin(a),y,1000+r*Math.cos(a));
+        verts.push(480+r*Math.sin(a),y,480+r*Math.cos(a));
         const c=new T.Color([0x496764,0x758c99,0xa7bed0][band]);
         c.lerp(new T.Color(0xb9cace),.37*(1-f)).multiplyScalar(.84+.12*Math.sin(t*55)+.15*rng());
         if(y>435+rng()*80)c.lerp(new T.Color(0xfce4d9),.82);
@@ -250,19 +252,19 @@ function landscape(scene,sky){
     }
   }
 
-  box(1600,.04,1500,42,.16,952,0x49515a,0,0,0,'asphalt');
-  box(1550,.019,1500,95,.1,170,0x919398,0,0,0,'concrete');
-  for(let i=1070;i<1960;i+=30)box(1600,.15,i,1,.035,13,cream);
+  box(807,.04,673.5,42,.16,527,0x49515a,0,0,0,'asphalt');
+  box(757,.019,673.5,95,.1,170,0x919398,0,0,0,'concrete');
+  for(let i=435;i<936;i+=30)box(807,.15,i,1,.035,13,cream);
   for(const s of [-1,1]){
-    box(1600+s*19,.14,1500,.4,.034,951,cream);
-    for(let k=1040;k<1980;k+=22)box(1600+s*22,.31,k,.55,.5,.55,0xffd78a,0,0,0,'light');
+    box(807+s*19,.14,673.5,.4,.034,526,cream);
+    for(let k=414;k<936;k+=22)box(807+s*22,.31,k,.55,.5,.55,0xffd78a,0,0,0,'light');
   }
   finish(false);
   // Fill foreground depth before the full-screen grass and the horizon.
   land.renderOrder=2;lake.renderOrder=1;ridge.renderOrder=3;
-  const surfaces=[tiledSurface(land,160),tiledSurface(ridge,270),tiledSurface(lake,160)];
-  return (frustum,time,day)=>{
-    for(const update of surfaces)update(frustum);
+  const surfaces=[tiledSurface(land,54),tiledSurface(ridge,270),tiledSurface(lake,54)];
+  return (frustum,time,day,local)=>{
+    surfaces[0](local);surfaces[1](frustum);surfaces[2](local);
     const visible=riverMesh.drawRange.count>0;
     if(visible){tide.value=time;skylight.value=.065+day*.96}
     return visible;
@@ -446,10 +448,6 @@ function construction(scene){
         for(const k of [1,-1])beam([x+s*4,4+3.7*k,z+d/2+.44],[x+s*11.5,4-3.7*k,z+d/2+.44],.18,cream);
         prop('bush',x+s*11,0,z+d/2+2,1.22);
 
-        for(let k=0;k<4;k++){
-          box(x+s*6.9,.12,z-8+k*3,1.86,.24,2.2,timber);
-          prop('crate',x+s*6.9,.24,z-8+k*3,.89,PI/2);
-        }
       }
       box(x,6,z+d/2+.25,4,2,.17,0x2c4546);
       box(x,5,z+d/2+.41,4.42,.19,.53,timber);
@@ -536,20 +534,15 @@ function construction(scene){
       if(type==='city'&&((x+z)/56)%3<1)prop('waterTower',x+6,h,z-9,7.5);
       prop('streetlamp',x-18,0,z+25,6);
       prop('car',x+10,0,z+24,1.65,PI/2);
-      prop('bookcase',x-5,0,z-9,2);
-      prop('sofa',x-7,0,z-4,1.3);
+
     }
     if(type==='shelter'||type==='house'){
-      for(let i=0;i<3;i++){
-        prop('bed',x-4,0,z-3+i*3,1.05,PI/2);
-        prop('bookcase',x+5,0,z-3+i*2,2.1);
-      }
       for(const side of [-1,1])box(x+w*.31*side,.08,z,w*.33,.13,d-.72,timber,0,0,0,'distressed_painted_planks');
       prop('table',x,0,z-2,1);prop('radio',x,1,z-2,.38);
     }
     if(type==='barn'||type==='hangar'){
       for(const s of [-1,1])for(let k=0;k<6;k++){
-        prop(k%2?'crate':'barrel',x+s*(w*.5-3),0,z-d/2+3+k*3,1.4);
+        if(type==='hangar')prop(k%2?'crate':'barrel',x+s*(w*.5-3),0,z-d/2+3+k*3,1.4);
         box(x+s*(w*.5-1),h*.5,z-d/2+k*d/5,.72,h,.62,timber);
       }
     }
@@ -602,36 +595,36 @@ function construction(scene){
     }
   }
   stair.finish();
-  for(const sx of [814,926]){
+  for(const sx of [169,281]){
     for(const side of [-1,1]){
-      if(side<0)box(sx,32.62,847,36,1.24,.28,0xb98667);
+      if(side<0)box(sx,32.62,632,36,1.24,.28,0xb98667);
       else{
-        box(sx-11.7,32.62,881,12.6,1.24,.28,0xb98667);
-        box(sx+7.7,32.62,881,20.6,1.24,.28,0xb98667);
+        box(sx-11.7,32.62,666,12.6,1.24,.28,0xb98667);
+        box(sx+7.7,32.62,666,20.6,1.24,.28,0xb98667);
       }
-      box(sx+side*17.5,32.62,854,.33,1.24,15,0xb98667);
+      box(sx+side*17.5,32.62,639,.33,1.24,15,0xb98667);
     }
-    prop('tent',sx+3,32,854,2.75);prop('sofa',sx-7,32,860,1.2);
-    prop('table',sx-4,32,857,1.05);
-    for(let j=-4;j<=4;j++)prop('bush',sx+3*j,32,849,.87);
+    prop('tent',sx+3,32,639,2.75);prop('sofa',sx-7,32,645,1.2);
+    prop('table',sx-4,32,642,1.05);
+    for(let j=-4;j<=4;j++)prop('bush',sx+3*j,32,634,.87);
   }
   for(const s of [-1,1])for(const k of [-1,1]){
-    box(1680+s*5,89,360+k*5,.7,40,.7,timber);
+    box(735+s*5,89,250+k*5,.7,40,.7,timber);
     for(let i=0;i<5;i++){
-      beam([1680+s*5,69+i*8,360+k*5],[1680-s*5,77+i*8,360+k*5],.38,timber);
-      beam([1680+s*5,69+i*8,360+k*5],[1680+s*5,77+i*8,360-k*5],.38,timber);
+      beam([735+s*5,69+i*8,250+k*5],[735-s*5,77+i*8,250+k*5],.38,timber);
+      beam([735+s*5,69+i*8,250+k*5],[735+s*5,77+i*8,250-k*5],.38,timber);
     }
   }
-  for(const [x,y,z] of [[1680,109,360],[423,20,468],[1570,24,1478]]){
+  for(const [x,y,z] of [[735,109,250],[423,20,468],[777,24,674]]){
     for(const s of [-1,1])for(const t of [-1,1])box(x+s*5.2,y+1.6,z+t*4,.25,3.2,.25,timber);
     box(x,y+3.25,z,11.2,.45,9.5,teal,0,0,0,'iron');box(x,y+5,z,.11,5,.11,metal);
     box(x,y+.56,z-4,8,1.12,.26,teal);lamp(x,y+2.9,z);
     prop('table',x+1,y,z-2,.91);prop('radio',x+1,y+.93,z-2,.46);
   }
-  for(let i=0;i<23;i++){
-    const x=951+i*13;
-    box(x,6,264,12.9,14,6,0x848786,0,0,0,'concrete');
-    box(x,4.9,267,9,10,.35,0xa7d9e0);lamp(x,13.35,264);
+  for(let i=0;i<15;i++){
+    const x=427+i*13;
+    box(x,6,145,12.9,14,6,0x848786,0,0,0,'concrete');
+    box(x,4.9,148,9,10,.35,0xa7d9e0);lamp(x,13.35,145);
   }
   for(const {x,z} of places){
     const y=ground(x,z);
@@ -643,7 +636,7 @@ function construction(scene){
     prop('barrel',x-2,y,z+1,1);prop('crate',x+2,y,z,1);
     for(let i=0;i<80;i++){
       const a=rng()*2*PI,r=35+rng()*50,tx=x+Math.cos(a)*r,tz=z+Math.sin(a)*r;
-      if(!water(tx,tz)&&!nearRoad(tx,tz,8)&&x!==870&&x!==1520)prop(i%4?'grass':'fern',tx,ground(tx,tz),tz,.3+rng()*.7,a);
+      if(!water(tx,tz)&&!nearRoad(tx,tz,8)&&x!==225&&x!==727)prop(i%4?'grass':'fern',tx,ground(tx,tz),tz,.3+rng()*.7,a);
     }
   }
   for(const s of [-1,1]){
@@ -664,7 +657,7 @@ function construction(scene){
       prop('bush',400+s*9,.66,494+i*2.1,1);
     }
   }
-  for(const [x,z] of [[372,504],[368,464],[435,499],[450,471],[412,443],[1660,349],[899,394],[1460,1510]]){
+  for(const [x,z] of [[372,504],[368,464],[435,499],[450,471],[412,443],[715,239],[362,307],[667,706]]){
     prop('oakFall',x,ground(x,z),z,12.2,rng()*6);
   }
 
@@ -679,7 +672,7 @@ function construction(scene){
     box(x,1.45,497.1,.1,2.9,.14,cream);
   }
   // Set dressings framing each approach.
-  for(const [x,z] of [[360,454],[361,498],[439,484],[424,512],[381,514],[1660,370],[1697,378],[1667,350],[898,380],[890,399],[1468,1510]]){
+  for(const [x,z] of [[360,454],[361,498],[439,484],[424,512],[381,514],[715,260],[752,268],[722,240],[361,293],[353,312],[675,706]]){
     const y=ground(x,z);
     prop('pine',x,y,z,14+rng()*6);
     for(let i=0;i<6;i++){
@@ -692,6 +685,30 @@ function construction(scene){
     if((x>392&&x<408)||z<483&&x>380&&x<420)continue;
     prop('grass',x,0,z,.12+rng()*.38,rng()*6);
   }
+  for(const i of [0,2]){
+    const {x,z,angle}=relays[i];
+    prop('crate',x,.06,z,1.14,angle);
+    prop('radio',x,1.2,z,.54,angle);
+  }
+  // South gate, relief supplies and a marked corridor to the bus.
+  for(const s of [-1,1]){
+    const x=292.5+s*4.5,z=483.1+s*4.2;
+    box(x,3.54,z,1.4,7.2,3.2,0xba7654,0,0,0,'red_bricks_02');
+    box(x,7.25,z,1.63,.42,3.46,cream,0,0,0,'concrete');
+    lamp(x,7.77,z,.59,.68);
+    for(let i=0;i<4;i++){
+      prop('crate',292.5+s*5.7,.09,490+i*1.6,1.12,i*.08);
+      if(i%2)prop('barrel',292.5+s*7.4,.09,490+i*1.6,1);
+    }
+  }
+  for(const dy of [5.3,6.7])beam([288,dy,478.9],[297,dy,487.3],.23,metal);
+  for(const [x,z] of [[245,381],[207,398],[297,454],[298,458],[286,460]]){
+    prop('crate',x,.08,z,1.1,.15);prop('barrel',x-.98,.08,z,1.02);
+    prop('crate',x,.08,z-1.4,.93,-.22);
+  }
+  for(const [x,z] of [[283,467],[280,464],[318,450],[315,479],[276,463],[318,446],[289,442],[305,440]]){
+    prop('bush',x,.12,z,1.65,1.4);prop('fern',x-1,.14,z-.4,.34);
+  }
   scans.finish();grove(scene,accents,true);
   b.finish();for(const group of clutter)installPacks(group,{id:'county'});
   return p=>clutter.forEach((group,i)=>{
@@ -700,14 +717,17 @@ function construction(scene){
 }
 export function buildWorld(scene,renderer,sky){
   const surfaces=landscape(scene,sky),sites=construction(scene),woods=forest(scene,renderer);
+  indoorProps(scene);festival(scene,batch);
+  const row=district(scene);
   const batches=sceneryBatches(scene),meadowBlades=meadow(scene);
   const local=new T.Frustum();
-  return (eye,far,frustum,shadow,mask,day,time,lite)=>{
+  return (eye,far,frustum,shadow,mask,day,time,lite,signal)=>{
     // Match the actual culling plane to the atmospheric fade. Keep the
     // mountain backdrop and the terrain extending under the horizon.
     local.copy(frustum);
     local.planes[4].constant=far-local.planes[4].normal.dot(eye);
-    sites(eye);meadowBlades(eye,lite);const waterVisible=surfaces(frustum,time,day);
+    row(eye,local,shadow,lite,day,signal);
+    sites(eye);meadowBlades(eye,lite);const waterVisible=surfaces(frustum,time,day,local);
     batches(local,shadow,mask,eye,woods(day),lite);
     return waterVisible&&Math.abs(eye.x-river(eye.z))<width(eye.z)+85;
   };

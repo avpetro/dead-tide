@@ -8,7 +8,7 @@ export function countyBackdrop(renderer,scene,world,actors,sky){
   const supported=!gl.getContextAttributes()?.antialias;
   const textures=new Set([sky]);
   world.traverse(o=>{
-    if(o.material?.map)textures.add(o.material.map);
+    if(o.material?.map?.isTexture)textures.add(o.material.map);
     if(o.material?.normalMap)textures.add(o.material.normalMap);
   });
   const previous=new T.Matrix4();
@@ -96,7 +96,10 @@ export function countyShadows(root){
     `+source.slice(end);
   const seen=new Set();
   root.traverse(o=>{
-    const m=o.material;
+    if(Array.isArray(o.material))o.material.forEach(m=>prepareSurface(o,m));
+    else prepareSurface(o,o.material);
+  });
+  function prepareSurface(o,m){
     if(!o.receiveShadow||!m||m.isMeshBasicMaterial||seen.has(m))return;
     seen.add(m);
     const prepare=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -105,7 +108,7 @@ export function countyShadows(root){
       prepare.call(this,shader,renderer);
       shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',filter);
     };
-  });
+  }
 }
 
 // A normal scene background shades every pixel before the buildings.

@@ -39,6 +39,7 @@ export function fieldMap(name,role=''){
 
 export function streamField(){
   for(const file of Object.keys(window.fieldArt)){
+    if(file==='arcade.webp')continue;
     const match=file.match(/^(.+?)(-arm|-nh)?\.webp$/);
     if(match)fieldMap(match[1],match[2]||'');
   }
@@ -62,7 +63,7 @@ function soilMap(){
   for(const b of buildings){
     c.fillStyle='#aaaaaa';c.fillRect(b.x-b.w/2-1.5,b.z-b.d/2-1.5,b.w+3,b.d+3);
   }
-  const paths=[...roads,[[400,476],[400,523]],[[373,490],[387,501],[406,496],[423,481]],[[1680,368],[1680,405]]];
+  const paths=[...roads,[[400,476],[400,523]],[[373,490],[387,501],[406,496],[423,481]],[[735,258],[735,295]]];
   for(const [j,line] of paths.entries()){
     c.beginPath();
     for(const [x,z] of line)c.lineTo(x,z);

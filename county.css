@@ -94,3 +94,5 @@ body.county{background:#0a1418;color:#fff4dd}
   #shell .dt-play #dt-county{gap:12px;padding:0 12px}
   #shell .dt-play #dt-county small{font-size:9px}
 }
+#cTask{border-top:1px solid #ffcd8059;margin-top:7px;padding-top:6px;color:#ffca85;font:16px/1.26 Cond;letter-spacing:.06em}
+#cSignal{color:#ffce8d}

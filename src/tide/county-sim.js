@@ -1,5 +1,7 @@
+import {arrivals} from 'tide/arrivals.js';
+import {market,relays} from 'tide/lantern.js';
 import {drums,updateDrums} from 'tide/field-physics.js';
-import {routeTo,places,stairs,caches,water,ground,blocked,visible,floorAt,nearest,distance,clamp,random,river,width} from 'tide/county-land.js';
+import {routeTo,size,places,stairs,caches,water,ground,blocked,visible,floorAt,nearest,distance,clamp,random,river,width} from 'tide/county-land.js';
 
 export const step=.05,limit=1500;
 const {cos,sin,atan2,hypot,abs}=Math;
@@ -12,26 +14,52 @@ export function county(options={}){
     vehicles.push({kind,x,z,y:ground(x,z),yaw,speed:0,driver:0,fuel:100,hp:100,home:[x,z,yaw],cargo:0});
   }
   add('pickup',405,496,Math.PI);add('tractor',383,502,Math.PI);
-  add('atv',1686,385,Math.PI);add('bus',884,927,Math.PI/2);
-  add('rig',1513,1510,Math.PI/2);add('plane',1600,1540);
-  add('boat',river(410)-width(410)+9,410,Math.PI);add('heli',1542,1460);add('combine',313,462,Math.PI);
+  add('atv',741,275,Math.PI);add('bus',306,521,Math.PI/2);
+  add('rig',720,706,Math.PI/2);add('plane',807,736);
+  add('boat',river(323)-width(323)+8,323,Math.PI);add('heli',749,656);add('combine',460,542,Math.PI);
   const rnd=random(925),herds=[];
   const density=clamp(Math.round(Number(options.density)||100),25,limit);
   const total=clamp(Math.round(Number(options.total)||5000),density,50000);
   for(let n=total,i=0;n>0;i++){
     const site=places[i%5],angle=rnd()*Math.PI*2,r=i<5?140:220+rnd()*550;
-    const x=clamp(site.x+sin(angle)*r,10,1990),z=clamp(site.z+cos(angle)*r,10,1990);
+    const x=clamp(site.x+sin(angle)*r,10,size-10),z=clamp(site.z+cos(angle)*r,10,size-10);
     herds.push({x:i===0?400:x,z:i===0?340:z,target:i%5,n:Math.min(n,i<5?density:500),seed:i});
     n-=herds.at(-1).n;
   }
-  return {version:1,density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
+  return {version:2,signal:{mask:0,started:false,held:0},density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
     sites:places.map((s,i)=>({...s,id:i,level:0,hp:0,cool:0,shots:0,role:0})),
     vehicles,drums:drums(),herds,players:[],foes:[],taken:{},next:1,serial:0,events:[],victory:false};
 }
+// Keep v1 progress while moving the squad and fleet onto valid ground.
+// The original localStorage slot stays untouched for recovery.
+export function migrate(old){
+  if(old.version===2)return old;
+  const g=county(old);
+  for(const key of ['stock','taken','next','serial','time','victory','kills','players','nextCall'])if(key in old)g[key]=old[key];
+  g.sites.forEach((s,i)=>Object.assign(s,old.sites[i],places[i],{y:ground(s.x,s.z)}));
+  g.vehicles.forEach((v,i)=>{
+    const {hp,fuel,cargo}=old.vehicles[i]||v;
+    Object.assign(v,{hp,fuel,cargo});
+  });
+  for(const p of g.players){
+    const s=g.sites[p.base]||g.sites[0];
+    place(p,s.x,s.z+5);p.seat=-1;p.climb=null;p.shield=8;
+  }
+  let used=g.kills;
+  for(const h of g.herds){const n=Math.min(h.n,used);h.n-=n;used-=n}
+  return g;
+}
 export function join(g,name,bot=false,site=0){
-  const s=g.sites[site],id=g.next++;
+  const atRow=site===5,s=atRow?market:g.sites[site],id=g.next++;
   const p={id,name,bot,x:s.x+(bot?id%2?2:-2:0),z:s.z+(site===0?bot?12:18:bot?9:5),y:ground(s.x,s.z),yaw:0,pitch:site===0?.115:0,vy:0,
     hp:100,speed:0,seat:-1,base:site,ammo:36,reload:0,cool:0,climb:null,kills:0,shield:5,down:0,ack:0,shots:0};
+  if(atRow){
+    // Leave the head of the formation free for the host when public
+    // rooms create the bot seats first. A late join can reuse a vacated spot.
+    const slots=bot?[[2,2],[-2,3],[3,4],[0,2]]:[[0,0],[2,2],[-2,3],[3,4],[0,2]];
+    const [dx,dz]=slots.find(([x,z])=>g.players.every(a=>(a.x-s.x-x)**2+(a.z-s.z-z)**2>1))||[0,0];
+    Object.assign(p,{x:s.x+dx,z:s.z+dz,yaw:.56,pitch:.12,base:0,row:true});
+  }
   g.players.push(p);return p;
 }
 export function drop(g,p){
@@ -48,6 +76,10 @@ export function action(g,p){
     const r=distance(p,obj);
     if(r<=d&&abs(p.y-(obj.y??ground(obj.x,obj.z)))<2.4)choices.push({type,label,id,r});
   }
+  const {mask,started}=g.signal;
+  if(!(mask&1))offer(relays[0],4,'signal','Restart tram power',0);
+  if(!(mask&2))offer(relays[1],4,'signal','Collect medical kits',1);
+  if(mask===3&&!started)offer(relays[2],4,'signal','Call for rescue',2);
   if(g.rescue)offer(g.rescue,4,'rescue','Rescue survivor',0);
   for(const [i,v] of g.vehicles.entries())if(!v.driver||v.kind!=='atv')offer(v,v.kind==='boat'?10:5,'seat',(v.driver?'Ride in ':'Enter ')+fleet[v.kind],i);
   for(const [i,s] of stairs.entries()){
@@ -76,7 +108,7 @@ function leave(g,p,v){
   if(v.y>f+.6)return note(g,p,'Land before getting out');
   for(const r of [2.6,4,6,9,12,16])for(let i=0;i<12;i++){
     const a=v.yaw+Math.PI/2+i*Math.PI/6,x=v.x+cos(a)*r,z=v.z+sin(a)*r;
-    if(x>1&&z>1&&x<1999&&z<1999&&!blocked(x,ground(x,z),z)&&!water(x,z)){
+    if(x>1&&z>1&&x<size-1&&z<size-1&&!blocked(x,ground(x,z),z)&&!water(x,z)){
       handoff(g,p);p.seat=-1;place(p,x,z);return;
     }
   }
@@ -86,6 +118,14 @@ export function interact(g,p){
   const a=action(g,p);
   if(!a||p.climb||p.down)return;
   const ix=a.id;
+  if(a.type==='signal'){
+    const mission=g.signal;
+    if(ix<2)mission.mask|=1<<ix;
+    else mission.started=true;
+    if(ix===1)for(const q of g.players)if(!q.down)q.hp=100;
+    for(const q of g.players)note(g,q,ix===2?'Rescue inbound · Stay within 14 m':mission.mask===3?'Signal ready · Reach Linden Square':ix?'Clinic secured · Squad healed':'Tram power restored');
+    return;
+  }
   if(a.type==='exit')return leave(g,p,g.vehicles[p.seat]);
   if(a.type==='rescue'){
     const call=g.rescue;g.rescue=null;g.stock+=10;
@@ -106,7 +146,7 @@ export function interact(g,p){
     const s=g.sites[ix],n=ix===0&&!s.level?0:cost[s.level]||0;
     if(g.stock<n)return note(g,p,'Find green supply crates · '+(n-g.stock)+' more needed');
     g.stock-=n;s.level=Math.min(3,s.level+1);s.hp=180*s.level;
-    p.base=ix;p.hp=100;p.ammo=36;
+    p.row=false;p.base=ix;p.hp=100;p.ammo=36;
     note(g,p,s.name+' · '+['','Claimed','Sentry online','Fortified'][s.level]);
     if(g.sites.every(q=>q.level)&&!g.victory){g.victory=true;note(g,p,'All five shelters secured · Hold the county')}
   }
@@ -137,7 +177,7 @@ function drive(g,p,v,input,dt){
   const turn=input.r*dt*(air?.92:1.55)*(heli?1:clamp(v.speed*.32,-1,1));
   v.yaw+=turn;p.yaw=v.yaw+input.look;
   const dx=sin(v.yaw)*v.speed*dt,dz=-cos(v.yaw)*v.speed*dt;
-  const x=clamp(v.x+dx,4,1996),z=clamp(v.z+dz,4,1996);
+  const x=clamp(v.x+dx,4,size-4),z=clamp(v.z+dz,4,size-4);
   const rise=ground(x,z);
   if(air){
     const lift=powered&&(heli||v.speed>18)&&!input.crouch;
@@ -146,7 +186,7 @@ function drive(g,p,v,input,dt){
     if(!powered&&v.y<=rise+.2)v.speed=0;
     if(blocked(x,v.y,z,1.1)&&v.y>rise+.3)v.y=Math.min(230,v.y+dt*14);
   }
-  if(boat?Math.abs(x-river(z))<width(z)-1&&z>270:((air&&v.y>rise+.3)||!water(x,z))&&!blocked(x,v.y,z,1.1)){
+  if(boat?Math.abs(x-river(z))<width(z)-1&&z>150:((air&&v.y>rise+.3)||!water(x,z))&&!blocked(x,v.y,z,1.1)){
     v.x=x;v.z=z;if(!air)v.y=rise;
   }else v.speed=0;
   place(p,v.x,v.z,v.y);p.speed=abs(v.speed);
@@ -184,7 +224,7 @@ export function movePerson(g,p,input,dt=step){
   const dx=(f*sin(p.yaw)+r*cos(p.yaw))*stride,dz=(-f*cos(p.yaw)+r*sin(p.yaw))*stride;
   p.speed=f||r?spd:0;
   const onFloor=!p.vy&&abs(floorAt(p.x,p.z,p.y)-p.y)<.001;
-  const x=clamp(p.x+dx,1,1999),z=clamp(p.z+dz,1,1999);
+  const x=clamp(p.x+dx,1,size-1),z=clamp(p.z+dz,1,size-1);
   const ok=(a,b)=>!blocked(a,p.y,b)&&(!water(a,b)||floorAt(a,b,p.y)>.1);
   if(ok(x,p.z))p.x=x;if(ok(p.x,z))p.z=z;
   const h=floorAt(p.x,p.z,p.y);
@@ -246,14 +286,24 @@ function advanceHerds(g,dt){
       s.hp-=dt*Math.min(4,h.n*.018)/(s.level**2);
       if(s.hp<=0){s.level=0;s.role=0;s.hp=0}
     }
-    if(g.foes.length>=g.density||!g.players.some(p=>distance(p,h)<214))continue;
-    const rnd=random(h.seed*3123+g.serial+1),n=Math.min(h.n,g.density-g.foes.length);
-    for(let j=0,placed=0;j<n*2+8&&placed<n;j++){
-      const a=rnd()*Math.PI*2,r=Math.sqrt(rnd())*Math.min(70,10+Math.sqrt(n)*1.5);
-      const x=clamp(h.x+cos(a)*r,1,1999),z=clamp(h.z+sin(a)*r,1,1999),y=ground(x,z);
-      if(blocked(x,y,z)||water(x,z)||g.players.some(p=>distance(p,{x,z})<14))continue;
-      placed++;const id=++g.serial;
-      g.foes.push({x,z,y,hp:1,id,home:h.seed,speed:0,gait:rnd(),kind:id%9?'walker':'runner',cool:0,yaw:a});h.n--;
+  }
+  arrivals(g);
+}
+function defend(g,humans,dt){
+  const m=g.signal;
+  if(!m.started||m.mask===7)return;
+  if(!humans.some(p=>!p.down&&p.seat<0&&p.y<2&&distance(p,relays[2])<=14))return;
+  m.held=Math.min(30,m.held+dt);
+  if(m.held>=30){
+    m.mask=7;g.stock+=16;
+    if(g.players.length<5){
+      const ally=join(g,'June',true,5);
+      place(ally,relays[2].x-3,relays[2].z+2);
+    }
+    for(const q of g.players){
+      q.row=false;
+      if(!q.down){q.hp=100;q.ammo=36}
+      note(g,q,'Last Light · Evacuation complete · +16 supplies');
     }
   }
 }
@@ -264,15 +314,23 @@ function walk(a,target,stride){
   const s=a.id%2?1:-1;
   for(const turn of [0,.74*s,-.74*s,1.54*s,-1.54*s]){
     const x=a.x+sin(angle+turn)*stride,z=a.z+cos(angle+turn)*stride;
-    if(x<0||z<0||x>2000||z>2000||blocked(x,a.y,z,.29)||water(x,z))continue;
+    if(x<0||z<0||x>size||z>size||blocked(x,a.y,z,.29)||water(x,z))continue;
     place(a,x,z);return true;
   }
   return false;
 }
 function autoFire(g,a,range){
   if(a.cool>0)return;
-  const e=nearest(g.foes,a,b=>b.hp>0);
-  if(e&&distance(a,e)<range&&visible(a,e,a.bot?1.55:3.2)){
+  // A hidden neighbour behind a shop wall must not prevent a teammate
+  // from responding to a visible threat in the same street.
+  let e=null,best=range*range;
+  for(const b of g.foes){
+    if(!b.hp)continue;
+    const d=(a.x-b.x)**2+(a.z-b.z)**2;
+    if(d>=best||!visible(a,b,a.bot?1.55:3.2))continue;
+    e=b;best=d;
+  }
+  if(e){
     defeat(g,e,a.bot?a:null);a.shots++;a.cool=a.bot?.67:a.level===3?.21:.37;
     if(a.bot)a.yaw=atan2(e.x-a.x,e.z-a.z);
     g.events.push([e.x,e.y+1,e.z,.35,a.x,a.y+(a.bot?1.35:3.2),a.z]);
@@ -285,8 +343,8 @@ export function tick(g,inputs={},dt=step){
   if(g.rescue&&g.time>=g.rescue.until)g.rescue=null;
   if(g.time>=(g.nextCall??65)){
     // Pick a distress site away from the squad, but reachable on foot.
-    const choices=[['Grain silo',423,466,20],['Millbrook roof',815,864,32],['Control tower',1570,1478,24],
-      ['Pine Ridge',1682,360,109],['Boathouse',902,379,0],['Hangar',1496,1466,0]];
+    const choices=[['Grain silo',423,466,20],['Millbrook roof',170,649,32],['Control tower',777,674,24],
+      ['Pine Ridge',737,250,109],['Boathouse',365,292,0],['Hangar',703,662,0]];
     const available=choices.filter(([,x,z])=>humans.every(p=>distance(p,{x,z})>45));
     const [name,x,z,y]=available[Math.floor(random(127+g.serial+Math.floor(g.time))()*available.length)]||choices[0];
     g.rescue={name,x,z,y,until:g.time+260};g.nextCall=g.time+315;
@@ -298,8 +356,8 @@ export function tick(g,inputs={},dt=step){
       const ally=nearest(g.players,p,a=>a!==p&&!a.down&&a.seat<0);
       if(ally&&distance(ally,p)<3&&abs(ally.y-p.y)<2&&p.down<6){p.down=0;p.hp=65;p.shield=4;note(g,p,'Revived by '+ally.name)}
       else if(p.down<=0){
-        const s=g.sites[p.base].level?g.sites[p.base]:g.sites[0];
-        place(p,s.x,s.z+5);p.down=0;p.hp=100;p.shield=8;p.climb=null;p.ammo=36;
+        const s=p.row?market:g.sites[p.base].level?g.sites[p.base]:g.sites[0];
+        place(p,s.x,s.z+(p.row?0:5));p.down=0;p.hp=100;p.shield=8;p.climb=null;p.ammo=36;
       }
       continue;
     }
@@ -365,6 +423,7 @@ export function tick(g,inputs={},dt=step){
     }
     if(s.level>=2){s.cool-=dt;autoFire(g,s,s.role===3?65:42)}
   }
+  defend(g,humans,dt);
   advanceHerds(g,dt);
   const targets=[...g.players.filter(p=>!p.down),...g.sites.filter(s=>s.level)];
   const paths=new Map();
@@ -373,7 +432,7 @@ export function tick(g,inputs={},dt=step){
     let a=null,d=Infinity,near=false;
     for(const t of targets){
       const r=(e.x-t.x)**2+(e.z-t.z)**2;
-      if(!t.short&&r<290**2)near=true;
+      if(!t.short&&r<106**2)near=true;
       if(r<d&&!(t.bot&&t.seat>=0)){d=r;a=t}
     }
     if(!near&&g.players.some(p=>!p.down)){
@@ -384,17 +443,20 @@ export function tick(g,inputs={},dt=step){
     const vehicle=g.vehicles[a.seat];
     const reach=vehicle?.kind==='combine'?4.2:vehicle?2.45:1.42;
     e.cool-=dt;
-    if(d>reach*reach){
+    const occluded=d<=25&&!vehicle&&!visible(e,a,1.24,1.24);
+    if(d>reach*reach||occluded){
       const t=g.time*.47+e.id,spread=Math.min(12,Math.sqrt(d)*.21);
       const target={x:a.x+spread*cos(t),z:a.z+spread*sin(t)};
       e.speed=(e.kind==='runner'?3.8:1.62+(e.id%13)*.065)*(night(g.time)?1.28:1);
       e.gait=(e.gait+e.speed*dt*.49)%1;
       let path;
-      if(d>25&&!(a.seat>=0)){
+      if((d>25||occluded)&&!(a.seat>=0)){
         path=paths.get(a);
         if(!path&&(path=routeTo(a,e)))paths.set(a,path);
       }
-      walk(e,path?.next(e)||target,e.speed*dt);
+      const stride=e.speed*dt;
+      if(path&&!occluded&&d<65**2&&path.clear(e,target))walk(e,target,stride);
+      else walk(e,path?.next(e)||target,stride);
     }else{
       e.speed=0;
       if(Math.abs(a.y-e.y)>2.4||e.cool>0||a.shield>0)continue;

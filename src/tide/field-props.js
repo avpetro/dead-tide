@@ -1,3 +1,4 @@
+import {inMarket} from 'tide/lantern.js';
 import * as T from 'three';
 import {fieldMaterial} from 'tide/field-materials.js';
 import {random,ground,blocked,trees,nearRoad,water,buildings,places,fields} from 'tide/county-land.js';
@@ -107,7 +108,7 @@ export function undergrowth(world){
         }
       }
     }
-    for(const [x,z] of [[389,510],[416,492],[376,497],[426,481],[1670,377],[910,392]]){
+    for(const [x,z] of [[389,510],[416,492],[376,497],[426,481],[725,267],[373,305]]){
       const y=ground(x,z);
       if(blocked(x,y,z,.6))continue;
       add('stump',x,y-.065,z,.46,rng()*6);
@@ -166,7 +167,7 @@ export function meadow(world){
     for(let j=cz-8;j<=cz+8;j++)for(let i=cx-8;i<=cx+8;i++){
       const rand=random(Math.imul(i,73856093)^Math.imul(j,19349663));
       const x=2*(i+rand()),z=2*(j+rand()),r=Math.hypot(eye.x-x,eye.z-z);
-      if(r>16||nearRoad(x,z,6.3)||water(x,z)||Math.abs(x-1600)<24&&z>1020&&z<1980||
+      if(r>16||nearRoad(x,z,6.3)||water(x,z)||inMarket(x,z)||Math.abs(x-807)<24&&z>410&&z<937||
          places.some(p=>Math.hypot(p.x-x,p.z-z)<p.radius)||
          fields.some(([a,b,w,d])=>x>a-1&&x<a+w+1&&z>b-1&&z<b+d+1))continue;
       const scale=(.12+rand()*.25)*(1-T.MathUtils.smoothstep(r,11,16));

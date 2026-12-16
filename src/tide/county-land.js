@@ -1,29 +1,33 @@
 // County coordinates in metres. North is -Z. Shared by the map, scenery,
 // prediction and the room, including every traversable elevated surface.
-export const size=2000,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+import {rowBounds} from 'tide/row-bounds.js';
+import {origin,market,inMarket,furnish,furnishing,relays} from 'tide/lantern.js';
+export const size=960,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export const places=[
   {name:'Hollis Farm',x:400,z:490,short:'Farm',radius:68},
-  {name:'Millbrook',x:870,z:920,short:'Town',radius:165},
-  {name:'County Airfield',x:1520,z:1504,short:'Airfield',radius:115},
-  {name:'Pine Ridge Lookout',x:1680,z:380,short:'Lookout',radius:70},
-  {name:'Spillway Shelter',x:902,z:396,short:'Spillway',radius:58}
+  {name:'Millbrook',x:225,z:705,short:'Town',radius:165},
+  {name:'County Airfield',x:727,z:700,short:'Airfield',radius:115},
+  {name:'Pine Ridge Lookout',x:735,z:270,short:'Lookout',radius:70},
+  {name:'Spillway Shelter',x:365,z:309,short:'Spillway',radius:58}
 ];
 export const roads=[
-  [[0,525],[400,520],[400,718],[602,920],[1444,920],[1444,1030],[1376,1150],[1376,1292],[1422,1412],[1520,1520],[1720,1520],[2000,1650]],
-  [[400,520],[535,430],[510,0]],[[870,920],[870,1140],[742,1285],[440,1484],[0,1400]],
-  [[440,1484],[390,1770],[300,2000]],[[440,1484],[1310,1484],[1395,1350]],
-  [[1444,920],[1540,600],[1680,410],[1760,200],[1950,0]],
-  [[1444,920],[1650,920],[2000,1140]],[[870,920],[870,560],[902,426]],
-  [[742,1285],[850,1238],[1320,1238],[1376,1292]]
+  [[0,524],[225,524],[400,524],[480,490],[735,490],[735,705],[960,705]],
+  [[400,524],[400,705],[0,705]],[[225,524],[225,960]],
+  [[400,705],[735,705],[735,870],[960,870]],
+  [[0,275],[95,275],[166,310],[365,310],[400,340],[400,449]],
+  [[735,490],[695,389],[735,291],[810,198],[960,98]],
+  [[365,310],[365,0]],[[95,275],[95,0]],[[225,870],[735,870]],
+  [[165,310],[205,337],[205,370]],[[303,524],[293,486]],
+  [[400,524],[400,512]],[[225,870],[0,925]]
 ];
-export const fields=[[100,150,245,315],[15,570,315,268],[365,155,120,220],[555,290,210,180],[562,500,172,210],[1650,635,310,236],[615,1600,211,320]];
-export const bridges=[920,1238,1484];
-export const river=z=>1110+118*Math.sin((z-450)*.0042);
-export const width=z=>30+114*Math.max(0,1-((z-310)/248)**2)**.5;
-export function water(x,z){return Math.abs(x-river(z))<width(z)&&!bridges.some(b=>Math.abs(b-z)<(b===1238?2:6))}
+export const fields=[[12,42,70,211],[124,46,213,194],[12,317,117,186],[275,254,64,42],[425,556,68,110],[609,535,56,116],[906,273,47,161],[435,731,60,104],[27,854,140,32]];
+export const bridges=[490,705,870];
+export const river=z=>534+16*Math.sin((z-320)*.008);
+export const width=z=>22+82*Math.max(0,1-((z-240)/165)**2)**.5;
+export function water(x,z){return Math.abs(x-river(z))<width(z)&&!bridges.some(b=>Math.abs(b-z)<(b===870?2:6))}
 export function ground(x,z){
   // Flat river shelf, rolling high country with a level summit at the lookout.
-  const hill=clamp((530-Math.hypot(x-1680,z-380))/444,0,1);
+  const hill=clamp((164-Math.hypot(x-735,z-270))/114,0,1);
   return 69*hill*hill*(3-2*hill);
 }
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -144,32 +148,41 @@ for(const s of [-1,1]){
 }
 for(const a of [-2,-1,0,1,2])for(const b of [-2,-1,0,1,2]){
   if(!a||!b)continue;
-  const x=870+a*56,z=920+b*56;
+  const x=225+a*56,z=705+b*56;
   const h=b===-1&&a*a===1?32:12+((a*a+b+5)%5)*8;
   building('city',x,z,36,35,h,true);
   deck(x,z,36,35,h);
   if(a*a===1&&b===-1)climb(x,z+21,0,8,'Roof');
 }
-deck(870,864,76,4,32);
-building('hangar',1490,1463,44,44,12,true);
-building('control',1570,1478,14,14,24);deck(1570,1478,18,18,24);climb(1570,1489,0,6,'Control tower');
-deck(1680,360,14,14,109);climb(1680,369,69,10,'Lookout');
-for(const a of [-5,5])for(const b of [-5,5])solid(1680+a,360+b,.6,.6,40,69);
+deck(225,649,76,4,32);
+building('hangar',697,659,44,44,12,true);
+building('control',777,674,14,14,24);deck(777,674,18,18,24);climb(777,685,0,6,'Control tower');
+deck(735,250,14,14,109);climb(735,259,69,10,'Lookout');
+for(const a of [-5,5])for(const b of [-5,5])solid(735+a,250+b,.6,.6,40,69);
 // Append new routes after the original five to keep existing save indices.
-for(const a of buildings)if(a.type==='city'&&!(a.z===864&&Math.abs(a.x-870)===56)){
+for(const a of buildings)if(a.type==='city'&&!(a.z===649&&Math.abs(a.x-225)===56)){
   climb(a.x,a.z+21,0,a.h/4,'Roof');
 }
-building('shelter',902,376,27,26,6,true);
-deck(939,404,61,4,.25);
+building('shelter',365,289,27,26,6,true);
+deck(410,317,88,4,.25);
+for(const [x,z,w,d,h] of rowBounds)solid(origin.x+x,origin.z+z,w,d,h);
+for(const s of [-1,1]){
+  solid(292.5+s*4.5,483.1+s*4.2,1.4,3.2,7.5);
+  solid(292.5+s*5.7,492.4,1.2,6,1.17);
+}
+for(const [x,z] of [[245,381],[207,398],[297,454],[298,458],[286,460]])solid(x,z-.65,1.1,2.5,1.15);
+for(const i of [0,2])solid(relays[i].x,relays[i].z,1.65,1.5,1.43);
+for(const [i,b] of buildings.entries())furnish(b.type,b.x,b.z,i);
+for(const p of furnishing)if(p.w)solid(p.x,p.z,p.w,p.d,p.h+p.y);
 for(const [i,p] of places.entries()){
   for(const [dx,dz] of [[-7,5],[11,-3],[-13,13],[7,16]])caches.push({x:p.x+dx,z:p.z+dz});
 }
 for(const a of buildings)if(a.open)caches.push({x:a.x,z:a.z+2});
 const rnd=random(1877);
-for(let i=0;i<12500;i++){
-  const x=2000*rnd(),z=2000*rnd();
+for(let i=0;i<3500;i++){
+  const x=size*rnd(),z=size*rnd();
   if(Math.abs(x-river(z))<width(z)+6||nearRoad(x,z,11)||places.some(p=>distance(p,{x,z})<p.radius+14)||
-    Math.abs(x-1600)<68&&z>980&&z<1980||fields.some(([a,b,w,d])=>x>a-2&&x<a+w+2&&z>b-2&&z<b+d+2))continue;
+    inMarket(x,z)||Math.abs(x-807)<42&&z>395&&z<950||fields.some(([a,b,w,d])=>x>a-2&&x<a+w+2&&z>b-2&&z<b+d+2))continue;
   if(Math.sin(x*.019)+Math.sin(z*.021)+rnd()<.04)continue;
   const h=6+rnd()*13;
   trees.push({x,z,h,fall:rnd()<.16});
@@ -179,28 +192,30 @@ for(let i=0;i<12500;i++){
 // Cache the walkable grid once per settlement. A breadth-first walk from
 // each moving target gives the whole crowd a route around long walls.
 const grids=new Map(),routes=new WeakMap();
-const gridSize=site=>site.short==='Town'?192:108;
+const districts=[...places,market];
+const gridSize=site=>site===market?244:site.short==='Town'?192:108;
 function gridFor(site){
   if(grids.has(site))return grids.get(site);
   const size=gridSize(site);
-  const left=site.x-size,top=site.z-size,len=size*size;
+  const step=site===market?1:2,half=size*step/2;
+  const left=(site===market?origin.x+22:site.x)-half,top=site.z-half,len=size*size;
   const map=new Int16Array(len);
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
-    const x=left+2*i+1,z=top+2*j+1;
-    if(!i||!j||i===size-1||j===size-1||blocked(x,ground(x,z),z,1.04)||water(x,z))map[j*size+i]=-1;
+    const x=left+step*(i+.5),z=top+step*(j+.5);
+    if(!i||!j||i===size-1||j===size-1||blocked(x,ground(x,z),z,site===market?.46:1.04)||water(x,z))map[j*size+i]=-1;
   }
-  const grid={size,left,top,map};
+  const grid={size,left,top,map,step};
   grids.set(site,grid);return grid;
 }
 export function routeTo(target,from){
-  const site=nearest(places,target);
+  const site=inMarket(target.x,target.z)?market:nearest(districts,target);
   if(distance(site,target)>site.radius+8||target.seat>=0)return null;
   // A herd outside the settlement will walk directly. Avoid even building
   // the obstacle grid until an individual actually enters its bounds.
-  const edge=gridSize(site)-2;
+  const edge=site===market?157:gridSize(site)-2;
   if(from&&(Math.abs(from.x-site.x)>edge||Math.abs(from.z-site.z)>edge))return null;
-  const grid=gridFor(site),{size,left,top,map}=grid;
-  const goal=Math.floor((target.x-left)/2)+Math.floor((target.z-top)/2)*size;
+  const grid=gridFor(site),{size,left,top,map,step}=grid;
+  const goal=Math.floor((target.x-left)/step)+Math.floor((target.z-top)/step)*size;
   const prior=routes.get(target);
   if(prior?.goal===goal&&prior.grid===grid)return prior;
   const buffers=prior?.grid===grid?prior.buffers:{cost:new Int16Array(map.length),queue:new Uint16Array(map.length)};
@@ -213,8 +228,19 @@ export function routeTo(target,from){
   // Continue the same breadth-first search only as far as the most
   // distant query. Finish its layer to preserve the original tie breaks.
   let head=0;
-  const path={goal,grid,buffers,next(e){
-    const col=Math.floor((e.x-left)/2),row=Math.floor((e.z-top)/2);
+  // In an open street keep the crowd spread across the entire lane.
+  // Use the flow field only when a wall or the kerbside props block it.
+  function clear(e,b){
+    const dx=b.x-e.x,dz=b.z-e.z;
+    const count=Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))*1.5/step);
+    for(let i=1;i<=count;i++){
+      const x=Math.floor((e.x-left+dx*i/count)/step),z=Math.floor((e.z-top+dz*i/count)/step);
+      if(x<1||x>=size-1||z<1||z>=size-1||map[x+z*size]<0)return false;
+    }
+    return true;
+  }
+  const path={goal,grid,buffers,clear,next(e){
+    const col=Math.floor((e.x-left)/step),row=Math.floor((e.z-top)/step);
     if(col<1||col>=size-1||row<1||row>=size-1)return null;
     let at=col+row*size;
     while(head<end&&(cost[at]<=0||cost[queue[head]]<cost[at])){
@@ -227,7 +253,7 @@ export function routeTo(target,from){
     let best=at;
     for(const k of offsets)if(cost[at+k]>0&&cost[at+k]<val){best=at+k;val=cost[best]}
     if(best===at)return null;
-    return {x:left+2*(best%size)+1+Math.sin(e.id)*.48,z:top+2*Math.floor(best/size)+1+Math.cos(e.id)*.48};
+    return {x:left+step*((best%size)+.5+Math.sin(e.id)*.21),z:top+step*(Math.floor(best/size)+.5+Math.cos(e.id)*.21)};
   }};
   routes.set(target,path);return path;
 }

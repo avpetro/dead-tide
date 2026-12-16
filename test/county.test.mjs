@@ -10,8 +10,9 @@ const hook=registerHooks({
   resolve(k,ctx,next){return Object.hasOwn(modules,k)?{url:'county:'+k,shortCircuit:true}:next(k,ctx)},
   load(k,ctx,next){return k.startsWith('county:')?{source:modules[k.slice(7)],format:'module',shortCircuit:true}:next(k,ctx)}
 });
-const {county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
-const {places,ground,blocked,visible,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
+const {migrate,county,join,tick,idle,movePerson,action,interact,unpackCounty,cleanInput}=await import('tide/county-sim.js');
+const {market,relays,routeMarker,streets}=await import('tide/lantern.js');
+const {size,fields,places,ground,blocked,visible,stairs,water,caches,distance,bridges,river,routeTo}=await import('tide/county-land.js');
 const {preferences}=await import('tide/settings.js');
 const T=await import('three');
 const {wallMask,sceneryBatches,tiledSurface}=await import('tide/county-batches.js');
@@ -36,7 +37,7 @@ test('all five starts are walkable, all caches reachable and the bridges cross t
     }
   }
   for(const z of bridges)assert.ok(!water(river(z),z));
-  assert.ok(water(river(1600),1600));
+  assert.ok(water(river(810),810));
 });
 
 test('continuous climb, roof traversal and descent on every route',()=>{
@@ -52,9 +53,9 @@ test('continuous climb, roof traversal and descent on every route',()=>{
     interact(g,p);for(let i=0;i<210&&p.climb;i++)movePerson(g,p,idle);
     assert.equal(p.y,start.y);assert.ok(distance(p,start)<.01);
   }
-  stand(p,{x:814,y:32,z:864});
+  stand(p,{x:places[1].x-56,y:32,z:places[1].z-56});
   for(let i=0;i<435;i++)movePerson(g,p,{...idle,r:1});
-  assert.ok(p.x>925&&p.y===32);
+  assert.ok(p.x>places[1].x+55&&p.y===32);
 });
 
 test('drive or fly every vehicle, take bots along, land before exiting, conserve supplies',()=>{
@@ -150,8 +151,11 @@ test('reused room data preserves each player’s local infected list',()=>{
   tick(g);
   const packet=server.prepareCountyFrame(g);
   for(const p of [a,b])assert.deepEqual(server.countyPacket(g,p,packet),server.countyPacket(g,p));
-  assert.equal(unpackCounty(server.countyPacket(g,a,packet)).foes.length,25);
-  assert.equal(unpackCounty(server.countyPacket(g,b,packet)).foes.length,0);
+  for(const p of [a,b]){
+    const local=unpackCounty(server.countyPacket(g,p,packet)).foes;
+    assert.equal(local.length,g.foes.filter(e=>distance(e,p)<=300).length);
+    assert.ok(local.filter(e=>distance(e,p)<66).length>=12);
+  }
 });
 
 test('county public directory, four humans, one bot, mixed bandwidth and last-player cleanup',async t=>{
@@ -189,9 +193,10 @@ test('county public directory, four humans, one bot, mixed bandwidth and last-pl
   await until(()=>reduced.times.some((time,i)=>i&&time-reduced.times[i-1]<.11));
   reduced.ws.close();fourth.ws.close();
   await until(()=>host.g.players.length===3);
-  for(let i=0;i<55;i++){host.ws.send(JSON.stringify({seq:i+1,f:1}));await sleep(50)}
-  host.ws.send(JSON.stringify({seq:56,use:true}));
-  await until(()=>guest.g?.sites[0].level===1);
+  assert.equal(host.g.version,2);
+  for(let i=0;i<77;i++){host.ws.send(JSON.stringify({seq:i+1,f:1,sprint:true,yaw:-.665}));await sleep(50)}
+  host.ws.send(JSON.stringify({seq:78,use:true}));
+  await until(()=>guest.g?.signal.mask===2);
   host.ws.close();await until(()=>guest.g?.players.length===2);
   guest.ws.close();await until(async()=>!(await list()).some(s=>s.code===room.code));
 });
@@ -440,4 +445,92 @@ test('drums settle under gravity, collide, respond to contact and load in legacy
   input(g,p,{});
   assert.equal(g.drums.length,drums().length);
   assert.equal(unpackCounty(server.countyPacket(g,p)).drums.length,g.drums.length);
+});
+
+test('crop plots are on level ground outside the river and the runway',()=>{
+  for(const [x,z,w,d] of fields)for(const dx of [0,w*.5,w])for(const dz of [0,d*.5,d]){
+    assert.equal(ground(x+dx,z+dz),0);
+    assert.ok(!water(x+dx,z+dz));
+    assert.ok(Math.abs(x+dx-807)>21||z+dz<410);
+  }
+});
+test('all six drops keep full waves in several nearby approaches and clear of players and water',()=>{
+  for(let site=0;site<=5;site++)for(const density of [25,500,1000,1500]){
+    const g=county({density,total:5000}),p=join(g,'Scout',false,site);
+    for(let i=0;i<4;i++)join(g,'Bot',true,site);
+    for(const a of g.players)assert.ok(!blocked(a.x,a.y,a.z),site+' '+a.id);
+    tick(g);
+    assert.equal(g.foes.length,density);
+    const arcs=new Set();
+    for(const e of g.foes){
+      assert.ok(!water(e.x,e.z)&&!blocked(e.x,e.y,e.z,.28));
+      assert.ok(distance(e,p)<66);
+      assert.ok(g.players.every(q=>distance(e,q)>16));
+      arcs.add(Math.floor(Math.atan2(e.x-p.x,e.z-p.z)*4/Math.PI));
+    }
+    assert.ok(arcs.size>=3);
+  }
+});
+test('market paths lead to the junction, all three stations and the south gate on foot',()=>{
+  const g=county(),p=join(g,'Guide',false,5),route=routeTo(p);
+  assert.ok(distance(p,market)<1);
+  for(const a of streets)assert.ok(route.next({...a,id:1}));
+  // One-metre player steps with no collision bypass or teleport links.
+  const open=[p],seen=new Set(),destinations=[...relays,{x:293,z:496},places[0]];
+  for(let i=0;i<open.length&&destinations.length;i++){
+    const {x,z}=open[i],key=z*size+x;
+    if(seen.has(key)||x<155||x>416||z<320||z>535||blocked(x,0,z)||water(x,z))continue;
+    seen.add(key);
+    for(let j=destinations.length-1;j>=0;j--)if(distance({x,z},destinations[j])<3)destinations.splice(j,1);
+    open.push({x:x+1,z},{x:x-1,z},{x,z:z+1},{x,z:z-1});
+  }
+  assert.deepEqual(destinations,[]);
+});
+test('Last Light supports split objectives, a shared timed hold, a pause and one payout',()=>{
+  for(const first of [0,1]){
+    const g=county({density:25,total:25});
+    const a=join(g,'Scout',false,5),b=join(g,'Guide',false,5);
+    g.herds[0].n=0;g.kills=25;
+    const go=(p,i)=>stand(p,{x:relays[i].x-1,z:relays[i].z+2.5});
+    go(a,2);interact(g,a);assert.equal(g.signal.started,false);
+    go(a,first);interact(g,a);assert.equal(g.signal.mask,1<<first);
+    assert.equal(routeMarker(g,b).name,relays[1-first].name);
+    go(b,1-first);interact(g,b);assert.equal(g.signal.mask,3);
+    go(a,2);go(b,2);tick(g,{[a.id]:{...idle,use:true},[b.id]:{...idle,use:true}});
+    assert.ok(g.signal.started);
+    for(let i=0;i<199;i++)tick(g);
+    const held=g.signal.held;
+    assert.ok(Math.abs(held-10)<1e-5);
+    stand(a,market);stand(b,market);
+    for(let i=0;i<35;i++)tick(g);
+    assert.equal(g.signal.held,held);
+    go(b,2);
+    const saved=structuredClone(g);
+    for(let i=0;i<420;i++)server.tick(saved);
+    assert.equal(saved.signal.mask,7);assert.equal(saved.stock,24);
+    assert.equal(saved.players.length,3);
+    assert.equal(routeMarker(saved,b),null);
+    const copy=unpackCounty(server.countyPacket(saved,b));
+    assert.deepEqual(copy.signal,saved.signal);
+    for(let i=0;i<10;i++)server.tick(saved);
+    assert.equal(saved.stock,24);
+  }
+});
+test('a v1 expedition preserves progress, all allies and vehicle condition on the compact map',()=>{
+  const g=county(),p=join(g,'Scout'),q=join(g,'Ally',true);
+  Object.assign(g,{version:1,stock:37,kills:42,time:33});
+  delete g.signal;
+  Object.assign(g.sites[1],{level:2,hp:121,role:2,x:870,z:920});
+  Object.assign(g.vehicles[4],{fuel:21,hp:44,x:1513,z:1510});
+  Object.assign(p,{base:1,seat:4,x:1513,z:1510});
+  g.taken[3]=210;
+  const next=migrate(structuredClone(g));
+  assert.equal(next.version,2);assert.equal(next.stock,37);assert.equal(next.taken[3],210);
+  assert.equal(next.sites[1].role,2);assert.equal(next.sites[1].hp,121);
+  assert.equal(next.vehicles[4].fuel,21);assert.equal(next.vehicles[4].hp,44);
+  assert.equal(next.players[1].name,q.name);assert.equal(next.players[0].seat,-1);
+  for(const a of [...next.players,...next.vehicles])assert.ok(a.x<size&&a.z<size&&!blocked(a.x,a.y,a.z));
+  tick(next);
+  assert.equal(next.kills+next.foes.length+next.herds.reduce((n,h)=>n+h.n,0),next.total);
+  assert.equal(migrate(next),next);
 });

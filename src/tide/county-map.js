@@ -1,10 +1,12 @@
-import {places,river,width,roads,fields,trees,buildings,ground} from 'tide/county-land.js';
+import {rowBounds} from 'tide/row-bounds.js';
+import {market,origin,relays} from 'tide/lantern.js';
+import {size,places,river,width,roads,fields,trees,buildings,ground} from 'tide/county-land.js';
 export function atlas(full,mini){
   const layer=document.createElement('canvas');
   layer.width=layer.height=1200;
   const ctx=layer.getContext('2d');
-  ctx.scale(.6,.6);
-  ctx.fillStyle='#536246';ctx.fillRect(0,0,2000,2000);
+  ctx.scale(1200/size,1200/size);
+  ctx.fillStyle='#536246';ctx.fillRect(0,0,size,size);
   for(const tree of trees){
     ctx.fillStyle=tree.fall?'#946536':'#284636';ctx.fillRect(tree.x-7,tree.z-7,15,15);
   }
@@ -13,21 +15,26 @@ export function atlas(full,mini){
     ctx.fillStyle='#a07d44';for(let i=0;i<w;i+=14)ctx.fillRect(x+i,z,4,d);
   }
   ctx.fillStyle='#398a9c';
-  for(let z=0;z<2000;z+=2)ctx.fillRect(river(z)-width(z),z,width(z)*2,3);
+  for(let z=0;z<size;z+=2)ctx.fillRect(river(z)-width(z),z,width(z)*2,3);
   ctx.strokeStyle='#dac48d';
   for(const [i,r] of roads.entries()){
     ctx.lineWidth=i===8?4:11;ctx.beginPath();for(const point of r)ctx.lineTo(...point);ctx.stroke();
   }
-  ctx.fillStyle='#333f45';ctx.fillRect(1579,1024,42,952);
-  ctx.fillStyle='#fff8c8';for(let i=1040;i<1960;i+=48)ctx.fillRect(1597,i,6,22);
+  ctx.fillStyle='#333f45';ctx.fillRect(786,410,42,527);
+  ctx.fillStyle='#fff8c8';for(let i=419;i<927;i+=48)ctx.fillRect(804,i,6,22);
   ctx.fillStyle='#c5b798';for(const a of buildings)ctx.fillRect(a.x-a.w/2,a.z-a.d/2,a.w,a.d);
-  ctx.fillStyle='#1d302944';for(let x=1220;x<2000;x+=20)for(let z=0;z<860;z+=20)if(Math.floor(ground(x,z)/5)%2)ctx.fillRect(x,z,20,20);
+  ctx.strokeStyle='#d4af78';ctx.lineWidth=10;ctx.lineJoin='round';
+  ctx.beginPath();ctx.moveTo(184,386);ctx.lineTo(market.x,market.z);ctx.lineTo(294,456);ctx.lineTo(293,489);
+  ctx.moveTo(market.x,market.z);ctx.lineTo(257,365);ctx.stroke();
+  ctx.fillStyle='#392e2c';
+  for(const [x,z,w,d] of rowBounds)ctx.fillRect(origin.x+x-w/2,origin.z+z-d/2,w+.25,d+.25);
+  ctx.fillStyle='#1d302944';for(let x=555;x<size;x+=20)for(let z=0;z<860;z+=20)if(Math.floor(ground(x,z)/5)%2)ctx.fillRect(x,z,20,20);
   return function draw(g,p,mark,open){
-    const c=open?full:mini,sz=c.width,scale=sz/(open?2000:300),a=c.getContext('2d');
-    const cx=open?1000:p.x,cz=open?1000:p.z;
+    const c=open?full:mini,sz=c.width,scale=sz/(open?size:145),a=c.getContext('2d');
+    const cx=open?size/2:p.x,cz=open?size/2:p.z;
     const X=x=>sz/2+(x-cx)*scale,Y=z=>sz/2+(z-cz)*scale;
     a.fillStyle='#122326';a.fillRect(0,0,sz,sz);
-    a.drawImage(layer,X(0),Y(0),2000*scale,2000*scale);
+    a.drawImage(layer,X(0),Y(0),size*scale,size*scale);
     const dot=(o,color,r)=>{
       const x=X(o.x),y=Y(o.z);
       if(x< -r||y< -r||x>sz+r||y>sz+r)return;
@@ -51,6 +58,13 @@ export function atlas(full,mini){
         a.fillStyle='#0c1c20ed';a.fillRect(X(b.x)-w/2-10,Y(b.z)-51,w+20,35);
         a.fillStyle=b.level?'#91eabb':'#fff7d6';a.fillText(s,X(b.x),Y(b.z)-26);
       }
+    }
+    for(const [i,r] of relays.entries()){
+      dot(r,'#162829',9);dot(r,g.signal.mask&(1<<i)?'#88eeb7':r.color,6);
+    }
+    if(open){
+      a.fillStyle='#10202a';a.fillRect(X(market.x)-86,Y(market.z)-96,172,35);
+      a.fillStyle='#ffda9d';a.fillText(market.name,X(market.x),Y(market.z)-71);
     }
     for(const q of g.players)if(q.id!==p.id)dot(q,'#6bfcf2',6);
     if(g.rescue){
