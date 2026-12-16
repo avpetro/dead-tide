@@ -25,6 +25,7 @@ const {vehicleBody}=await import('tide/county-vehicles.js');
 const {cpuVolume,computeVolume}=await import('tide/field-light.js');
 const {updateDrums,drums}=await import('tide/field-physics.js');
 const {scanGeometry}=await import('tide/field-props.js');
+const {routes,dispatch,itinerary}=await import('tide/lifeline.js');
 hook.deregister();
 const input=(g,p,i)=>tick(g,{[p.id]:{...idle,...i}});
 const stand=(p,a)=>Object.assign(p,{x:a.x,z:a.z,y:a.y??ground(a.x,a.z)});
@@ -785,4 +786,98 @@ test('streamed vehicle meshes have bounded draw counts, usable pivots and valid 
     }
     assert.ok(parts.reduce((s,t)=>s+t.geo.index.count/3,0)<26000);
   }
+});
+
+test('Lifeline works across teammates, requires a staffed hold, and unlocks the ferry only once',()=>{
+  const g=county({density:25}),a=join(g,'Courier'),b=join(g,'Relief');
+  g.herds=[];g.vehicles[0].hp=42;
+  for(const i of [2,0,3,1,4]){
+    if(i!==4)assert.equal(dispatch(g,4),null);
+    const job=routes[i];
+    stand(a,job.pickup);
+    assert.equal(itinerary(g,a,i).job,i);
+    assert.equal(action(g,a)?.type,'dispatch',job.pickup.name);
+    interact(g,a);
+    assert.equal(dispatch(g,i)?.name,job.target.name);
+    assert.deepEqual(unpackCounty(server.countyPacket(g,b)).line,g.line);
+    stand(b,job.target);b.hp=66;
+    assert.equal(action(g,b)?.type,'dispatch',job.target.name);
+    interact(g,b);
+    if(job.seconds){
+      stand(a,{x:280,z:200});stand(b,a);
+      for(let n=0;n<10;n++)tick(g);
+      assert.equal(g.line.held[i],0);
+      stand(b,job.target);
+      for(let n=0;n<job.seconds*20+2;n++)tick(g);
+      assert.equal(g.line.held[i],job.seconds);
+    }
+    if(i===1)assert.equal(b.hp,100);
+    if(i===2)assert.equal(g.vehicles[0].hp,100);
+    assert.equal(dispatch(g,i),null);
+    assert.notEqual(action(g,b)?.type,'dispatch');
+  }
+  assert.equal(g.line.done,31);assert.ok(g.line.sailed>0);
+  assert.equal(g.stock,8+4*6+20);
+  assert.equal(g.line.running|g.line.cargo,0);
+  assert.equal(itinerary(g,a),null);
+  const remote=unpackCounty(server.countyPacket(g,a)).line;
+  assert.ok(Math.abs(remote.sailed-g.line.sailed)<.001);
+  assert.deepEqual(remote,{...g.line,sailed:remote.sailed});
+  assert.equal(county().line.done,0);
+  for(const mode of ['rail','spans'])assert.equal(county({mode}).line,null);
+});
+
+test('county hits stagger and replicate before the third hit downs an ordinary walker',()=>{
+  const g=county({density:25}),p=join(g,'Tester');
+  g.herds=[];stand(p,{x:400,z:510});
+  const e={id:1,x:400,z:504,y:0,speed:0,cool:0,gait:0,yaw:0,hp:3,kind:'walker',home:0};
+  g.foes.push(e);
+  for(let i=1;i<=3;i++){
+    while(p.cool>0)input(g,p,{});
+    input(g,p,{fire:true});
+    assert.equal(e.hp,3-i);
+    assert.equal(g.kills,+(i===3));assert.equal(p.lethal,i===3);
+    if(i===1)assert.ok(unpackCounty(server.countyPacket(g,p)).foes[0].hurt>0);
+  }
+  assert.equal(g.foes.length,0);
+});
+
+test('spawned infected have different endurance and never start with a single hit point',()=>{
+  for(const difficulty of [.5,1,2]){
+    const g=county({difficulty,density:100});join(g,'Scout');
+    for(let i=0;i<40;i++)tick(g);
+    assert.ok(g.foes.length>=10);
+    for(const e of g.foes){
+      const base=e.kind==='runner'?2:e.id%5===0?4:3;
+      assert.equal(e.hp,Math.max(2,Math.round(base*Math.sqrt(difficulty))));
+    }
+  }
+});
+
+test('supply stations have a location, a kit and room to stand on the right floor',()=>{
+  assert.equal(caches.length,80);assert.equal(caches.filter(c=>c.station).length,32);
+  for(const c of caches){
+    assert.ok(c.area&&['tools','field','aid'].includes(c.kit));
+    assert.ok(!blocked(c.x,c.y,c.z),JSON.stringify(c));
+    for(const other of caches)if(c!==other)assert.ok(distance(c,other)>1.2||Math.abs(c.y-other.y)>2);
+  }
+});
+
+test('a runner crossing the stride boundary on a low bandwidth tick does not walk backwards',()=>{
+  const motion=countyMotion();
+  const e={id:6,kind:'runner',x:0,y:0,z:0,yaw:0,speed:5.3,gait:.83};
+  const g={time:0,foes:[e],players:[],vehicles:[]};
+  motion.sample(g,0);g.time=.2;e.x=1.06;e.gait=.35;motion.sample(g,200);
+  assert.ok(Math.abs(motion.pose(6,300).gait-.09)<.001);
+});
+
+test('the launch clears the boarding ramp and cannot reverse through the pier',()=>{
+  const g=county(),p=join(g,'Captain'),v=g.vehicles.find(v=>v.kind==='boat');
+  g.herds=[];
+  stand(p,{x:v.x,z:325,y:.25});interact(g,p);
+  assert.equal(g.vehicles[p.seat],v);
+  for(let n=0;n<50;n++)input(g,p,{f:-1});
+  assert.ok(v.z>=330.7);
+  for(let n=0;n<10;n++)input(g,p,{f:1});
+  assert.ok(v.speed>0);
 });

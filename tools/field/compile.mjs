@@ -89,6 +89,15 @@ function mesh(id,nodes,budget){
     [indices]=MeshoptSimplifier.simplifyWithAttributes(indices,Float32Array.from(pos),3,
       Float32Array.from(uv),2,[.065,.065],null,budget*3,.12,['Prune']);
   }
+  // Scans with thousands of short UV islands can stop simplifying at
+  // the very first seam. Allow seam collapse only on over-budget pieces.
+  if(indices.length>budget*6){
+    [indices]=MeshoptSimplifier.simplifyWithAttributes(indices,Float32Array.from(pos),3,
+      Float32Array.from(uv),2,[.015,.015],null,budget*3,.21,['Prune','Permissive']);
+    if(indices.length>budget*6){
+      [indices]=MeshoptSimplifier.simplifySloppy(indices,Float32Array.from(pos),3,null,budget*3,.08);
+    }
+  }
   const [remap,count]=MeshoptEncoder.reorderMesh(indices,true,true);
   if(count>65535)throw Error('Index capacity '+id);
   const attrib=new Int16Array(count*8);

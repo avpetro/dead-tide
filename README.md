@@ -1,4 +1,4 @@
-# Dead Tide v2.6
+# Dead Tide v2.7
 
 A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
 
@@ -8,9 +8,13 @@ A first-person survival game for up to five players. Explore Blackpine County, d
 
 **Alpha · Under construction**. Select **Solo + bots** or **Play co-op** to see all nine maps. The Blackpine County shortcut opens the same map picker. Use the regular settings, support kits, locker and pause screen.
 
-**New in v2.6** · [See the county in game](docs/field-v26/). Millbrook has six two-storey refuges, each with two usable window posts. Enter at street level or turn into the upstairs doorway at the first landing. Use **E** at a post, then move or press **E** to leave it. The infected can follow you inside. Nine smaller houses elsewhere in the county also have accessible interiors.
+**New in v2.7** · [Lifeline and the field gallery](docs/field-v27/). Press **M** to track a blue diamond, then **E** at the marked equipment. Run fuel to the farm pump, stock the upstairs ward, repair the airfield generator and restore the lookout radio in any order. Finish all four to call the last ferry. The squad shares deliveries and rewards. Hold your ground on foot within 12 m when a timer appears. You can keep playing after the evacuation. Nothing carries into a new match.
 
-Green-banded crates refill ammo, restore up to 20 health and give four supplies. The 32 marked supply stations restock every minute. The other 48 caches take three minutes. Use **M** to find a station.
+Ordinary hits now stagger infected. On normal difficulty runners take two hits, most walkers three and tougher walkers four. Watch for an amber hit marker and a red finish. Roads follow the terrain, and the relief sites, equipment cases and ranger camps use new [Poly Haven assets](CREDITS.md).
+
+**Introduced in v2.6** · [See the county in game](docs/field-v26/). Millbrook has six two-storey refuges, each with two usable window posts. Enter at street level or turn into the upstairs doorway at the first landing. Use **E** at a post, then move or press **E** to leave it. The infected can follow you inside. Nine smaller houses elsewhere in the county also have accessible interiors.
+
+Supply cases refill ammo, restore up to 20 health and give four supplies. The 32 marked supply stations restock every minute. The other 48 caches take three minutes. Use **M** to find a station.
 
 Infected can wreck a vehicle. Smoke starts at 55% body health and fire at 25%. Repair with **B** for two supplies or get out before it explodes. At a claimed radio, **B** recovers wrecks and recalls parked vehicles. Five [vehicle models](CREDITS.md#blackpine-vehicles) now use optimized meshes from Scenario.
 
@@ -26,7 +30,7 @@ Look for yellow stripes at the bottom of exterior stairs. Walk up with the movem
 
 [Enter Blackpine County](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) and choose your starting location. Lantern Row is the default. All three field maps are session-only. Leaving a solo run ends it. Public rooms close when the last human leaves. Settings and arena records remain separate. The client ignores retired local county slots.
 
-Approach the radio table with three yellow stripes. Press **E** to claim a shelter, then return with supplies to add a sentry and fortify it. The farm is free. Each other shelter costs four supplies. A green crate gives four. Take all five and keep them standing as the herds move between them. Nights make the infected faster and storms cut visibility. Look for distress calls on the map to rescue survivors.
+Look for the shelter radio on a red tool chest beneath a lamp. Press **E** to claim a shelter, then return with supplies to add a sentry and fortify it. The farm is free. Each other shelter costs four supplies. A green crate gives four. Take all five and keep them standing as the herds move between them. Nights make the infected faster and storms cut visibility. Look for distress calls on the map to rescue survivors.
 
 | Location | Things to try |
 |---|---|

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {createActor} from 'tide/actors.js';
 import {geometryFor} from 'tide/packs.js';
 import {homes,spans,trainZ,trainX,points,tasks} from 'tide/expeditions.js';
-import {lots} from 'tide/county-land.js';
+import {ground,lots} from 'tide/county-land.js';
 
 const steel=0x384548,wood=0x895538,cream=0xffecc3,amber=0xffbb49;
 const surfaces=new T.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:.08});
@@ -94,7 +94,10 @@ export function districts(scene,{box,beam,part},prop,lamp){
     prop('sofa',x-4,8,z-4,1.15,Math.PI/2);
     prop('armchair',x-6,0,z+4,1.42);
     prop('bookcase',x-7,0,z-6,2.55);
-    prop('van',x+13,0,z+7,2.32);
+    if(i===0||i===4){
+      prop('industrial_storage_cart',x+12.6,0,z+7,1.23,.19);
+      prop('vintage_suitcase',x+13.9,0,z+8,.52,-.18);
+    }
     for(const side of [-1,1]){
       const a=[x-8,11,z+side*6],b=[x+8,11,z+side*6],mid=[x,10,z+side*6];
       for(const v of [a,b]){box(v[0],9.5,v[2],.14,3,.14,steel);beam(v,mid,.055,steel)}
@@ -109,10 +112,11 @@ export function districts(scene,{box,beam,part},prop,lamp){
       prop('bush',x-1,0,z+.7,1.07,z);
     }
   }
-  for(const [x,z] of [[180,187],[205,204],[142,207],[260,186],[118,242]]){
-    prop('ambulance',x,0,z,2.7,1.35);
-    prop('barrier',x+3,0,z-2,.96,1.82);
-    prop('barrel',x+3.5,0,z-1.15,.93);
+  // Evacuees left their bags beside the medical intake carts.
+  for(const [x,z] of [[204,205],[142,206],[118,243]]){
+    prop('industrial_storage_cart',x,0,z,1.23,-.18);
+    prop('vintage_suitcase',x+.44,0,z+1.39,.53,.32);
+    prop('old_military_crate',x-.53,0,z+1.56,.45,-.11);
   }
   for(const [x,z,w,d] of spans){
     const long=w>d,len=Math.max(w,d),v=(l,q,y)=>[x+(long?l:q),y,z+(long?q:l)];
@@ -152,10 +156,10 @@ export function districts(scene,{box,beam,part},prop,lamp){
     const x=87+i*3;
     box(x,.172,73.8,2.52,.032,.27,amber);
     box(x,.162,84.6,2.66,.03,.12,cream);
-    if(i%3===0){
-      const z=i%2?85.7:76.5;
-      prop('barrel',x,.17,z,1.05);
-      prop('crate',x+1.02,.17,z,1.14,.43);
+    if(i%11===4){
+      prop('vintage_suitcase',x,.155,83.2,.61,.18);
+      prop('vintage_suitcase',x+.88,.155,83.5,.48,-.24);
+      prop('hand_truck',x-1,.155,83.4,1.32,-.25);
     }
   }
   for(const x of [111,128,168,185,222]){
@@ -183,10 +187,13 @@ export function districts(scene,{box,beam,part},prop,lamp){
   enamel(scene,'PINE RIDGE',364,51.26,142.4,6.5);
   for(const x of [346,381,400,420,437]){
     prop('streetlamp',x,0,314,6.8);
-    prop('car',x+3,0,315,1.65,Math.PI/2);
+    if(x===346||x===420){
+      prop('industrial_storage_cart',x+2,0,315,1.15,1.45);
+      prop('hand_truck',x+4,0,315,1.26,.81);
+    }
     prop('awning',x,0,299,3.4);
     prop('table',x,0,301,1.1);
-    prop('crate',x+1.9,0,301,1.14);
+    prop('crate',x+1.92,0,298.6,.84);
   }
   for(const side of [-1,1]){
     const x=533+side*11;
@@ -197,19 +204,21 @@ export function districts(scene,{box,beam,part},prop,lamp){
     for(let i=0;i<3;i++)prop('crate',x+i*1.7,0,432,1.51,i*.07);
     for(let i=0;i<8;i++)box(533+side*4,.112,432+i*2.65,.21,.02,2.2,amber);
     prop('streetlamp',x,0,436,7.2);
-    prop('barrier',x+3,0,438,1.09,Math.PI/2);
+    prop('hand_truck',x+3,.07,438,1.33,1.08);
   }
   for(const [x,z] of [[513,467],[515,483],[561,382],[520,377],[76,83],[253,88],[310,505],[327,492],[153,470]]){
-    prop('truck',x,0,z,3.32);prop('barrel',x+2.1,.03,z,1);prop('crate',x+3.3,0,z-.45,1.4);
+    prop('industrial_storage_cart',x+2.2,ground(x,z)+(x>510||z<90?.07:0),z,1.2,-.13);
   }
   for(let z=282;z<579;z+=28)prop('streetlamp',579,0,z,7.45);
   for(let x=142;x<=291;x+=13){
     prop('pole',x,0,533,8);box(x+6.5,7.6,533,13,.05,.05,steel);
   }
   for(const [x,z] of [[339,153],[375,137],[380,170],[344,169]]){
-    const y=21;
-    prop('tent',x,y,z,2.56,x);prop('pine',x+4,y,z,12);
-    prop('crate',x-2,y,z+3,1.3);prop('stump',x-4,y,z,1.13);
+    prop('tent',x,ground(x,z),z,2.56,x);
+    prop('pine',x+4,ground(x+4,z),z,12);
+    prop('stump',x-4,ground(x-4,z),z,1.13);
+    prop('stone_fire_pit',x+2,ground(x+2,z-3.3),z-3.3,.48);
+    prop('vintage_suitcase',x-2,ground(x-2,z+.4),z+.4,.56,.32);
   }
 }
 export function missionArt(scene,mode,batch){

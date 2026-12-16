@@ -9,7 +9,7 @@ import {sceneryBatches,tiledSurface} from 'tide/county-batches.js';
 import {canopyMaterial} from 'tide/botany.js';
 import {districtMesh} from 'tide/sculpt.js';
 import {packProp,installPacks} from 'tide/packs.js';
-import {places,roads,fields,river,width,ground,trees,random,buildings,walls,stairs,decks,caches,guards,posts,nearRoad,water} from 'tide/county-land.js';
+import {places,bridges,fields,river,width,ground,trees,random,buildings,walls,stairs,decks,caches,guards,posts,nearRoad,water} from 'tide/county-land.js';
 
 const PI=Math.PI,metal=0x34434a,cream=0xf2dfa8,timber=0x73472c,gold=0xffae2c,teal=0x12544f;
 const geometries={box:new T.BoxGeometry(),round:new T.CylinderGeometry(.5,.5,1,12),lens:new T.SphereGeometry(.5,9,6),drum:new T.CylinderGeometry(.5,.5,1,36)};
@@ -210,20 +210,12 @@ function landscape(scene,sky){
   };
   ridge.userData.haze=haze;
   ridge.name='County ridgeline';scene.add(ridge);
-  for(const [i,r] of roads.entries()){
-    const w=i===8?3.9:10;
-    for(let j=1;j<r.length;j++){
-      const [x,z]=r[j-1],dx=r[j][0]-x,dz=r[j][1]-z;
-      const len=Math.hypot(dx,dz),n=Math.ceil(len/5.5),yaw=Math.atan2(dx,dz);
-      for(let k=0;k<n;k++){
-        const a=x+dx*(k+.5)/n,b=z+dz*(k+.5)/n;
-        const low=ground(a-dx/(2*n),b-dz/(2*n)),high=ground(a+dx/(2*n),b+dz/(2*n));
-        const h=(low+high)*.5,pitch=-Math.atan2(high-low,len/n);
-        const bridge=Math.abs(a-river(b))<width(b)+7;
-        box(a,h-.1,b,w,.37,len/n/Math.cos(pitch)+.4,bridge?0x797775:i===8?0xa8926d:0x575c61,pitch,yaw,0,bridge?'concrete':'asphalt');
-        if(i!==8&&k%2===0)box(a,h+.103,b,.19,.032,len/n*.86,cream,pitch,yaw);
-              }
-    }
+  // Pavement follows the terrain in the land shader. Only bridge
+  // decks need separate geometry over the recessed riverbed.
+  for(const z of bridges){
+    const len=width(z)*2+13;
+    box(river(z),-.113,z,len,.3,10,0x92958b,0,0,0,'concrete');
+    for(const side of [-1,1])box(river(z),.052,z+4.46*side,len,.02,.16,cream);
   }
   for(const [x,z,w,d] of fields){
     box(x+w/2,.01,z+d/2,w,.15,d,0xe8b56c,0,0,0,'mud_forest');
@@ -568,12 +560,16 @@ function construction(scene){
 
     }
     if(type==='shelter'||type==='house'){
-      for(const side of [-1,1])box(x+w*.31*side,.08,z,w*.33,.13,d-.72,timber,0,0,0,'distressed_painted_planks');
+      box(x,.004,z,w-.3,.07,d-.38,timber,0,0,0,'dark_paneled_wood');
       prop('table',x,0,z-2,1);prop('radio',x,1,z-2,.38);
     }
     if(type==='barn'||type==='hangar'){
       for(const s of [-1,1])for(let k=0;k<6;k++){
-        if(type==='hangar')prop(k%2?'crate':'barrel',x+s*(w*.5-3),0,z-d/2+3+k*3,1.4);
+        if(type==='hangar'&&(k===1||k===4)){
+          const a=x+s*(w*.5-2.6),b=z-d/2+3+k*3;
+          prop(k===1?'metal_tool_chest':'industrial_storage_cart',a,x>500?.07:.056,b,k===1?.92:1.25,-s*PI/2);
+          prop('hand_truck',a,x>500?.07:.056,b+1.6,1.4,-s*1.4);
+        }
         box(x+s*(w*.5-1),h*.5,z-d/2+k*d/5,.72,h,.62,timber);
       }
     }
@@ -657,11 +653,8 @@ function construction(scene){
   for(const {x,z} of places){
     const y=ground(x,z);
     box(x-1.6,y+2.6,z,.12,5.2,.12,metal);
-    box(x,y+.44,z,2,.88,1.18,teal);
-    box(x,y+.94,z,2.24,.14,1.33,timber);
-    prop('radio',x,y+1,z,.62);lamp(x-1.6,y+5.2,z);
-    for(let i=-1;i<=1;i++)box(x+.39*i,y+.48,z+.603,.125,.58,.045,gold,0,0,-.39);
-    prop('barrel',x-2,y,z+1,1);prop('crate',x+2,y,z,1);
+    lamp(x-1.6,y+5.2,z);
+    prop('barrel',x-2,y,z+1,1);
     for(let i=0;i<80;i++){
       const a=rng()*2*PI,r=35+rng()*50,tx=x+Math.cos(a)*r,tz=z+Math.sin(a)*r;
       if(!water(tx,tz)&&!nearRoad(tx,tz,8)&&x!==184&&x!==540)prop(i%4?'grass':'fern',tx,ground(tx,tz),tz,.3+rng()*.7,a);
@@ -700,12 +693,13 @@ function construction(scene){
     box(x,1.45,497.1,.1,2.9,.14,cream);
   }
   // Set dressings framing each approach.
-  for(const [x,z] of [[360,454],[361,498],[439,484],[424,512],[381,514],[342,151],[381,156],[350,136],[361,293],[353,312],[520,462]]){
+  for(const [x,z] of [[360,454],[361,498],[439,484],[424,512],[381,514],[342,151],[381,156],[350,136],[354,314],[518,459]]){
     const y=ground(x,z);
     prop('pine',x,y,z,14+rng()*6);
     for(let i=0;i<6;i++){
       const a=x+rng()*11-5,b=z+rng()*10-5;
-      prop(i%3?'bush':'rocks',a,ground(a,b),b,.4+rng()*1.12,i*2);
+      if(!nearRoad(a,b,6)&&!caches.some(c=>Math.hypot(c.x-a,c.z-b)<2))
+        prop(i%3?'bush':'rocks',a,ground(a,b),b,.4+rng()*1.12,i*2);
     }
   }
   for(let j=0;j<135;j++){
@@ -715,8 +709,11 @@ function construction(scene){
   }
   for(const i of [0,2]){
     const {x,z,angle}=relays[i];
-    prop('crate',x,.06,z,1.14,angle);
-    prop('radio',x,1.2,z,.54,angle);
+    if(i===0)prop('portable_generator',x,.058,z,1.08,angle);
+    else{
+      prop('old_military_crate',x,.06,z,.54,angle);
+      prop('vintage_radio_transceiver',x,.6,z,.26,angle);
+    }
   }
   // South gate, relief supplies and a marked corridor to the bus.
   for(const s of [-1,1]){
@@ -731,14 +728,36 @@ function construction(scene){
   }
   for(const dy of [5.3,6.7])beam([288,dy,478.9],[297,dy,487.3],.23,metal);
   for(const [x,z] of [[245,381],[207,398],[297,454],[298,458],[286,460]]){
-    prop('crate',x,.08,z,1.1,.15);prop('barrel',x-.98,.08,z,1.02);
-    prop('crate',x,.08,z-1.4,.93,-.22);
+    prop('industrial_storage_cart',x,.07,z-.64,1.27,Math.PI/2);
+    prop('hand_truck',x-.98,.07,z,1.36,-.22);
   }
   for(const [x,z] of [[283,467],[280,464],[318,450],[315,479],[276,463],[318,446],[289,442],[305,440]]){
     prop('bush',x,.12,z,1.65,1.4);prop('fern',x-1,.14,z-.4,.34);
   }
   scans.finish();grove(scene,accents,true);
-  b.finish();for(const group of clutter)installPacks(group,{id:'county'});
+  b.finish();
+  // The canvas pack comes with solid vertex colours but no UVs. Project
+  // each panel in metres so the weave stays continuous across its faces.
+  const canvas=fieldMaterial('rough_linen');
+  canvas.side=T.DoubleSide;
+  for(const group of clutter){
+    installPacks(group,{id:'county'});
+    for(const mesh of group.children)if(/\/(tent|awning)$/.test(mesh.name)){
+      const geo=mesh.geometry;
+      if(!geo.attributes.uv){
+        const {position:p,normal:n}=geo.attributes,uv=[];
+        for(let i=0;i<p.count;i++){
+          const a=Math.abs(n.getX(i)),b=Math.abs(n.getY(i)),c=Math.abs(n.getZ(i));
+          uv.push(a>b&&a>c?p.getZ(i):p.getX(i),b>a&&b>c?p.getZ(i):p.getY(i));
+        }
+        geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      }
+      mesh.material=canvas;
+      for(let i=0;i<mesh.count;i++){
+        mesh.setColorAt(i,new T.Color(mesh.name.endsWith('/awning')?0x879d86:i%2?0x9c895b:0x788161));
+      }
+    }
+  }
   return p=>clutter.forEach((group,i)=>{
     group.visible=Math.hypot(p.x-places[i].x,p.z-places[i].z)<places[i].radius+180;
   });

@@ -74,6 +74,11 @@ function facades(masked=false){
       vec4 paint=texture(arcadeLayers,panelUV);
       ${masked?'if(paint.a<.37)discard;':''}
       vec3 pigment=sRGBTransferEOTF(paint).rgb;
+      #ifdef USE_INSTANCING
+        // Muted upholstery, wood and sheet metal in the imported interiors.
+        float tone=dot(pigment,vec3(.2126,.7152,.0722));
+        pigment=mix(pigment,vec3(tone),.36)*(.46+.24*smoothstep(0.,1.4,streetPos.y));
+      #endif
       vec3 spill=texture2D(wash,(streetPos.xz+100.)/216.).rgb;
       spill*=1.-smoothstep(4.,13.,streetPos.y);
       vec3 bounced=vec3(.078,.094,.132)*(.25+rowDay)+spill*vec3(1.25,.64,.29)*(.94+.58*power);

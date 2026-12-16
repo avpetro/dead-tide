@@ -1,3 +1,4 @@
+import {routes,dispatch,itinerary} from 'tide/lifeline.js';
 import {market,relays,inMarket,routeMarker} from 'tide/lantern.js';
 import {streamFleet} from 'tide/field-fleet.js';
 import {warmArcade} from 'tide/lantern-view.js';
@@ -29,13 +30,13 @@ document.body.insertAdjacentHTML('beforeend',
   '<div id="cHUD" hidden><canvas id="cMarks"></canvas><div id="cInfo"></div><div id="cHealth"></div><div id="cGear"></div><div id="cCompass"></div><div id="cSquad"></div>'+
   '<div id="cPrompt"></div><div id="cNote"></div><div id="cCross"></div><div id="cHelp"></div><canvas id="cMini" width="300" height="300"></canvas></div>'+
   '<div id="cMap" hidden><canvas id="cAtlas" width="1000" height="1000"></canvas><aside><h2 id="cRegion">Blackpine County</h2>'+
-  '<p>640 × 640 m · Tap a destination. Red dots show infected, green crosses mark supplies and gold dots show vehicles.</p><button id="cSignal">Last Light · Lantern Row</button>'+
+  '<p>Tap a blue diamond to track Lifeline. Green crosses mark supplies. Gold dots mark vehicles.</p><button id="cLine"></button><button id="cSignal">Last Light · Lantern Row</button>'+
   places.map((s,i)=>'<button data-site="'+i+'">'+s.name+'</button>').join('')+
   '<button id="cCall" hidden></button><button id="cReturn">Return to game</button></aside></div>');
 const canvas=$('cv'),keys=new Set(),drawMap=atlas($('cAtlas'),$('cMini'));
 let crouched=false,closing=false,lastRoom='';
 let g,p,id,view,socket,playing=false,mode='start',yaw=0,pitch=0,look=0,seat=-1,fire=false,aim=false,edges={},mark=null;
-let mount;
+let mount,carried=0,completed=0;
 let pingAt=-Infinity,nonce=0,ping;
 let last=0,seq=0,pending=[],fps=0,frameMs=0,frames=0,hud=0,clock=0,ratio=1,frameID;
 // Sample movement and send input independently of slow GPU frames, as
@@ -51,7 +52,7 @@ function send(m){if(socket?.readyState===1)socket.send(JSON.stringify(m))}
 function enter(){
   id=p.id;seat=p.seat;yaw=p.yaw;pitch=p.pitch;
   prefs.finish=p.finish||config.finish;
-  mark=objective(g,p)||(inMarket(p.x,p.z)&&routeMarker(g,p))||nearest(g.sites,p,a=>!a.level)||g.sites[0];
+  mark=objective(g,p)||(inMarket(p.x,p.z)&&routeMarker(g,p))||itinerary(g,p)||nearest(g.sites,p,a=>!a.level)||g.sites[0];
   $('cRegion').textContent=expeditions[g.mode].name;
   if(g.mission)$('cRegion').nextElementSibling.textContent=expeditions[g.mode].summary;
   view=countyView(canvas,g,prefs);
@@ -101,7 +102,7 @@ function begin(){
     const claimed=playing?g.sites.filter(a=>a.level).length:0;
     g=next;p=me;
     if(playing)view.snapshot(g);
-    if(playing&&claimed<g.sites.filter(a=>a.level).length)mark=nearest(g.sites,p,a=>!a.level)||mark;
+    if(playing&&mark?.job==null&&claimed<g.sites.filter(a=>a.level).length)mark=nearest(g.sites,p,a=>!a.level)||mark;
     if(!playing){
       try{enter()}catch(error){fail(error)}
     }else{
@@ -140,6 +141,10 @@ function updateMap(){
     btn.hidden=!!g.mission;btn.textContent=a.name+' · '+Math.round(distance(p,a))+' m'+(a.level?' · L'+a.level:'');
     btn.setAttribute('aria-pressed',String(mark?.name===a.name));
   }
+  const next=itinerary(g,p,mark?.job),line=$('cLine');
+  line.hidden=!!g.mission;line.disabled=!next;
+  line.textContent=next?'Lifeline · '+routes[next.job].name:'Lifeline · Evacuated';
+  line.setAttribute('aria-pressed',String(mark?.job!=null));
   $('cSignal').hidden=!!g.mission;
   $('cSignal').textContent=g.signal.mask===7?'Lantern Row · Rescued':'Last Light · Lantern Row';
   $('cSignal').setAttribute('aria-pressed',String(!!mark.signal));
@@ -149,11 +154,16 @@ function updateMap(){
   drawMap(g,p,mark,true);
 }
 for(const b of document.querySelectorAll('[data-site]'))b.onclick=()=>{mark=g.sites[+b.dataset.site];updateMap()};
+$('cLine').onclick=()=>{mark=itinerary(g,p,mark.job)||mark;updateMap()};
 $('cSignal').onclick=()=>{mark=routeMarker(g,p)||market;updateMap()};
 $('cCall').onclick=()=>{mark=g.rescue;updateMap()};
 $('cAtlas').onclick=e=>{
   if(g.mission)return;
   const r=e.target.getBoundingClientRect();
+  for(let i=0;i<routes.length;i++){
+    const a=dispatch(g,i);
+    if(a&&distance(a,{x:size*(e.clientX-r.x)/r.width,z:size*(e.clientY-r.y)/r.height})<15){mark=a;updateMap();return}
+  }
   mark={name:'Waypoint',x:size*(e.clientX-r.x)/r.width,z:size*(e.clientY-r.y)/r.height};updateMap();
 };
 
@@ -228,12 +238,22 @@ function run(){
     view.snapshot(g);
   }
   syncSeat();view.moved(g,p);
-  if(claimed<g.sites.filter(a=>a.level).length){sound('radioOpen');mark=nearest(g.sites,p,s=>!s.level)||mark}
+  if(claimed<g.sites.filter(a=>a.level).length){sound('radioOpen');if(mark.job==null)mark=nearest(g.sites,p,s=>!s.level)||mark}
 }
 function ui(){
   const mission=g.signal,m=g.mission;
   if(m)mark=objective(g,p)||mark;
-  if(mark.signal)mark=routeMarker(g,p)||nearest(g.sites,p,s=>!s.level)||g.sites[0];
+  if(g.line){
+    const picked=g.line.cargo&~carried;
+    if(picked&&p.msg&&g.time<p.until){
+      const active=routes.findIndex((r,i)=>(picked&1<<i)&&distance(r.pickup,p)<6);
+      if(active>=0)mark=dispatch(g,active)||mark;
+    }
+    if(g.line.done!==completed)sound('radioOpen',.65);
+    carried=g.line.cargo;completed=g.line.done;
+    if(mark.job!=null)mark=itinerary(g,p,mark.job)||nearest(g.sites,p,s=>!s.level)||g.sites[0];
+  }
+  if(mark.signal)mark=routeMarker(g,p)||itinerary(g,p)||nearest(g.sites,p,s=>!s.level)||g.sites[0];
   if(mode==='map'){updateMap();return}
   const near=nearest(g.sites,p),v=g.vehicles[p.seat],here=distance(p,near)<near.radius;
   view.labels(g,p,mark,$('cMarks'),fleet);
@@ -241,8 +261,16 @@ function ui(){
   const local=inMarket(p.x,p.z);
   const job=mission.started?(distance(p,relays[2])>14||p.seat>=0||p.down||p.y>=2?'Regroup on foot · 14 m':'Hold the square')+' · '+Math.ceil(30-mission.held)+' s':
     mission.mask===3?'Call for rescue':mission.mask===1?'Find medical kits':mission.mask===2?'Restore tram power':'Power + medical kits';
+  let task=(local||mark.signal)&&mission.mask!==7?'<div id="cTask">LAST LIGHT · M for Lifeline<br>'+job+'</div>':'';
+  if(mark.job!=null){
+    const route=routes[mark.job],remaining=Math.ceil(route.seconds-g.line.held[mark.job]);
+    const away=distance(mark,p)>12||Math.abs(mark.y-p.y)>=2.4||p.seat>=0||p.down;
+    const detail=mark.active?(away?'Return on foot':'Hold position')+' · '+remaining+' s':mark.name;
+    const step=mark.job===4?'Finale':((completed&1)+(completed>>1&1)+(completed>>2&1)+(completed>>3&1))+'/4';
+    task='<div id="cTask" class="lifeline">LIFELINE · '+step+'<br>'+route.name+' · '+detail+'</div>';
+  }
   draw($('cInfo'),'<b>'+(local?market.name:here?near.name:'Blackpine County')+'</b>'+n+'/5 claimed · '+g.stock+' supplies<br><span>'+
-    (night(g.time)?'Night':'Day')+' '+(1+Math.floor(g.time/720))+' · '+g.kills.toLocaleString()+' kills</span>'+((local||mark.signal)&&mission.mask!==7?'<div id="cTask">LAST LIGHT<br>'+job+'</div>':''));
+    (night(g.time)?'Night':'Day')+' '+(1+Math.floor(g.time/720))+' · '+g.kills.toLocaleString()+' kills</span>'+task);
   if(m){
     const rail=g.mode==='rail';
     const work=m.arrived?(m.departed?'Departing':p.aboard?'Waiting for squad':'Board · '+Math.ceil(m.left)+' s'):
@@ -267,7 +295,7 @@ function ui(){
   const edge=Math.min(p.x-left,right-p.x,p.z-top,bottom-p.z);
   const notice=edge<3&&!p.aboard?'Area boundary · Turn back':g.time<p.until?p.msg:g.rescue?.until>g.time&&g.time%20<4?'Distress call · '+g.rescue.name+' · '+Math.ceil(g.rescue.until-g.time)+' s':here&&near.level&&distance(p,near)<8?roles[near.role]+' L'+near.level+' · '+Math.ceil(near.hp)+' HP · '+keyLabel('Y')+' Role · '+keyLabel('K')+' Recruit (4)':'';
   $('cNote').hidden=!notice;text('cNote',notice);
-  text('cHelp',keyLabel('M')+'  Map   ·   '+(v?keyLabel('E')+(flying(v)&&v.y>ground(v.x,v.z)+.6?' Land to exit · ':' Exit · ')+(flying(v)?keyLabel('Space')+' Climb · '+keyLabel('C')+' Descend · Click Air burst':keyLabel('B')+' Repair + fuel (2) · Click Fire'):
+  text('cHelp',keyLabel('M')+'  Map   ·   '+(v?keyLabel('E')+(flying(v)&&v.y>ground(v.x,v.z)+.6?' Land to exit · ':' Exit · ')+(flying(v)?keyLabel('Space')+' Climb · '+keyLabel('C')+' Descend · Click Air burst':keyLabel('B')+' Repair + fuel ('+(g.line?.done&1?1:2)+') · Click Fire'):
     keyLabel('E')+' Interact / board  ·  '+keyLabel('Shift')+' Sprint  ·  Click Fire')+'   ·   Esc  Pause');
 
   drawMap(g,p,mark,false);
@@ -286,7 +314,7 @@ function frame(now){
       if(mode==='play'){
         view.render(g,p,dt,yaw,pitch,aim||keys.has('KeyO'));
         const cross=$('cCross');
-        const icon=g.time-p.hit<.16?'hit':flying(g.vehicles[p.seat])?'air':'';
+        const icon=g.time-p.hit<.16?(p.lethal?'hit lethal':'hit'):flying(g.vehicles[p.seat])?'air':'';
         if(cross.className!==icon)cross.className=icon;
         frames++;clock+=wall;
         if(clock>1){

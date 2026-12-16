@@ -20,16 +20,25 @@ for(let i=0;i<17;i++){
   if(t<420||t>545)bluffs.push([t,-r-1,r+26,r,h,.08],[t,641+r,r+27,r,h+6,.04]);
   bluffs.push([-r-1,t,r,r+24,h+7,.04],[641+r,t,r,r+23,h+9,.08]);
 }
+// Feather survey cutouts instead of dropping an entire hill to zero at
+// the edge of a field. A full mesh cell stays level around the footprint.
+const level=[...crops,[48,30,303,58],[272,140,26,134]];
+function shoulder(x,z){
+  let edge=1;
+  for(const [a,b,w,d] of level){
+    const dx=Math.max(0,a-x,x-a-w),dz=Math.max(0,b-z,z-b-d);
+    if(dx<14&&dz<14)edge=Math.min(edge,smooth((Math.hypot(dx,dz)-3.5)/10));
+  }
+  return edge;
+}
 for(const [cx,cz,rx,rz,h,flat] of bluffs){
   const lo=(n,r)=>Math.max(0,Math.floor((n-r-start)/spacing));
   const hi=(n,r)=>Math.min(segments,Math.ceil((n+r-start)/spacing));
   for(let j=lo(cz,rz);j<=hi(cz,rz);j++)for(let i=lo(cx,rx);i<=hi(cx,rx);i++){
     const x=start+spacing*i,z=start+spacing*j;
-    if(x<351&&z<88&&z>=30&&x>48||x>=272&&x<298&&z>140&&z<274)continue;
-    if(crops.some(([a,b,w,d])=>x>=a-3&&x<=a+w+3&&z>=b-3&&z<=b+d+3))continue;
     const r=Math.hypot((x-cx)/rx,(z-cz)/rz);
     if(r>=1)continue;
-    const f=smooth((1-r)/(1-flat));
+    const f=smooth((1-r)/(1-flat))*shoulder(x,z);
     const crag=h>30?.99+.05*Math.cos(x*.084+z*.092)+.032*Math.sin(z*.17-x*.098):1;
     heights[j*row+i]=Math.max(heights[j*row+i],h*crag*f);
   }

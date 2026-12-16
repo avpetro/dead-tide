@@ -39,7 +39,7 @@ export function missionTick(g,humans,dt){
 }
 export function activateKit(g,p){
   if(p.kitAt>g.time)return;
-  p.kitAt=g.time+45;
+  p.kitAt=g.time+(g.line?.done&8?30:45);
   if(p.kit==='flare'){
     let x=p.x,z=p.z;
     for(let i=1;i<=12;i++){
@@ -160,7 +160,11 @@ export function fieldBot(g,p,humans,dt,walk,movePerson){
 // keep them on the same walkable spans as the survivors.
 export function pursuit(e,a,dt,movePerson,g){
   if(e.climb){
-    movePerson(g,e,{pitch:0},dt*.27);e.speed=3;e.gait=(e.gait+1.5*dt)%1;
+    const {x,y,z}=e;
+    movePerson(g,e,{pitch:0},dt*.27);
+    const step=Math.hypot(e.x-x,e.z-z,e.y-y);
+    if(step>.001)e.yaw=Math.atan2(e.x-x,e.z-z);
+    e.speed=step/dt;e.gait=(e.gait+step*.57)%1;
     return null;
   }
   const loft=a.y===4;

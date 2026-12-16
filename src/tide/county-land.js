@@ -7,10 +7,10 @@ import {homes,spans} from 'tide/expeditions.js';
 export const size=640,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export const places=[
   {name:'Hollis Farm',x:400,z:490,short:'Farm',radius:68},
-  {name:'Millbrook',x:184,z:197,short:'Town',radius:110},
-  {name:'Kestrel Airfield',x:540,z:455,short:'Airfield',radius:82},
+  {name:'Millbrook',x:184,z:206,short:'Town',radius:110},
+  {name:'Kestrel Airfield',x:551,z:455,short:'Airfield',radius:82},
   {name:'Pine Ridge',x:364,z:158,short:'Lookout',radius:58},
-  {name:'Ferry Market',x:365,z:309,short:'Ferry',radius:58}
+  {name:'Ferry Market',x:365,z:295,short:'Ferry',radius:58}
 ];
 export const yard={x:155,z:78,name:'Ironworks',radius:162};
 export const roads=[
@@ -49,6 +49,9 @@ export function nearRoad(x,z,w){
   }
   return false;
 }
+// Exposed rock sits along contour breaks. Each outcrop shares one
+// placement record with collision, and paths keep a clear shoulder.
+export const outcrops=[];
 export const walls=[],buildings=[],stairs=[],decks=[],trees=[],caches=[],posts=[],guards=[];
 const cells=new Map(),cell=(x,z)=>Math.floor(x/20)+Math.floor(z/20)*200;
 function solid(x,z,w,d,h,base=0){
@@ -242,6 +245,9 @@ for(const stair of stairs){
   }
   if(y>=20)solid(x,z-4,8,.26,1.12,y);
 }
+// Parked relief wagons share the collision footprint with the renderer.
+export const relief=[[181,187],[261,186]];
+for(const [x,z] of relief)solid(x,z,4.7,2.16,2);
 export const lots=[];
 function lot(key,x,z,w,d,h,yaw=0){
   const y=ground(x,z)+(['tanker','coach','diesel','freight'].includes(key)?.39:0);
@@ -249,7 +255,7 @@ function lot(key,x,z,w,d,h,yaw=0){
   solid(x,z,w,d,h*.86,y);
 }
 // Independent lots use the bounds of the fitted asset, including rotation.
-for(const [i,[x,z]] of [[87,155],[87,185],[87,215],[87,248],[285,158],[285,185],[285,223],[285,251],[127,125],[184,125],[236,125],[135,283],[202,283],[242,283],[154,378],[154,411],[154,459],[154,490],[327,291],[334,262],[417,327],[440,327],[520,351],[564,351],[515,550],[568,550],[281,546],[310,546],[339,546]].entries()){
+for(const [i,[x,z]] of [[87,155],[87,185],[87,215],[87,248],[285,158],[285,185],[285,223],[285,251],[127,125],[184,125],[236,125],[135,283],[202,283],[242,283],[154,378],[154,411],[154,459],[154,490],[327,291],[334,262],[417,348],[440,348],[520,351],[564,351],[515,550],[568,550],[281,546],[310,546],[339,546]].entries()){
   if([8,10,13,15,17,22,24,25].includes(i)){building('house',x,z,14,13,5,true);continue}
   lot('house'+(1+i%3),x,z,15,14,7+i%4,i<4?Math.PI/2:i<8?-Math.PI/2:i>10?Math.PI:0);
 }
@@ -266,18 +272,47 @@ for(const [x,z] of [[245,381],[207,398],[297,454],[298,458],[286,460]])solid(x,z
 for(const i of [0,2])solid(relays[i].x,relays[i].z,1.65,1.5,1.43);
 for(const [i,b] of buildings.entries())furnish(b.type,b.x,b.z,i);
 for(const p of furnishing)if(p.w)solid(p.x,p.z,p.w,p.d,p.h+p.y);
-for(const [i,p] of places.entries()){
-  for(const [dx,dz] of [[-7,5],[11,-3],[-13,13],[7,16]])caches.push({x:p.x+dx,z:p.z+dz});
+// Restock points follow the feature that explains the supplies. Each
+// entry specifies the approach side, the case, and a permanent backdrop.
+function supplies(area,kit,spots,station=false){
+  for(const [x,z,yaw=0,y=ground(x,z)] of spots)caches.push({x,z,y,yaw,kit,area,station});
 }
-for(const a of buildings)if(a.open)caches.push({x:a.x,z:a.z+2});
-// Fixed roadside depots and a smaller set of upper-floor supply cases.
-for(const [x,z] of [[52,43],[132,99],[185,41],[254,83],[302,101],[61,115],[66,190],[111,206],[163,134],[252,205],[218,254],[53,300],[55,391],[58,516],[131,517],[220,517],[306,514],[448,502],[534,522],[548,454],[550,311],[511,222],[387,223],[342,168],[290,258],[390,316],[161,313],[245,350],[220,421],[295,486],[326,582],[400,578]]){
-  for(const [a,b] of [[0,0],[2,0],[-2,0],[0,2],[0,-2]]){
-    if(blocked(x+a,ground(x+a,z+b),z+b,1.2)||water(x+a,z+b))continue;
-    caches.push({x:x+a,z:z+b,station:true});break;
-  }
+supplies('Farm workshop','tools',[[391,465],[414,482],[379,502],[418,514,Math.PI]],true);
+supplies('Triage','aid',[[145,205],[201,205],[257,186],[121,244],[177,184]],true);
+supplies('Airfreight','tools',[[518,468],[519,483],[564,385],[524,378],[550,422]],true);
+supplies('Ranger camp','field',[[338,156],[376,140],[378,173],[345,172]],true);
+supplies('Ferry stalls','aid',[[343,301],[384,301],[397,301],[417,301]],true);
+supplies('Ironworks','tools',[[80,84],[256,86],[64,55],[236,51],[173,92]],true);
+supplies('South gate','field',[[295,486],[314,506],[331,493],[157,471],[286,498]],true);
+
+// Stow supplies along the back wall or bedside, leaving the centre aisle,
+// loading doors, stairs and evacuation points clear.
+for(const b of buildings)if(b.open){
+  const {x,z,type}=b;
+  const home=type==='rowhouse'||type==='house';
+  if(home)supplies('Bedside','aid',[[x-2.2,z-2.8,.13]]);
+  else if(type==='hangar'||type==='barn')supplies('Loading bay','tools',[[x+2.6,z-7.5]]);
+  else supplies('Reception','aid',[[x-3.2,z+4]]);
 }
-for(const [x,z] of homes)caches.push({x:x+2,z:z-2,y:4});
+for(const [x,z] of homes)supplies('Refuge','field',[[x+3.9,z-5.1,-.08,4]]);
+supplies('Freight containers','field',[[63,93],[75,93],[181,93],[193,93],[205,93],[262,93],[274,93],[286,93]]);
+supplies('Machine shed','tools',[[407,475],[422,459],[384,478],[407,506]]);
+supplies('Harbor','field',[[387,301],[424,301],[354,295],[432,322]]);
+supplies('Departure gate','field',[[524,434],[546,434],[582,435],[558,415]]);
+const formations=[
+  [333,119,347,101,8],[325,151,319,178,7],[380,120,402,142,7],
+  [345,187,361,199,6],[20,71,24,137,11],[14,390,23,436,9],
+  [316,396,338,434,8],[521,252,524,283,6],[552,192,587,180,7],
+  [381,7,407,19,6],[611,38,605,116,10],[404,629,439,620,7]
+];
+for(const [x0,z0,x1,z1,n] of formations)for(let i=0;i<n;i++){
+  const t=i/(n-1),x=x0+(x1-x0)*t+Math.sin(i*2.1)*1.6,z=z0+(z1-z0)*t+Math.cos(i*1.2)*1.9;
+  const y=ground(x,z),h=1.7+2.85*(.5+.5*Math.sin(x*.58+z*.38));
+  if(y<1.1||water(x,z)||blocked(x,y,z,h*.49)||nearRoad(x,z,9)||
+    caches.some(c=>distance(c,{x,z})<7)||places.some(p=>distance(p,{x,z})<24))continue;
+  outcrops.push({x,y,z,h,angle:Math.atan2(x0-x1,z1-z0)+.31*Math.cos(i)});
+  solid(x,z,h*.83,h*.72,h,y-h*.41);
+}
 const rnd=random(1877);
 // Clustered stands fill the wild margins and narrow belts between fields.
 for(let i=0;i<12500;i++){

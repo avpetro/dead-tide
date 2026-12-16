@@ -9,6 +9,11 @@ const sources={
   fern:'fern_02',stump:'tree_stump_01',bark:'bark_debris_01',rock:'rock_moss_set_01',
   stone:'rock_moss_set_01',crate:'wooden_crate_01',barrel:'barrel_03'
 };
+export const equipment=new Set([
+  'medical_box','metal_toolbox','ammo_box','metal_jerrycan_green','vintage_radio_transceiver',
+  'portable_generator','hand_truck','industrial_storage_cart','metal_tool_chest','old_military_crate',
+  'vintage_suitcase','pine_roots','rock_face_02','boulder_01','stone_fire_pit','flower_ursinia'
+]);
 let revision=0;
 export function assetRevision(){return revision}
 // Install complete neutral pixels first so a delayed map never turns the
@@ -53,7 +58,9 @@ function soilMap(){
   if(groundMask)return groundMask;
   const canvas=document.createElement('canvas');canvas.width=canvas.height=2048;
   const c=canvas.getContext('2d');
-  c.fillStyle='#050505';c.fillRect(0,0,2048,2048);
+  // Three texels per metre. Road paint, asphalt and loam share the
+  // terrain's depth sample even on the steep switchback to Pine Ridge.
+  c.fillStyle='#050505';c.fillRect(0,0,2048,2048);c.scale(3,3);
   c.lineJoin=c.lineCap='round';
   for(const t of trees){
     const r=t.h*.34;
@@ -77,6 +84,7 @@ function soilMap(){
   const light=document.createElement('canvas');light.width=light.height=2048;
   const occlusion=light.getContext('2d');
   occlusion.fillStyle='white';occlusion.fillRect(0,0,2048,2048);
+  occlusion.scale(3,3);
   for(const b of buildings){
     for(let edge=3;edge>=0;edge--){
       const shade=69+edge*50;
@@ -85,10 +93,31 @@ function soilMap(){
     }
   }
   const pixels=c.getImageData(0,0,2048,2048),sky=occlusion.getImageData(0,0,2048,2048).data;
-  for(let i=1;i<sky.length;i+=4)pixels.data[i]=sky[i];
+  occlusion.fillStyle='black';occlusion.fillRect(0,0,700,700);
+  occlusion.lineJoin='round';occlusion.lineCap='round';
+  function drawPaths(paint){
+    occlusion.strokeStyle=paint?'#00ff00':'#ff0000';
+    occlusion.setLineDash(paint?[4.6,6.3]:[]);
+    for(const [i,path] of roads.entries()){
+      if(i===8)continue; // farm track
+      occlusion.lineWidth=paint?.25:10;
+      occlusion.beginPath();
+      for(const [x,z] of path)occlusion.lineTo(x,z);
+      occlusion.stroke();
+    }
+  }
+  drawPaths(false);
+  occlusion.globalCompositeOperation='lighter';drawPaths(true);
+  const road=occlusion.getImageData(0,0,2048,2048).data;
+  // Canvas alpha stays opaque through the upload. The low half of blue
+  // describes asphalt coverage and the upper half adds faded lane paint.
+  for(let i=0;i<sky.length;i+=4){
+    pixels.data[i+1]=sky[i];
+    pixels.data[i+2]=(road[i]+road[i+1])>>1;
+  }
   c.putImageData(pixels,0,0);
   const map=new T.CanvasTexture(canvas);
-  map.flipY=false;
+  map.flipY=false;map.anisotropy=4;
   return groundMask=map;
 }
 
@@ -128,22 +157,33 @@ const bluffGLSL=`
     vec3 stone=projectStone(loam,terrainPosition*.081,surfaceAxis);
     albedo=mix(albedo,vec3(.68,.77,.79)*(.07+dot(stone,vec3(.47))),cliff);
   }`;
+const roadGLSL=`
+  float paved=wear.b*2.;
+  float cover=smoothstep(.09,.94,paved);
+  vec2 paveUV=terrainPosition.xz*.18;
+  vec3 surface=texture2D(pavement,paveUV).rgb;
+  vec3 lane=vec3(.68,.57,.38)*max(0.,paved-1.);
+  diffuseColor.rgb=mix(diffuseColor.rgb,surface*(.83+.63*albedo.g)+lane,cover);`;
 const terrainGLSL=`
-  uniform sampler2D soil,loam,loamNormal,loamArm;
+  uniform sampler2D soil,loam,loamNormal,loamArm,pavement,roadNormal,roadArm;
   vec2 p=terrainPosition.xz;
   vec2 landUV=p*.164;
   // Height-dependent transition from scanned grass into exposed soil.
   vec3 macro=texture2D(map,p*.0091).rgb;
   vec3 n1=texture2D(normalMap,landUV).rgb;
   vec3 n2=texture2D(loamNormal,landUV*1.26).rgb;
-  float erosion=texture2D(soil,p/2048.+(macro.rg-.1)*.007).r;
+  vec3 wear=texture2D(soil,p*(3./2048.)).rgb;
+  float erosion=texture2D(soil,p*(3./2048.)+(macro.rg-.1)*.007).r;
   float wet=smoothstep(.28,.86,erosion+.49*(n2.b-n1.b)+.42*(macro.r-.1));
   vec3 albedo=mix(phaseBlend(map,landUV)*vec3(1.,1.42,.87),texture2D(loam,landUV*1.26).rgb,wet);
   ${bluffGLSL}
   diffuseColor.rgb*=albedo*(.79+1.95*macro.rgb);
   vec3 packedNH=mix(n1,n2,wet);
   vec3 arm=mix(texture2D(channels,landUV).rgb,texture2D(loamArm,landUV*1.26).rgb,wet);
-  float shelter=texture2D(soil,p/2048.).g;
+  ${roadGLSL}
+  packedNH=mix(packedNH,texture2D(roadNormal,paveUV).rgb,cover);
+  arm=mix(arm,texture2D(roadArm,paveUV).rgb,cover);
+  float shelter=wear.g;
   arm.r*=shelter*(1.-.24*wet);
 `;
 // Separate GLSL declarations from the main function.
@@ -152,8 +192,8 @@ const rain={value:0};
 export function rainfall(amount){rain.value=amount}
 export function fieldMaterial(key){
   if(materials.has(key))return materials.get(key);
-  const id=sources[key]||key,land=key==='grass_ground',prop=['pendant','crate','barrel','grass','grassB','tuft','bush','rock','stone','fern','stump','bark'].includes(key);
-  const leaves=['grass','grassB','tuft','bush','fern'].includes(key);
+  const id=sources[key]||key,land=key==='grass_ground',prop=equipment.has(key)||['pendant','crate','barrel','grass','grassB','tuft','bush','rock','stone','fern','stump','bark'].includes(key);
+  const leaves=['flower_ursinia','grass','grassB','tuft','bush','fern'].includes(key);
   const map=fieldMap(id),normalMap=fieldMap(id,'-nh'),arm=fieldMap(id,'-arm');
   if(land||key==='asphalt')map.anisotropy=4;
   const m=new T.MeshStandardMaterial({map,normalMap,vertexColors:land,metalness:1,roughness:1,
@@ -166,16 +206,17 @@ export function fieldMaterial(key){
   m.normalScale.setScalar(land?.77:prop?.66:.86);
   if(prop)map.flipY=normalMap.flipY=arm.flipY=false;
 
-  const extra=land?{soil:{value:soilMap()},loam:{value:fieldMap('forest_ground_04')},
+  const extra=land?{pavement:{value:fieldMap('asphalt_02')},roadNormal:{value:fieldMap('asphalt_02','-nh')},
+    roadArm:{value:fieldMap('asphalt_02','-arm')},soil:{value:soilMap()},loam:{value:fieldMap('forest_ground_04')},
     loamNormal:{value:fieldMap('forest_ground_04','-nh')},loamArm:{value:fieldMap('forest_ground_04','-arm')}}:key==='concrete'?{shelterMap:{value:soilMap()}}:{};
-  const scale={asphalt:.18,concrete:.21,red_bricks_02:.285,grey_roof_01:.28,leafy_grass:.34,withered_grass:.62,iron:.36,distressed_painted_planks:.28}[key]||.37;
+  const scale={rough_linen:.93,asphalt:.18,concrete:.21,red_bricks_02:.285,grey_roof_01:.28,leafy_grass:.34,withered_grass:.62,iron:.36,distressed_painted_planks:.28}[key]||.37;
   m.customProgramCacheKey=()=>'field/'+(prop?'scan':key);
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,extra,{channels:{value:arm},weather:rain});
     const architecture=!land&&!prop;
     const declarations=land?terrainGLSL.slice(0,split):key==='concrete'?'uniform sampler2D shelterMap;':'';
     const shelter=key==='concrete'?`
-      float roof=texture2D(shelterMap,terrainPosition.xz/2048.).g;
+      float roof=texture2D(shelterMap,terrainPosition.xz*(3./2048.)).g;
       diffuseColor.rgb*=mix(1.,roof,smoothstep(.8,1.,surfaceAxis.y)*(1.-smoothstep(.2,.6,terrainPosition.y)));
     `:'';
     const project=architecture?`
@@ -217,12 +258,13 @@ export function fieldMaterial(key){
       s.vertexShader=s.vertexShader.replaceAll('vNormalMapUv=vMapUv;','').replace('vNormalMapUv=position.xz*.164;','');
       const albedo=land?`
         vec2 st=terrainPosition.xz;
-        vec2 wear=texture2D(soil,st/2048.).rg;
+        vec3 wear=texture2D(soil,st*(3./2048.)).rgb;
         float wet=smoothstep(.23,.92,wear.r);
         vec3 grass=texture2D(map,st*.164).rgb*vec3(1.,1.42,.87);
         vec3 albedo=mix(grass,texture2D(loam,st*.21).rgb,wet);
         ${bluffGLSL}
-        diffuseColor.rgb*=albedo*(.87+.78*grass.r)*wear.g;`:prop?`
+        diffuseColor.rgb*=albedo*(.87+.78*grass.r)*wear.g;
+        ${roadGLSL}`:prop?`
         #include <map_fragment>
         diffuseColor.rgb*=mix(.44,1.,texture2D(channels,vMapUv).r)*${leaves?'1.52':'1.'};`:`
         vec3 scan=texture2D(map,vMapUv).rgb;
@@ -271,7 +313,13 @@ export function scalableSurfaces(root,geometryFor){
     const reduced=scan&&geometryFor(scan+'Low');
     draws.push([o,m,pairs.get(m),geo,reduced||geo]);
   });
-  return lite=>{
+  return (lite,software=false)=>{
+    // This mask is a uniform, so Three's regular material map pass
+    // cannot change its filtering when software rasterization is active.
+    const taps=lite&&software?1:4;
+    if(groundMask&&groundMask.anisotropy!==taps){
+      groundMask.anisotropy=taps;groundMask.needsUpdate=true;
+    }
     for(const [o,m,f,geo,reduced] of draws){
       o.material=lite?f:m;
       o.geometry=lite?reduced:geo;

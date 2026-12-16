@@ -1,3 +1,4 @@
+import {provisions} from 'tide/field-supplies.js';
 import {signalLights} from 'tide/lantern-view.js';
 import {contactMaterial,scanGeometry} from 'tide/field-props.js';
 import {atmosphere,environmentLight} from 'tide/field-light.js';
@@ -110,74 +111,10 @@ function vehicle(kind){
 function marker(parent,build){
   const root=new T.Group(),b=batch(root);build(b);b.finish();parent.add(root);return root;
 }
-// All collectible supplies share one scanned crate mesh and two batches
-// of fittings. Only compact the buffers when a cache enters or leaves range.
-function provisions(moving){
-  const geo=scanGeometry('crate'),size=geo.boundingBox.getSize(new T.Vector3());
-  const crate=new T.InstancedMesh(geo,fieldMaterial('crate'),caches.length);
-  const metal=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.54,metalness:.36}),caches.length*12);
-  const lights=new T.InstancedMesh(metal.geometry,new T.MeshBasicMaterial({color:0x82ffbf}),caches.length*10);
-  const groups=[crate,metal,lights],tmp=new T.Object3D();
-  for(const o of groups){
-    o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.frustumCulled=false;
-    o.castShadow=o.receiveShadow=o!==lights;
-    moving.add(o);
-  }
-  const rows=caches.map(c=>{
-    const y=(c.y??ground(c.x,c.z))+.022,parts=[];
-    function add(mesh,x,h,z,w,t,d,color){
-      tmp.position.set(c.x+x,y+h,c.z+z);tmp.scale.set(w,t,d);tmp.updateMatrix();
-      parts.push([mesh,tmp.matrix.clone(),color!=null?new T.Color(color):null]);
-    }
-    add(crate,0,-geo.boundingBox.min.y*.84/size.y,0,1.38/size.x,.84/size.y,1/size.z,0xacc8ad);
-    add(metal,0,.86,0,1.41,.065,1.03,teal);
-    add(lights,0,.816,0,1.41,.047,1.03);
-    for(const s of [-1,1]){
-      add(metal,.46*s,.46,0,.079,.92,1.046,slate);
-      add(metal,0,.67,s*.523,.28,.12,.035,black);
-      if(c.station){
-        add(metal,0,1.28,s*.529,.59,.59,.05,0x0a4537);
-        add(lights,0,1.28,s*.56,.42,.12,.03);
-        add(lights,0,1.28,s*.56,.12,.42,.03);
-        add(metal,s*.67,1.28,0,.05,.59,.59,0x0a4537);
-        add(lights,s*.7,1.28,0,.03,.12,.42);
-        add(lights,s*.7,1.28,0,.03,.42,.12);
-      }
-    }
-    if(c.station){
-      add(metal,0,1.25,0,1.32,.64,.98,teal);
-      add(metal,0,1.61,0,1.4,.1,1.03,slate);
-      add(metal,-.6,2.05,0,.065,.85,.065,slate);
-      add(lights,-.6,2.56,0,.15,.23,.15);
-    }
-    return {y,parts};
-  });
-  return (g,p,contact)=>{
-    let changed=false;
-    for(const [i,c] of caches.entries()){
-      const a=rows[i],d=distance(p,c);
-      const show=!(g.taken[i]>g.time)&&d<150;
-      if(a.show!==show){changed=true;a.show=show}
-      if(show&&d<36)contact(c.x,a.y,c.z,2.45,1.86,0);
-    }
-    if(changed){
-      for(const o of groups)o.count=0;
-      for(const a of rows)if(a.show)for(const [o,m,color] of a.parts){
-        if(color)o.setColorAt(o.count,color);
-        o.setMatrixAt(o.count++,m);
-      }
-      for(const o of groups){
-        o.instanceMatrix.needsUpdate=true;
-        if(o.instanceColor)o.instanceColor.needsUpdate=true;
-      }
-    }
-    return changed;
-  };
-}
 export function countyView(canvas,g,prefs){
   let quality=prefs.quality,lite=false;
   const renderer=new T.WebGLRenderer({canvas,antialias:quality>1,powerPreference:'high-performance'});
-  const scene=new T.Scene(),cam=new T.PerspectiveCamera(73,1,.08,4300);
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(73,1,.17,2400);
   renderer.autoClear=false;
   renderer.shadowMap.autoUpdate=false;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
@@ -226,10 +163,28 @@ export function countyView(canvas,g,prefs){
   const fumes=motorEffects(moving);
   const lamps=signalLights(moving);
   let signalMask=-1;
-  const loot=provisions(moving);
+  const loot=provisions(moving,g.mode);
   const shade=new T.Mesh(new T.PlaneGeometry(1.68,1.26),contactMaterial());
-  const crowd=createCrowd(shade,['walker','runner']);crowd.select(moving,{});
-  const actors=new Map(),closeFoes=new Map(),pools={walker:[],runner:[]},gear=createGear();gear.setWeapon('ripper',0,'standard','standard',prefs.finish);
+  const crowd=createCrowd(shade,['walker','runner']);
+  // Use the same skylight bounce and ground occlusion on both sides of
+  // the switch from a skinned actor to the instanced crowd.
+  let infectedSkin;
+  crowd.select(moving,{dress(mesh){
+    if(!infectedSkin){
+      const source=mesh.material,prepare=source.onBeforeCompile;
+      infectedSkin=source.clone();
+      infectedSkin.customProgramCacheKey=()=>'county-infected';
+      infectedSkin.onBeforeCompile=function(s,r){
+        prepare.call(this,s,r);
+        s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+          outgoingLight+=reflectedLight.indirectDiffuse*vec3(.58,.53,.44);
+          outgoingLight*=.7+.3*smoothstep(.01,.39,vRest.y);
+          #include <opaque_fragment>`);
+      };
+    }
+    mesh.material=infectedSkin;
+  }});
+  const actors=new Map(),closeFoes=new Map(),pools={walker:[[],[]],runner:[[],[]]},gear=createGear();gear.setWeapon('ripper',0,'standard','standard',prefs.finish);
   const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshBasicMaterial({color:0xffaf38,transparent:true,opacity:.55}),96);
   const effects=[],tmp=new T.Object3D();
   moving.add(sparks);sparks.frustumCulled=false;
@@ -240,10 +195,16 @@ export function countyView(canvas,g,prefs){
     o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.frustumCulled=false;
     moving.add(o);
   }
+  const slope=new T.Quaternion(),surfaceNormal=new T.Vector3(),upAxis=new T.Vector3(0,1,0);
   function contact(x,y,z,w,d,rotation){
     if(contacts.count>=contacts.instanceMatrix.count)return;
     tmp.position.set(x,y+.052,z);tmp.scale.set(w,1,d);
-    tmp.rotation.set(0,rotation,0);tmp.updateMatrix();contacts.setMatrixAt(contacts.count++,tmp.matrix);
+    tmp.rotation.set(0,rotation,0);
+    if(y>.17&&Math.abs(ground(x,z)-y)<.18){
+      surfaceNormal.set(ground(x-.5,z)-ground(x+.5,z),1,ground(x,z-.5)-ground(x,z+.5)).normalize();
+      tmp.quaternion.premultiply(slope.setFromUnitVectors(upAxis,surfaceNormal));
+    }
+    tmp.updateMatrix();contacts.setMatrixAt(contacts.count++,tmp.matrix);
   }
   countyShadows(scene);
   const refresh=()=>{backdrop.invalidate();shadowDirty=true};
@@ -309,14 +270,17 @@ export function countyView(canvas,g,prefs){
   let movedAt=0,heading=0,steering=0,lastHeading=0;
   function moved(g,p){
     const angle=g.vehicles[p.seat]?.yaw||0;
-    origin.copy(goal);
+    // Start each correction where the eye actually was. Replaying a
+    // late co-op snapshot no longer snaps the floor under the camera.
+    const at=performance.now();
+    origin.lerp(goal,clamp((at-movedAt)/50,0,1));
     goal.set(p.x,p.y,p.z);
     if(lastSeat!==p.seat||origin.distanceToSquared(goal)>36){
       origin.copy(goal);smooth.copy(goal);heading=angle;steering=0;
     }else{
       steering=angle-lastHeading;
     }
-    lastHeading=angle;movedAt=performance.now();lastSeat=p.seat;
+    lastHeading=angle;movedAt=at;lastSeat=p.seat;
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),1.7);
   const mask=wallMask(walls),box=new T.Box3();
@@ -329,15 +293,22 @@ export function countyView(canvas,g,prefs){
   const eye=new T.Vector3(),dim=new T.Color(0x446382),bright=new T.Color(0xd5ddd7);
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const motion=countyMotion(),sampled={solo:true,sampled:true};
-  let shadowAt=-1,last=null,hits=null,progress=-1,ratio=1;
+  let shadowAt=-1,last=null,hits=null,lastImpact=-1,progress=-1,ratio=1;
   let forecast=0,predicted=0;
+  let fallingRigs=0;
+  function releaseFallen(){
+    const {body}=fallen.shift();
+    if(body){body.root.visible=false;body.pool.push(body);fallingRigs--}
+  }
   function snapshot(g,now=performance.now()){
     if(!motion.sample(g,now))return;
     for(const a of g.events){
       if(a[3]<0){
         const [x,y,z,,id,yaw]=a;
-        fallen.push({id,x,y,z,floor:y,yaw,kind:id%9?'walker':'runner',speed:0,gait:0,at:g.time});
-        if(fallen.length>100)fallen.shift();
+        const body=fallingRigs<6&&closeFoes.get(id);
+        if(body){closeFoes.delete(id);fallingRigs++}
+        fallen.push({id,x,y,z,floor:y,yaw,kind:id%9?'walker':'runner',speed:0,gait:0,at:g.time,body});
+        if(fallen.length>100)releaseFallen();
       }else if(effects.length<128){
         effects.push({a,t:0});
         if(a[3]===5.6&&cam.position.distanceToSquared(tmp.position.set(a[0],a[1],a[2]))<110**2)sound('explosion',.83);
@@ -356,7 +327,7 @@ export function countyView(canvas,g,prefs){
     backdrop.invalidate();
     quality=prefs.quality;
     lite=!quality||quality===1&&software;
-    finishQuality(lite);reflections();
+    finishQuality(lite,software);reflections();
     for(const [o,m,fast] of foreground)o.material=software&&lite?fast:m;
     // Software drivers emulate anisotropic texture taps on the CPU.
     // Retain mipmaps and all source textures, plus full filtering on High.
@@ -519,7 +490,8 @@ export function countyView(canvas,g,prefs){
     }
     if(signalMask!==g.signal.mask){signalMask=g.signal.mask;backdrop.invalidate()}
     lamps(g.signal,g.time,cam.position);
-    if(loot(g,p,contact))shadowDirty=true;
+    mask.update(cam.position);
+    if(loot(g,p,contact,visible))shadowDirty=true;
     fumes(g,cam,fleet,now*.001);
     let shadow=null;
     if(renderer.shadowMap.enabled&&shadowDirty&&(shadowAt<0||g.time-shadowAt>=.16)){
@@ -527,7 +499,6 @@ export function countyView(canvas,g,prefs){
       shadow=sun.shadow.getFrustum();
       renderer.shadowMap.needsUpdate=true;shadowAt=g.time;shadowDirty=false;
     }
-    mask.update(cam.position);
     const flowing=woods(cam.position,far,frustum,shadow,mask,day,g.time,lite,g.signal.mask);
     for(const a of actors.values())a.root.visible=false;
     if(g.rescue&&!actors.has(-1)){
@@ -571,37 +542,48 @@ export function countyView(canvas,g,prefs){
       let a=closeFoes.get(e.id);
       if(d<(a?near+3:near)**2&&(a||closeFoes.size<limit)){
         if(!a){
-          a=pools[e.kind].pop()??createActor(e.kind,e.id);
-          a.kind=e.kind;a.root.rotation.y=e.yaw;
+          const pool=pools[e.kind][e.id%2];
+          a=pool.pop()??createActor(e.kind,e.id%2);
+          a.pool=pool;a.root.rotation.y=e.yaw;
+          a.update(1,g.time,e.speed,e.attack,e.hurt,0,0,0,e.gait);
           if(!a.root.parent){
             moving.add(a.root);
-            const skin=a.root.children[0];skin.castShadow=skin.receiveShadow=true;
+            const skin=a.root.children[0];skin.material=infectedSkin;skin.castShadow=skin.receiveShadow=true;
             skin.frustumCulled=false;
           }
           closeFoes.set(e.id,a);
         }
         a.root.visible=true;
         const pos=a.root.position;
-        pos.set(e.x,e.y+.065,e.z);
+        pos.set(e.x,e.y+.025,e.z);
         const turn=e.yaw-a.root.rotation.y;
         a.root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-13*dt));
-        a.update(dt,g.time,e.speed,e.attack,0,0,0,0,e.gait);
+        a.update(dt,g.time,e.speed,e.attack,e.hurt,0,0,0,e.gait);
         contact(pos.x,pos.y,pos.z,1.63,1.14,a.root.rotation.y);
         // Directional contact stretches away from the same sun as the trees.
         contact(pos.x-direction.x*.39,pos.y,pos.z-direction.z*.39,1.12,2.08,Math.atan2(direction.x,direction.z));
         if(!lite&&g.time-shadowAt>.16)shadowDirty=true;
       }else crowd.add(e,sampled,dt);
     }
-    for(const [id,a] of closeFoes)if(!a.root.visible){closeFoes.delete(id);pools[a.kind].push(a)}
-    contacts.instanceMatrix.needsUpdate=true;
-    while(fallen.length&&g.time-fallen[0].at>3.2)fallen.shift();
+    for(const [id,a] of closeFoes)if(!a.root.visible){closeFoes.delete(id);a.pool.push(a)}
+    while(fallen.length&&g.time-fallen[0].at>3.2)releaseFallen();
     for(const e of fallen){
-      if(!visible(e.x,e.y,e.z))continue;
+      const show=visible(e.x,e.y,e.z);
+      if(e.body)e.body.root.visible=show;
+      if(!show)continue;
       const age=g.time-e.at;
+      if(e.body){
+        const {position:v,rotation:r}=e.body.root;
+        v.y=e.y+.025-Math.max(0,age-2.5);
+        e.body.update(dt,g.time,0,0,0,age*1.35);
+        contact(v.x,e.y,v.z,1.44,2.1,r.y);
+        continue;
+      }
       e.fall=Math.min(1,age*1.9);
       e.floor=e.y+.23*e.fall-Math.max(0,age-2.5);
       crowd.add(e,sampled,dt);
     }
+    contacts.instanceMatrix.needsUpdate=true;
     crowd.finish();
     sparks.count=0;
     for(let i=effects.length-1;i>=0;i--){
@@ -623,7 +605,10 @@ export function countyView(canvas,g,prefs){
     }
     if(now>forecast+400||v||p.reload)predicted=0;
     last=p.shots;
-    if(hits!==null&&p.kills>hits)sound('hit',.35);
+    if(p.hit>lastImpact){
+      lastImpact=p.hit;
+      if(g.time-p.hit<.32)sound('hit',p.lethal?.56:.26);
+    }else if(hits!==null&&p.kills>hits)sound('hit',.35);
     hits=p.kills;
     if(progress<=0&&p.reload>0)sound('load',.5);
     progress=p.reload;
@@ -654,8 +639,16 @@ export function countyView(canvas,g,prefs){
     if(target)tag(target,target.name,'#ffcc83',target.signal?5.1:3,2000);
     for(const q of g.players)if(q!==p&&q.seat<0)tag(q,q.name,'#a1edda',2.4,60);
     if(p.seat>=0)return;
+    let supply,nearest=21;
+    for(const [i,c] of caches.entries()){
+      const d=distance(c,p);
+      if(d<nearest&&Math.abs(c.y-p.y)<2&&!(g.taken[i]>g.time)&&visible(c.x,c.y,c.z)){
+        supply=c;nearest=d;
+      }
+    }
+    if(supply)tag(supply,supply.station?'Resupply':'Supplies','#83ffc0',1.32,21);
     for(const s of stairs){const a=p.y>s.points[0].y+2?s.points.at(-1):s.points[0];tag(a,s.label,'#ffcf93',2.2,55)}
-    for(const v of g.vehicles)tag(v,names[v.kind],'#f5e6be',3.9,target?.signal?45:110);
+    for(const v of g.vehicles)if(!v.wreck)tag(v,names[v.kind],'#f5e6be',3.9,target?.signal?45:110);
   }
   // Software WebGL can bottleneck even an empty county. Report this on
   // the player's own device without collecting any graphics identifiers.

@@ -1,6 +1,7 @@
 import {indexCrowd,separate} from 'tide/swarm.js';
 import {expeditions,tasks,levels,trainX} from 'tide/expeditions.js';
 import {activateKit,useGoal,missionTick,fieldBot,pursuit} from 'tide/field-jobs.js';
+import {newRoute,routes,dispatch,useDispatch,escort} from 'tide/lifeline.js';
 import {arrivals} from 'tide/arrivals.js';
 import {market,relays} from 'tide/lantern.js';
 import {drums,updateDrums} from 'tide/field-physics.js';
@@ -22,7 +23,7 @@ export function county(options={}){
     add('pickup',405,496,Math.PI);add('tractor',383,502,Math.PI);
     add('atv',370,163,Math.PI);add('bus',306,521,Math.PI/2);
     add('rig',542,463,Math.PI/2);add('plane',605,504);
-    add('boat',river(328)-width(328)+6,328,Math.PI);add('heli',560,480);add('combine',419,549,Math.PI);
+    add('boat',river(332)-width(332)+5,332,Math.PI);add('heli',560,480);add('combine',419,549,Math.PI);
     add('pickup',292,499,Math.PI);add('atv',193,197,Math.PI);add('rig',145,88);
   }
   const rnd=random(925),herds=[];
@@ -34,7 +35,7 @@ export function county(options={}){
     herds.push({x:i===0?400:x,z:i===0?340:z,target:i%5,n:Math.min(n,i<5?density:500),seed:i});
     n-=herds.at(-1).n;
   }
-  return {version:3,mode,mission,works:[],signal:{mask:0,started:false,held:0},density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
+  return {version:3,mode,mission,line:mission?null:newRoute(),works:[],signal:{mask:0,started:false,held:0},density,total,difficulty:clamp(Number(options.difficulty)||1,.5,2),time:0,stock:8,kills:0,
     sites:places.map((s,i)=>({...s,id:i,level:0,hp:0,cool:0,shots:0,role:0})),
     vehicles,drums:drums(),herds,players:[],foes:[],taken:{},next:1,serial:0,events:[],victory:false};
 }
@@ -79,6 +80,10 @@ export function action(g,p){
   if(g.mission){
     if(p.aboard)return;
     for(const q of tasks(g))if(!g.mission.started||g.mission.arrived&&!g.mission.departed)offer(q,4,'goal',q.name,q.id);
+  }
+  if(g.line)for(let i=0;i<routes.length;i++){
+    const task=dispatch(g,i);
+    if(task&&!task.active&&distance(p,task)<3.3&&visible(p,task))offer(task,3.3,'dispatch',task.name,i);
   }
   const {mask,started}=g.signal;
   if(!(mask&1))offer(relays[0],4,'signal','Restart tram power',0);
@@ -138,6 +143,7 @@ export function interact(g,p){
     place(p,q.x,q.z,q.y);p.mount=ix;p.yaw=q.yaw;p.pitch=0;p.speed=p.reload=0;
     return;
   }
+  if(a.type==='dispatch')return useDispatch(g,ix);
   if(a.type==='goal')return useGoal(g,p,ix);
   if(a.type==='signal'){
     const mission=g.signal;
@@ -176,8 +182,9 @@ export function interact(g,p){
 function service(g,p){
   const v=g.vehicles[p.seat];
   if(v){
-    if(g.stock<2)return note(g,p,'Repairs need 2 supplies');
-    g.stock-=2;v.fuel=v.hp=100;delete v.burning;note(g,p,'Refueled and repaired');
+    const price=g.line?.done&1?1:2;
+    if(g.stock<price)return note(g,p,'Repairs need '+price+(price===1?' supply':' supplies'));
+    g.stock-=price;v.fuel=v.hp=100;delete v.burning;note(g,p,'Refueled and repaired');
   }else{
     const s=nearest(g.sites,p);
     if(distance(s,p)>9||!s.level)return note(g,p,'Stand near a claimed shelter to recover vehicles');
@@ -237,7 +244,7 @@ function drive(g,p,v,input,dt){
     if(!powered&&v.y<=rise+.2)v.speed=0;
     if(blocked(x,v.y,z,1.1)&&v.y>rise+.3)v.y=Math.min(230,v.y+dt*14);
   }
-  if(boat?Math.abs(x-river(z))<width(z)-1&&z>150:((air&&v.y>rise+.3)||!water(x,z))&&!blocked(x,v.y,z,1.1)){
+  if(boat?Math.abs(x-river(z))<width(z)-1&&z>150&&!(x<477&&Math.abs(z-325)<5.7):((air&&v.y>rise+.3)||!water(x,z))&&!blocked(x,v.y,z,1.1)){
     v.x=x;v.z=z;if(!air)v.y=rise;
   }else v.speed=0;
   place(p,v.x,v.z,v.y);p.speed=abs(v.speed);
@@ -307,6 +314,13 @@ function defeat(g,e,p){
   if(p)p.kills++;
   if(!(g.kills%5))g.stock++;
 }
+function wound(g,e,p){
+  if(e.hp<=1)return defeat(g,e,p);
+  e.hp--;
+  // Keep the target tangible while hurt. Repeated hits do not keep
+  // extending a stun, and an existing swing recovers before the next one.
+  if(!e.hurt){e.hurt=.32;e.cool=Math.max(e.cool,.32)}
+}
 function shoot(g,p){
   const v=g.vehicles[p.seat],air=flying(v),mounted=p.mount!=null||v&&['rig','pickup'].includes(v.kind);
   if(p.cool>0||p.reload>0||p.climb)return;
@@ -331,7 +345,7 @@ function shoot(g,p){
     d=t;best=e;
   }
   if(best){
-    defeat(g,best,p);p.hit=g.time;g.events.push([best.x,best.y+1,best.z,.65]);
+    wound(g,best,p);p.hit=g.time;p.lethal=!best.hp;g.events.push([best.x,best.y+1,best.z,.65]);
   }
 }
 function advanceHerds(g,dt){
@@ -369,7 +383,6 @@ function defend(g,humans,dt){
 }
 function walk(a,target,stride){
   const angle=atan2(target.x-a.x,target.z-a.z);
-  a.yaw=angle;
   // Slide along an obstacle, then turn back toward the goal.
   const s=a.id%2?1:-1;
   for(const turn of [0,.74*s,-.74*s,1.54*s,-1.54*s]){
@@ -377,6 +390,12 @@ function walk(a,target,stride){
     if(x<0||z<0||x>size||z>size||blocked(x,a.y,z,.29)||water(x,z))continue;
     const y=floorAt(x,z,a.y);
     if(a.y>=3.8&&y<a.y-.5&&target.y>=3.8||a.y>.1&&guardStep(a,x,z,.27))continue;
+    const heading=angle+turn;
+    if(a.bot)a.yaw=heading;
+    else{
+      const diff=heading-a.yaw;
+      a.yaw+=clamp(atan2(sin(diff),cos(diff)),-.37,.37);
+    }
     place(a,x,z,y);return true;
   }
   return false;
@@ -393,7 +412,7 @@ function autoFire(g,a,range){
     e=b;best=d;
   }
   if(e){
-    defeat(g,e,a.bot?a:null);a.shots++;a.cool=a.bot?.67:a.level===3?.21:.37;
+    wound(g,e,a.bot?a:null);a.shots++;a.cool=a.bot?.36:a.level===3?.13:.22;
     if(a.bot)a.yaw=atan2(e.x-a.x,e.z-a.z);
     g.events.push([e.x,e.y+1,e.z,.14]);
   }
@@ -454,7 +473,7 @@ export function tick(g,inputs={},dt=step){
       else if(g.stock<4)note(g,p,'Recruiting needs 4 supplies');
       else{g.stock-=4;join(g,'Scout '+g.next,true,s.id);note(g,p,'A survivor joined your squad')}
     }
-    if(i.heal&&g.stock&&p.hp<100){g.stock--;p.hp=Math.min(100,p.hp+42)}
+    if(i.heal&&g.stock&&p.hp<100){g.stock--;p.hp=Math.min(100,p.hp+(g.line?.done&2?70:42))}
     if(i.reload&&p.mount==null&&p.ammo<36&&!p.reload)p.reload=1.5;
     if(p.reload>0){p.reload=Math.max(0,p.reload-dt);if(!p.reload)p.ammo=36}
     movePerson(g,p,i,dt);
@@ -481,7 +500,7 @@ export function tick(g,inputs={},dt=step){
   g.works=g.works.filter(w=>w.hp>0&&w.until>g.time);
   for(const w of g.works)if(w.kind==='sentry'){w.cool-=dt;autoFire(g,w,19)}
   if(g.mission)missionTick(g,humans,dt);
-  else defend(g,humans,dt);
+  else{defend(g,humans,dt);escort(g,humans,dt)}
   advanceHerds(g,dt);
   const targets=[...g.players.filter(p=>!p.down),...g.sites.filter(s=>s.level)];
   const paths=new Map();
@@ -489,6 +508,7 @@ export function tick(g,inputs={},dt=step){
   indexCrowd(g);
   for(const e of g.foes){
     if(!e.hp)continue;
+    if(e.hurt)e.hurt=Math.max(0,e.hurt-dt);
     if(g.mode==='rail'&&Math.abs(e.z-70)<1.97&&e.x>trainX(g)-67&&e.x<trainX(g)+6.4){
       defeat(g,e,null);continue;
     }
@@ -518,7 +538,8 @@ export function tick(g,inputs={},dt=step){
     e.cool-=dt;
     const occluded=d<=25&&!visible(e,a,1.24,1.24);
     if(d>reach*reach||occluded){
-      const t=g.time*.47+e.id,spread=a.waypoint?0:Math.min(12,Math.sqrt(d)*.21);
+      // A stable lane per infected avoids the old orbiting target.
+      const t=e.id*2.39996,spread=a.waypoint?0:Math.min(8,Math.max(0,Math.sqrt(d)-3)*.16);
       const target={x:a.x+spread*cos(t),z:a.z+spread*sin(t),y:a.y};
       e.speed=(e.kind==='runner'?3.8:1.62+(e.id%13)*.065)*(night(g.time)?1.28:1);
 
@@ -531,12 +552,21 @@ export function tick(g,inputs={},dt=step){
       const x=e.x,z=e.z,dx=goal.x-x,dz=goal.z-z;
       const scale=e.speed/Math.max(.01,hypot(dx,dz));
       const [vx,vz]=separate(g,e,dx*scale,dz*scale,.72);
-      const stride=Math.min(e.speed*1.12,hypot(vx,vz))*dt;
-      if(stride>.001)walk(e,{x:x+vx,z:z+vz,y:a.y},stride);
+      const easing=1-Math.exp(-dt*12);
+      e.vx=(e.vx||0)*(1-easing)+vx*easing;
+      e.vz=(e.vz||0)*(1-easing)+vz*easing;
+      const recover=e.hurt?1-.78*(e.hurt/.32):1;
+      const stride=Math.min(e.speed*1.12,hypot(e.vx,e.vz),hypot(dx,dz)/dt)*dt*recover;
+      if(stride>.001)walk(e,{x:x+e.vx,z:z+e.vz,y:a.y},stride);
       const moved=hypot(e.x-x,e.z-z);
-      e.speed=moved/dt;e.gait=(e.gait+moved*.49)%1;
+      e.speed=moved/dt;
+      // Match the rig's walk and run clip lengths in metres.
+      const f=clamp((e.speed-1.5)/2.27,0,1);
+      e.gait=(e.gait+moved/(1.26+.79*f*f*(3-2*f)))%1;
     }else{
-      e.speed=0;e.yaw=atan2(a.x-e.x,a.z-e.z);
+      e.speed=e.vx=e.vz=0;
+      const facing=atan2(a.x-e.x,a.z-e.z)-e.yaw;
+      e.yaw+=clamp(atan2(sin(facing),cos(facing)),-.44,.44);
       if(a===g.lure||Math.abs(a.y-e.y)>2.4||e.cool>0||!vehicle&&a.shield>0)continue;
       if(vehicle&&abs(vehicle.speed)>(vehicle.kind==='combine'?2:6)){defeat(g,e,a);continue}
       e.cool=1.15;
@@ -576,8 +606,11 @@ export function countyPacket(game,who,data=prepareCountyFrame(game)){
     if((who.x-e.x)**2+(who.z-e.z)**2>300**2)continue;
     v.setUint32(n,e.id);v.setUint16(n+4,Math.round(e.x*25));v.setUint16(n+6,Math.round(e.z*25));
     v.setUint8(n+8,Math.round(e.yaw*128/Math.PI));v.setUint8(n+9,e.gait*255);
-    // Idle attack poses share the speed byte above the fastest possible run.
-    v.setUint8(n+10,e.speed<.01&&e.cool>.6?224+Math.min(31,Math.round((e.cool-.6)*56)):Math.min(223,e.speed*32));
+    // 0–191 covers walking and sprinting. Preserve a short flinch with
+    // three bits of speed and two of recovery, or a stationary swipe.
+    const pose=e.hurt?192+8*Math.min(3,Math.floor(e.hurt*12.5))+Math.min(7,Math.round(e.speed)):
+      e.speed<.01&&e.cool>.6?224+Math.min(31,Math.round((e.cool-.6)*56)):Math.min(191,e.speed*32);
+    v.setUint8(n+10,pose);
     v.setUint16(n+11,Math.round(e.y*100));n+=13;
   }
   return n===buf.byteLength?buf:buf.slice(0,n);
@@ -590,7 +623,9 @@ export function unpackCounty(buf){
     const id=v.getUint32(i),x=v.getUint16(i+4)/25,z=v.getUint16(i+6)/25;
     const stride=v.getUint8(i+10);
     state.foes.push({id,x,z,y:v.getUint16(i+11)/100,yaw:v.getInt8(i+8)*Math.PI/128,gait:v.getUint8(i+9)/255,
-      speed:stride>=224?0:stride/32,cool:stride>=224 ? .6+(stride-224)/56 : 0,kind:id%9?'walker':'runner'});
+      speed:stride>=224?0:stride>=192?stride&7:stride/32,
+      hurt:stride>=192&&stride<224?((stride>>3&3)+1)*.08:0,
+      cool:stride>=224 ? .6+(stride-224)/56 : 0,kind:id%9?'walker':'runner'});
   }
   return state;
 }

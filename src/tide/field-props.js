@@ -1,7 +1,7 @@
 import {inMarket} from 'tide/lantern.js';
 import * as T from 'three';
-import {fieldMaterial} from 'tide/field-materials.js';
-import {random,ground,blocked,trees,nearRoad,water,buildings,places,fields} from 'tide/county-land.js';
+import {fieldMaterial,equipment} from 'tide/field-materials.js';
+import {outcrops,fields,river,width,random,ground,blocked,trees,nearRoad,water,buildings,places} from 'tide/county-land.js';
 
 let library;
 function unpack(){
@@ -47,13 +47,13 @@ export function contactMaterial(){
 
 export function undergrowth(world){
   const queue=new Map(),rng=random(9087),obj=new T.Object3D(),tint=new T.Color();
-  const ranges={pendant:59,tuft:45,grass:55,grassB:55,rock:105,stone:85,bark:42,bush:98,fern:64,stump:110,shadow:80};
+  const ranges={flower_ursinia:37,pine_roots:52,rock_face_02:155,boulder_01:93,stone_fire_pit:80,hand_truck:70,industrial_storage_cart:85,metal_tool_chest:70,pendant:59,tuft:45,grass:55,grassB:55,rock:105,stone:85,bark:42,bush:98,fern:64,stump:110,shadow:80};
   function add(key,x,y,z,size,angle=0){
     if(!queue.has(key))queue.set(key,[]);
     queue.get(key).push({x,y,z,size,angle});
   }
   function place(key,x,y,z,h,yaw){
-    if(!['pendant','barrel','crate','grass','fern','rocks','bush'].includes(key))return false;
+    if(!equipment.has(key)&&!['pendant','barrel','crate','grass','fern','rocks','bush'].includes(key))return false;
     if(key==='rocks')key='rock';
     if(key==='grass')key=rng()>.78?'tuft':rng()>.5?'grass':'grassB';
     if(key==='fern'||key==='grass'||key==='grassB'||key==='tuft')h=Math.min(h,.37);
@@ -77,6 +77,42 @@ export function undergrowth(world){
     }
   }
   function finish(){
+    // Fractured ledges, talus and wildflower pockets follow the slope.
+    for(const {x,y,z,h,angle} of outcrops){
+      add('rock_face_02',x,y-.38*h,z,h,angle);
+      for(const side of [-1,1]){
+        const a=x+side*h*.61,b=z+Math.sin(x)*1.4,r=h*(.24+.19*rng());
+        if(!water(a,b)&&!nearRoad(a,b,7)){
+          add('boulder_01',a,ground(a,b)-r*.34,b,r,angle+side);
+          patch(a,b+1,1.9,8);
+        }
+      }
+    }
+    // Follow the sunny margin of planted fields, then the high-water
+    // line. Keep the bridges, landing ramps and field entrances clear.
+    function bloom(x,z){
+      if(water(x,z)||nearRoad(x,z,6)||blocked(x,ground(x,z),z,.55)||inMarket(x,z))return;
+      patch(x,z,1.3,6);
+      for(let j=0;j<5;j++){
+        const a=x+rng()*1.8-.9,b=z+rng()*1.8-.9;
+        add('flower_ursinia',a,ground(a,b)-.017,b,.16+.24*rng(),rng()*6.28);
+      }
+    }
+    for(const [x,z,w,d] of fields){
+      for(let i=1;i<w;i+=3+rng()*3)bloom(x+i,z+d+1.35);
+      for(let i=2;i<d;i+=5)bloom(x-1.2,z+i);
+    }
+    for(let z=17;z<625;z+=3.4){
+      for(const side of [-1,1]){
+        const x=river(z)+side*(width(z)+3.4+rng()*2.8);
+        if(nearRoad(x,z,8)||Math.abs(z-325)<5||blocked(x,ground(x,z),z,1.3))continue;
+        if(rng()<.29)bloom(x,z);
+        else{
+          add('fern',x,ground(x,z)-.04,z,.57+rng()*.6,rng()*6);
+          add('boulder_01',x+side*.7,ground(x,z)-.24,z+.3,.41+rng()*.55,rng()*6);
+        }
+      }
+    }
     // Dense, short-range ground cover along edges, away from lanes, stairs
     // and doorways. Seeded patches break up the meadows without a full grid.
     for(let i=0;i<240;i++){
@@ -102,6 +138,7 @@ export function undergrowth(world){
     for(const {x,z,h} of trees){
       const y=ground(x,z);
       if(y<.1||y>68.8)add('shadow',x,y+.028,z,h*.58);
+      if(y<.2&&h>12&&rng()<.22)add('pine_roots',x+.24,y-.057,z,.19+rng()*.09,rng()*6.28);
       if(rng()<.58)patch(x+1,z+1,2.2,7);
       if(rng()<.12){
         const px=x+2.1,pz=z-1.6,py=ground(px,pz);
@@ -132,7 +169,7 @@ export function undergrowth(world){
       const geo=shadow?new T.PlaneGeometry().rotateX(-Math.PI/2):scanGeometry(key);
       const mesh=new T.InstancedMesh(geo,shadow?contactMaterial():fieldMaterial(detail?'bush':key),rows.length);
       mesh.name='pack/field/'+key;
-      mesh.castShadow=!shadow&&!['grass','grassB','tuft','bark'].includes(key);
+      mesh.castShadow=!shadow&&!['grass','grassB','tuft','bark','flower_ursinia','pine_roots'].includes(key);
       mesh.receiveShadow=!shadow;
       for(let i=0;i<rows.length;i++){
         const {x,y,z,size,angle}=rows[i];

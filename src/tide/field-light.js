@@ -127,9 +127,12 @@ export function atmosphere(root,canvas,ready){
         `+shader.vertexShader.replace('#include <fog_vertex>',`
           #include <fog_vertex>
           float t=clamp(vFogDepth*fogDensity/2.62,0.,1.);
-          float slope=(vec4(normalize(mvPosition.xyz),0.)*viewMatrix).y;
-          vec3 uvAir=(vec3(63.*t,15.5*(slope+1.),clamp(cameraPosition.y/16.,0.,15.))+.5)/vec3(64.,32.,16.);
-          float ext=mix(t,texture(airTable,uvAir).x,airStrength);
+          float ext=t;
+          if(airStrength>0.){
+            float slope=(vec4(normalize(mvPosition.xyz),0.)*viewMatrix).y;
+            vec3 uvAir=(vec3(63.*t,15.5*(slope+1.),clamp(cameraPosition.y/16.,0.,15.))+.5)/vec3(64.,32.,16.);
+            ext=mix(t,texture(airTable,uvAir).x,airStrength);
+          }
           airAmount=mix(1.-exp(-ext*ext*3.7),1.,smoothstep(.64,1.,t));`);
         shader.fragmentShader='varying float airAmount;\n'+shader.fragmentShader.replace('#include <fog_fragment>',
           'gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,airAmount);');
@@ -144,11 +147,18 @@ export function atmosphere(root,canvas,ready){
         `+shader.fragmentShader.replace('#include <fog_fragment>',`
         #ifdef USE_FOG
           float t=clamp(vFogDepth*fogDensity/2.62,0.,1.);
-          vec3 ray=normalize(airRay);
-          vec3 coord=(vec3(63.*t,15.5*(ray.y+1.),clamp(cameraPosition.y/16.,0.,15.))+.5)/vec3(64.,32.,16.);
-          vec2 air=texture(airTable,coord).rg;
-          float depth=mix(t,air.x,airStrength);
-          float scatter=air.y*pow(max(dot(ray,airSun),0.),6.)*airStrength;
+          // A uniform branch skips the volume lookup and sun lobe when
+          // the light table is loading or the low preset uses distance fog.
+          float depth=t,scatter=0.;
+          if(airStrength>0.){
+            vec3 ray=normalize(airRay);
+            vec3 coord=(vec3(63.*t,15.5*(ray.y+1.),clamp(cameraPosition.y/16.,0.,15.))+.5)/vec3(64.,32.,16.);
+            vec2 air=texture(airTable,coord).rg;
+            depth=mix(t,air.x,airStrength);
+            float glow=max(dot(ray,airSun),0.);
+            float cubeGlow=glow*glow*glow;
+            scatter=air.y*cubeGlow*cubeGlow*airStrength;
+          }
           float amount=1.-exp(-depth*depth*3.7);
           amount=mix(amount,1.,smoothstep(.64,1.,t));
           gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor+scatter*vec3(.21,.133,.05),amount);

@@ -15,8 +15,12 @@ export function countyMotion(){
     const turn=a.yaw-t.yaw;
     t.turn=Math.atan2(Math.sin(turn),Math.cos(turn));
     t.stride=(a.gait||0)-t.gait;
-    if(t.stride<-.5)t.stride++;
+    // Steps only move forward. A fast runner can cross more than half
+    // a cycle between 5 Hz packets, especially after an early packet.
+    if(t.stride<-.008)t.stride++;
+    else if(t.stride<0)t.stride=0;
     t.toSpeed=a.speed??0;t.fromSpeed=t.speed??t.toSpeed;
+    t.damage=a.hurt||0;
     t.attack=Math.max(0,Math.min(1,((a.cool||0)-.6)/.55));
     if(jump)pose(key,now);
   }
@@ -26,6 +30,7 @@ export function countyMotion(){
     t.x=t.x0+t.dx*f;t.y=t.floor=t.y0+t.dy*f;t.z=t.z0+t.dz*f;
     t.yaw=t.yaw0+t.turn*f;
     t.gait=(t.gait0+t.stride*f+1)%1;
+    t.hurt=Math.max(0,t.damage-(now-t.start)*.001)/.32;
     t.speed=t.fromSpeed+(t.toSpeed-t.fromSpeed)*f;
     return t;
   }

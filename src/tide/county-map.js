@@ -1,3 +1,4 @@
+import {routes,dispatch} from 'tide/lifeline.js';
 import {spans,tasks,expeditions} from 'tide/expeditions.js';
 import {rowBounds} from 'tide/row-bounds.js';
 import {market,origin,relays} from 'tide/lantern.js';
@@ -85,6 +86,15 @@ export function atlas(full,mini){
     for(const q of g.players)if(q.id!==p.id)dot(q,'#6bfcf2',6);
     if(g.rescue){
       dot(g.rescue,'#aa3d2e',14);a.fillStyle='#fffbe3';a.fillText('+',X(g.rescue.x),Y(g.rescue.z)+8);
+    }
+    if(g.line)for(let i=0;i<routes.length;i++){
+      const q=dispatch(g,i);
+      if(!q)continue;
+      a.save();a.translate(X(q.x),Y(q.z));a.rotate(Math.PI/4);
+      const w=open?9:5;
+      a.fillStyle='#12242f';a.fillRect(-w-2,-w-2,2*w+4,2*w+4);
+      a.fillStyle=q.active?'#fff5bc':'#54ddff';a.fillRect(-w,-w,w*2,w*2);
+      a.restore();
     }
     if(mark){
       a.strokeStyle='#ffba52';a.lineWidth=4;a.setLineDash([8,6]);a.beginPath();a.moveTo(X(p.x),Y(p.z));a.lineTo(X(mark.x),Y(mark.z));a.stroke();a.setLineDash([]);

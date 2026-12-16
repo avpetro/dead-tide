@@ -75,7 +75,12 @@ export function arrivals(g){
       (x-q.x)*Math.sin(q.yaw)-(z-q.z)*Math.cos(q.yaw)>distance(test,q)*.29&&visible(q,test)))continue;
     if(path?!path.next(test):!visible(test,p))continue;
     const id=++g.serial;
-    g.foes.push({x,z,y,hp:1,id,home:hIndex,speed:0,gait:rnd(),kind:id%9?'walker':'runner',cool:0,yaw:a});
+    const kind=id%9?'walker':'runner';
+    // The whole squad sees the same endurance, fixed when the infected arrives.
+    const base=kind==='runner'?2:id%5===0?4:3;
+    const hp=Math.max(2,Math.round(base*Math.sqrt(g.difficulty)));
+    g.foes.push({x,z,y,hp,id,home:hIndex,speed:0,gait:rnd(),kind,cool:0,
+      yaw:Math.atan2(p.x-x,p.z-z)});
     q.count++;g.herds[hIndex].n--;
   }
 }

@@ -1,7 +1,7 @@
 // Shared by the picker, atlas, simulation and renderer. Each mission has
 // its own playable limits, approach roads, starting point and end condition.
 export const expeditions={
-  county:{name:'Blackpine County',region:'Open world',art:'town',summary:'Restart the tram, save Lantern Row and reclaim five shelters by road, river or air.',run:'Open patrol',bounds:[1,639,1,639]},
+  county:{name:'Blackpine County',region:'Open world',art:'town',summary:'Save Lantern Row or run Lifeline deliveries across four districts to call the last ferry.',run:'Open patrol',bounds:[1,639,1,639]},
   rail:{name:'Last Train',region:'Ironworks',art:'pier',summary:'Throw both switches, defend the signal and board the rescue train before it leaves.',run:'Rail evacuation',bounds:[37,316,17,122],spawn:[134,91,.57]},
   spans:{name:'Highwater',region:'Millbrook',art:'ashfield',summary:'Lead three households to safety across the skybridges. Keep the rooftop beacon lit until the rescue arrives.',run:'Rooftop rescue',bounds:[77,290,127,281],spawn:[166,203,-.66]}
 };

@@ -62,3 +62,9 @@ body.county #shell{z-index:10}
 #cSignal{color:#ffce8d}
 
 #cMarks{left:0;top:0;width:100%;height:100%}
+#cCross.lethal{color:#ff6048;transform:rotate(45deg) scale(1.62)}
+#cTask.lifeline{border-color:#69d6e26b;color:#9aeaff}
+#cMap #cLine{border-color:#54ddff}
+#cMap #cLine[aria-pressed=true]{background:#82ddef}
+#cMap #cLine:disabled{background:#183c32;color:#bbf5d6}
+@media(max-height:750px){#cMap aside{gap:6px}#cMap button{padding:6px 10px;font-size:17px}}

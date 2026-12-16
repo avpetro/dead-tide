@@ -2,6 +2,29 @@
 
 Thanks to the artists and field recordists who made their work available under the [Creative Commons CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). This file covers the additions to the five districts. Earlier art, sound recordings and third-party software retain the individual credits and licenses included in the game.
 
+## Field equipment and landscape
+
+The following [Poly Haven](https://polyhaven.com/license) assets are CC0. The game uses selected meshes, reduced triangle counts, and resized material maps. The [manifest](assets/field/manifest.json) records source files, checksums and credits.
+
+- [Medical Box](https://polyhaven.com/a/medical_box) by Ulan Cabanilla
+- [Metal Toolbox](https://polyhaven.com/a/metal_toolbox) by Mateusz Sadek
+- [Ammo Box](https://polyhaven.com/a/ammo_box) by DanKit
+- [Metal Jerrycan Green](https://polyhaven.com/a/metal_jerrycan_green) by Ulan Cabanilla
+- [Vintage Radio Transceiver](https://polyhaven.com/a/vintage_radio_transceiver) by Mateusz Sadek
+- [Portable Generator](https://polyhaven.com/a/portable_generator) by James Ray Cock
+- [Hand Truck](https://polyhaven.com/a/hand_truck) by Mutanzom3D
+- [Industrial Storage Cart](https://polyhaven.com/a/industrial_storage_cart) by Jule Bielitz
+- [Metal Tool Chest](https://polyhaven.com/a/metal_tool_chest) by Yann Kervran, John Hutcheson
+- [Old Military Crate](https://polyhaven.com/a/old_military_crate) by Jack Mava
+- [Vintage Suitcase](https://polyhaven.com/a/vintage_suitcase) by Maximilian Schuster
+- [Pine Roots](https://polyhaven.com/a/pine_roots) by Rob Tuytel
+- [Rock Face 02](https://polyhaven.com/a/rock_face_02) by Dario Barresi, Rico Cilliers
+- [Boulder 01](https://polyhaven.com/a/boulder_01) by Rico Cilliers
+- [Stone Fire Pit](https://polyhaven.com/a/stone_fire_pit) by Sebastian Platen
+- [Flower Ursinia](https://polyhaven.com/a/flower_ursinia) by Jenelle van Heerden, Rico Cilliers
+
+- [Rough Linen](https://polyhaven.com/a/rough_linen) by colormass and Rico Cilliers, applied to the Kenney tents and market awnings
+
 ## Blackpine vehicles
 
 Five AI-generated vehicle models by [Scenario](https://huggingface.co/datasets/scenario-labs/3d-collection), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Scaled and optimized in Blender, repainted materials, separated moving parts, packed textures and converted to the game mesh format.
