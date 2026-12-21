@@ -4,6 +4,8 @@ import {storeFor} from 'tide/stores.js';
 
 export const powers=['lift','lights','shutters'];
 export const missions={
+  evergreen:['Mountain rescue','Tune patrol radios','Connect each relay to slow the infected for seven seconds.'],
+  eden:['New growth','Restore irrigation','Turn on each feeder to restore squad health.'],
   ashfield:['Keep the lights on','Defend any porch','Save a house to reinforce nearby boards. The others take damage.'],
   vesper:['Emergency circuit','Route hotel power','At the panel choose 4 Lift, 5 Lights or 6 Shutters. Hold to connect.'],
   pier:['Manifest 13','Bypass cargo gate','Hold the switch to clear a shortcut and collect freight.'],
@@ -64,6 +66,9 @@ function complete(g,q,idx){
     if(gate>=0&&g.bars[gate]>0)g.damageBar(gate,1000);
     g.items.push({...clean(q),id:++g.uid,life:30,kind:'ammo'});
     result+=' cleared';
+  }else if(id==='evergreen'){
+    extendBoost(g.buffs,'freeze',7);
+    result+=' connected';
   }else if(id==='blackwater'){
     o.beacons++;extendBoost(g.buffs,'freeze',7);
     result+=' lit';

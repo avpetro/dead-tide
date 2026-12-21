@@ -366,7 +366,7 @@ export async function graphics(onGraphicsChange){
     const flip=activeEmote(p,state.age)==='flip';
     const captor=p.pinned&&state.enemies.find(e=>e.id===p.held&&e.act==='pin');
     if(captor)ads=0;
-    const aiming=!gear.slashing()&&!captor&&p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&!p.vault&&!gesture&&!flip;
+    const aiming=!gear.slashing()&&!captor&&p.post==null&&ctrl.aim&&p.hp>0&&!p.reload&&(!p.vault||p.vault.lift)&&!gesture&&!flip;
     // A finite transition aligns hands, field of view and input on the same frame.
     const zoom=effectiveZoom(gun.zoom,load.sight);
     const raise=zoom===4?.22:zoom===2?.19:p.gun==='tempest'?.21:.155;
@@ -551,7 +551,7 @@ export async function graphics(onGraphicsChange){
     const inside=state.map==='vesper'||p.floor<0||!!houseAt(p,arena.fixed);
     gear.update(dt,{time:t,player:p,stateAge:state.age,flip,inside,map:state.map,floor:p.floor||0,
       bob:body.bob,motion:body.motion,crouch:body.crouch,landing:body.landing,
-      strafe:body.strafe,turn:body.turn,turnY:body.turnY,lean:body.lean,acceleration:body.acceleration,grounded:!p.y&&!p.vault,vertical:p.vy||0,climb:p.vault?.climb?Math.sin(Math.PI*p.vault.t/p.vault.len):0,gesture,kind:castKind,speed:p.speed,aim:pose,sprint:(sprint||!!p.vault)&&!p.reload,reload:Math.min(1,progress/gun.reload),aspect:cam.aspect,
+      strafe:body.strafe,turn:body.turn,turnY:body.turnY,lean:body.lean,acceleration:body.acceleration,grounded:!p.y&&!p.vault,vertical:p.vy||0,climb:p.vault?.climb?Math.sin(Math.PI*p.vault.t/p.vault.len):0,gesture,kind:castKind,speed:p.speed,aim:pose,sprint:(sprint||!!p.vault&&!p.vault.lift)&&!p.reload,reload:Math.min(1,progress/gun.reload),aspect:cam.aspect,
       charge:load.mag/gun.mag,swayX:ctrl.swayX,swayY:ctrl.swayY,visible:p.hp>0});
     gesture=Math.max(0,gesture-dt);
     updateGates(t,state);updateField(t,state,p,label,dt,arena);

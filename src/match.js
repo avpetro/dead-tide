@@ -225,6 +225,7 @@ export class Match{
   damageBar(j,amount,source){
     if(!this.bars[j])return;
     if(this.drawbridges)return damageBridge(this,j,amount,source);
+    if(this.arena.bars[j].glass&&source==='melee')amount=100;
     if(amount<100&&protectedBar(this,j))amount*=.45;
     this.bars[j]=Math.max(0,this.bars[j]-amount);
     this.lastHit[j]=this.age;this.repair[j]=0;
@@ -446,6 +447,10 @@ export class Match{
   use(p){
     const st=nearby(p,[...this.players.values()],this.arena,this.bars,this.solid);
     if(st?.id==='revive')return;
+    if(st?.id==='chair'){
+      p.vault={lift:true,x:p.x,z:p.z,tx:st.x,start:st.z,tz:-st.z,len:9.35,t:0};
+      return;
+    }
     if(this.keep&&useTape(this,p))return;
     if(maintain(this,p)||useDefense(this,p,refill))return;
     const clue=!this.hunt&&inspectable(p,this.cases,this.found,this.solid);

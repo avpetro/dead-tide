@@ -1,8 +1,14 @@
-# Dead Tide v2.9
+# Dead Tide v2.10
 
-A first-person survival game for up to five players. Defend Blackpine Station, survive five districts, or hunt a boss.
+A first-person survival game for up to five players. Defend Blackpine Station, survive seven districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
+
+## New districts
+
+**Evergreen Ski Resort** opens at dusk near the base of the lift. Look for the orange stations at either end of the run. Press **E** beside the waiting chair to ride across the piste. You can aim, reload and fire while riding. Use tracks in the snow to spot a flank when the weather closes in.
+
+**Eden Botanical Gardens** opens on the south path to Palm Court. An infected strike shatters a side pane for the rest of the match. The four panes appear in cyan on the map. Cross between buildings on Fern Walk or Canopy Walk to stay above the mist. A bridge falls if either building collapses.
 
 ## Arena modes
 
@@ -173,7 +179,7 @@ The squad shares each manual post's charge. Only one survivor can occupy it at a
 
 Open **Infected** for all 13 enemies. In **Locker → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
 
-[Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game places 68 reusable architectural modules across 23 buildings in all five districts.
+[Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game combines those architectural modules with custom timber and conservatory details across 31 buildings.
 
 Post locations and balance live in [holdouts.js](src/tide/holdouts.js), window damage and costs in [climbers.js](src/tide/climbers.js). The network field `wire` now represents boards. [Street layout](src/tide/street-kit.js) and [tree placement](src/tide/botany.js) reuse Blender meshes across all maps. Distant houses are scenery.
 
@@ -265,6 +271,8 @@ In **Weekly**, the three optional contracts on waves 2, 4 and 6 pay each player 
 
 | District | What to do |
 | --- | --- |
+| Evergreen Ski Resort | Connect a patrol relay to slow the infected for seven seconds. |
+| Eden Botanical Gardens | Restore irrigation to heal all living teammates. |
 | Ashfield | Pick a porch on a different branch each time. Boards near a saved house resist more damage. Unprotected streets take a hit. |
 | The Vesper | Start in the boiler gallery. At a panel use 4 for lift access, 5 for lights and a short damage boost or 6 for stronger shutters. J rides a powered lift at the marked landings. |
 | Old Town | Take medicine from the fish market through Bell Court and the hotel to the depot. Any teammate can recover a dropped case. |
@@ -273,11 +281,11 @@ In **Weekly**, the three optional contracts on waves 2, 4 and 6 pay each player 
 
 ## Buildings, movement and recovery
 
-Use **Floor plans** in the menu to study both levels. All 23 primary buildings and 30 side rooms have their own physical boundaries. Ashfield and Pier 13 stay above ground. The Vesper has a two-exit service level, Old Town has three routes into the crypt, and Blackwater has four access points around its industrial loop.
+Use **Floor plans** in the menu to study both levels. All 31 primary buildings and 38 side rooms have their own physical boundaries. Ashfield, Pier 13, Evergreen and Eden stay above ground. The Vesper has a two-exit service level, Old Town has three routes into the crypt, and Blackwater has four access points around its industrial loop.
 
 Jump from an edge or hold forward and press **Space** to climb reachable ledges. Roof sections, service housings, low annexes, vehicles and other marked surfaces are usable. Aiming steadies the body camera. In Settings adjust the field of view, camera movement, lens and toggle or hold crouch.
 
-In the five districts, hits leave temporary marks and chips. Sustained damage to one wall section opens a passage. A Comet impact on a destructible wall opens one immediately. The third breach starts a **3.6 second evacuation warning**. Survivors still in that building, its wings or on the roof go down even with armor. Infected inside die. Rubble is climbable. Scenery outside the primary buildings, underground routes and mission infrastructure remain intact.
+In the seven districts, hits leave temporary marks and chips. Sustained damage to one wall section opens a passage. A Comet impact on a destructible wall opens one immediately. The third breach starts a **3.6 second evacuation warning**. Survivors still in that building, its wings or on the roof go down even with armor. Infected inside die. Rubble is climbable. Scenery outside the primary buildings, underground routes and mission infrastructure remain intact.
 
 When down, watch a teammate and call for help. Get back into play with a revive, a self-revive if purchased, a rescue, a recall or a cleared wave. If everyone is down with no recovery available the run ends.
 
@@ -334,7 +342,7 @@ npm ci
 npm run dev
 ```
 
-This rebuilds the game and starts local Wrangler. Open [the local game](http://127.0.0.1:8787/) and run `npm test` in a second terminal. Stop and restart the dev server after editing the shared game rules. For a four-player Nightmare simulation across the five districts, run `node test/profile-horde.mjs`. The benchmark excludes network and rendering time.
+This rebuilds the game and starts local Wrangler. Open [the local game](http://127.0.0.1:8787/) and run `npm test` in a second terminal. Stop and restart the dev server after editing the shared game rules. For a four-player Nightmare simulation across the seven districts, run `node test/profile-horde.mjs`. The benchmark excludes network and rendering time.
 
 ### Deploy a tested revision
 

@@ -312,7 +312,7 @@ export function structure(k,a,h,light,furnish){
     }
   }
   if(hotel){if(!kitAvailable())hvac(k,roof)}
-  else{if(!kitAvailable())rafters(k,h,roof);porch(k,h,light);if(!kitAvailable())frontGable(k,h,roof)}
+  else if(a.id==='ashfield'){if(!kitAvailable())rafters(k,h,roof);porch(k,h,light);if(!kitAvailable())frontGable(k,h,roof)}
   for(const b of h.pieces){
     if(b.wing!=null||b.kind==='barricade')continue;
     if(b.kind==='furniture'){furnish.furniture(b);continue}
@@ -357,7 +357,7 @@ export function structure(k,a,h,light,furnish){
       furnish.page(x,y+.049+rnd()*.007,z,rnd()*PI,.24+rnd()*.18,rnd()<.35?0xbdac85:0xe5dac6);
     }
   }
-  occupied(k,h,hotel);
+  if(hotel||a.id==='ashfield')occupied(k,h,hotel);
   k.flush(h.name);
 }
 

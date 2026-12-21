@@ -198,7 +198,7 @@ function drawBasement(a,marks){
   for(const [x,z] of a.under.vents||[])vent(xy(x),xy(z));
 }
 function drawGround(a){
-  const swatches={grass:'#425c3e',water:'#174a64',boardwalk:'#8f724e',road:'#5b6970',brick:'#704f42',carpet:'#813b40',gravel:'#756f55',rail:'#454345',tile:'#484e5d'};
+  const swatches={piste:'#bbd8eb',ice:'#60bde4',planks:'#936751',limestone:'#d9c9a7',mosaic:'#559c87',grass:'#425c3e',water:'#174a64',boardwalk:'#8f724e',road:'#5b6970',brick:'#704f42',carpet:'#813b40',gravel:'#756f55',rail:'#454345',tile:'#484e5d'};
   c.save();
   c.beginPath();c.rect(34,34,600,600);c.clip();
   if(a.id==='blackwater'){c.globalAlpha=.5;rect(34,34,600,600,swatches.water)}
@@ -255,6 +255,10 @@ function drawSurface(a,up,s,marks,allUpper=false){
   }
   if(!allUpper)for(const b of a.blocks)if(b.kind==='lintel'&&b.bottom<storey&&!selectedRoom(b))entrance(xy(b.x),xy(b.z),b.d>b.w);
   if(!allUpper)a.bars.forEach((b,i)=>{
+    if(b.glass){
+      if(s.bars[i]>0)rect(xy(b.x)-1.5,xy(b.z0),3,unit*b.d,'#83f2ef');
+      return;
+    }
     if(!b.disabled&&!selectedRoom(b)&&(!b.openInitially||s.bars[i]>0))gate(xy(b.x0),xy(b.z0),unit*b.w,unit*b.d,s.bars[i]<100);
   });
   for(const h of a.houses){
@@ -279,6 +283,10 @@ function drawSurface(a,up,s,marks,allUpper=false){
   for(const [x,z] of a.pads){
     const lateral=Math.abs(x)>Math.abs(z),axis=lateral?x:z;
     entry(xy(x),xy(z),a.id==='fortress'?Math.atan2(x,-z):lateral?Math.sign(axis)*Math.PI/2:axis>0?Math.PI:0);
+  }
+  if(!allUpper&&a.id==='evergreen'){
+    path([xy(0),xy(-32),xy(0),xy(32)],'#ffb36b',2);
+    for(const z of [-32,32])mapLabel(z>0?'Base lift':'Summit lift',{x0:-3,x1:3,z0:z-1,z1:z+1},marks);
   }
   if(hall&&a.id!=='fortress')mapLabel(hall.name,hall,marks);
 }

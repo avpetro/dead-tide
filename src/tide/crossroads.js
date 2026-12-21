@@ -1,3 +1,4 @@
+import {parkArt,parkFront} from 'tide/park-art.js';
 import {buildKeep} from 'tide/keep-art.js';
 import {installDistrict} from 'tide/district-kit.js';
 import {halo} from 'tide/yard.js';
@@ -80,12 +81,14 @@ export function buildCrossroads(scene,a){
   const label=lettering(materials,hotel);
   const k=workshop(scene,materials,label),light=worldLight(scene,a,k,materials);
   const furnish=interior(k,light,hotel),context={scene,a,k,light,furnish,materials};
-  const update=mapLife(context);
+  const park=a.id==='evergreen'||a.id==='eden';
+  const update=park?parkArt(context):mapLife(context);
   let hall;
-  if(hotel||a.id==='ashfield'){
+  if(park||hotel||a.id==='ashfield'){
     for(const h of a.houses){
       annexArchitecture(k,a,h,light);
       installDistrict(k,a,h);
+      if(park)parkFront(context,h);
       structure(k,a,h,light,furnish);
     }
   }else{

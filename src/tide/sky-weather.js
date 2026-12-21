@@ -5,6 +5,8 @@ import {scan,seed} from 'tide/scenery.js';
 
 const profiles={
   fortress:  {moon:true,sun:0xb0dcff,str:.8,dir:[-34,39,-68],upper:0x9dcdf7,bounce:0x70758a,ambient:.52,haze:0x21374c,mist:.0162,top:0x060e21,glint:0xb6dfff},
+  evergreen: {sun:0xffb788,str:2.43,dir:[-52,23,-37],upper:0xbbceff,bounce:0x9eacc6,ambient:1.22,haze:0xadbcd5,mist:.009,top:0x455b91,glint:0xffb670},
+  eden:      {sun:0xffedbe,str:3.12,dir:[49,68,18],upper:0xb6eafa,bounce:0xb2b582,ambient:1.75,haze:0xdeecd4,mist:.008,top:0x60acd2,glint:0xffe3a0},
   ashfield:  {sun:0xffe0ad,str:3.44,dir:[52,52,34],upper:0xb6dbff,bounce:0xb19571,ambient:1.68,haze:0xd8c9af,mist:.010,top:0x72a5ca,glint:0xffcd82},
   town:      {sun:0xffb979,str:4.59,dir:[-35,29,-69],upper:0xb6ceff,bounce:0xc18463,ambient:1.84,haze:0xe8b08d,mist:.0126,top:0x5c627e,glint:0xff692b},
   pier:      {sun:0xd5ebff,str:3.18,dir:[-41,71,13],upper:0xb8d2f7,bounce:0x799597,ambient:1.77,haze:0x91b6cb,mist:.012,top:0x335f84,glint:0xcef8ff},
@@ -189,7 +191,9 @@ export function climate(scene,arena,sun,hemi){
       return;
     }
     const whiteout=state.pressure?.twist==='Whiteout';
-    cold=T.MathUtils.damp(cold,+whiteout,1.5,dt);
+    const ski=arena.id==='evergreen';
+    const gust=ski?T.MathUtils.smoothstep(11-Math.abs(state.age%76-53),0,7):0;
+    cold=T.MathUtils.damp(cold,whiteout?1:gust,1.5,dt);
     let density=profile.mist;
     if(arena.id==='blackwater'){
       const beacons=Math.min(3,Math.max(op.beacons||0,0));
@@ -205,7 +209,7 @@ export function climate(scene,arena,sun,hemi){
     weather.detail.value=mode;
     if(mist)mist.visible=mode>=2;
     sun.intensity=profile.str*(1-.52*cold);
-    storm(t,mode,inside,ctrl,cold,renderer);
+    storm(t,mode,inside,ctrl,ski?.23+.77*cold:cold,renderer);
   }
   return {sky,advance};
 }

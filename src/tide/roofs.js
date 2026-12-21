@@ -10,7 +10,14 @@ function equipment(id,h,roof){
       climb:height<=3.3&&Math.min(s,t)>=.8});
   }
   // Match the roof silhouettes baked into facades.js and landmarks.js.
-  if(id==='ashfield'){
+  if(id==='evergreen'){
+    unit(0,0,w*.61,d*.72,2.78);
+    parts[0].slope='x';
+    unit(h.sx*w*.37,h.sz*d*.17,1.3,1.45,4.4);
+  }else if(id==='eden'){
+    unit(0,0,w*.68,d*.67,2.68);
+    parts[0].slope='x';parts[0].profile='vault';
+  }else if(id==='ashfield'){
     // A low gable and chimney leave the full eaves walkable.
     const wide=h.style%3===1;
     unit(0,0,wide?w*.64:w*.47,wide?d*.44:d*.66,wide?2.41:2.75);

@@ -858,6 +858,7 @@ export function createGear(){
   // Keep local light sources in the same colour family as the district.
   // Indoors, fade the sky contribution softly across the doorway.
   const lightPalette={
+    eden:[0xffebc3,0xa9d2c3,0xffc082,1.06],evergreen:[0xffd2a4,0x8cb4ed,0xff9f59,.92],
     town:[0xffcd96,0xc5d8ff,0xff995a,1.06],ashfield:[0xffead6,0xbdd8f8,0xffc287,1],
     pier:[0xe5f4ff,0xc3dbf9,0xb7d5df,.93],blackwater:[0xffedc9,0x9bdbdc,0xd8b675,.81],
     vesper:[0xffdcb2,0xa1c8ed,0xff9659,.79],fortress:[0xffecd5,0xa3c0dc,0xffbb82,.84]

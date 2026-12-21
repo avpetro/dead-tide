@@ -1,5 +1,5 @@
 // Blender's bark and boughs remain separate, so only the leaf tips sway.
-// The same atlas and painted vertices are used on all five maps.
+// The same atlas and painted vertices are used on all outdoor maps.
 import * as T from 'three';
 import {districtMesh} from 'tide/sculpt.js';
 import {leafAtlas} from 'tide/leaf-atlas.js';

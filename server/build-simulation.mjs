@@ -20,7 +20,7 @@ modules.link="import {queueInput} from 'tide/controls.js';\nimport {clamp} from 
 modules['tide/trail.js']=between('tide/trail.js','import {','const book=');
 
 // Defer map construction until the first room on that map. The browser
-// eagerly builds all five maps for its menu. A Worker has no map menu.
+// eagerly builds all districts for its menu. A Worker has no map menu.
 const maps=between('tide/shared.js','export const arenas=', 'export const arenaFor=');
 const factories=maps.replace('export const arenas=', 'const factories=').replaceAll(':arena(',':()=>arena(');
 modules['tide/shared.js']=modules['tide/shared.js'].replace(maps,factories+`
@@ -71,7 +71,7 @@ for(const [id,fields] of Object.entries(outputs)){
 const raw=source.join('\n')+'\n';
 const {Match}=await import('data:text/javascript;base64,'+Buffer.from(raw).toString('base64'));
 const tables=new Map();
-for(const map of ['ashfield','vesper','town','pier','blackwater','fortress']){
+for(const map of ['ashfield','vesper','town','pier','blackwater','evergreen','eden','fortress']){
   const game=new Match('ABC234',false,map,false,4);
   const {ground,below,upper}=game.route.planes;
   for(const plane of new Set([ground,below,...upper.values()])){

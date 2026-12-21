@@ -3,6 +3,19 @@ import {dist,clear,sameLevel,arenaFor} from 'tide/shared.js';
 // The simulation sends four bits and the next lead. The artwork, coordinates
 // and story live in the client, so a packet never supplies a journal entry.
 const records={
+  evergreen:{title:'Last chair',notes:[
+    ['Boot room','A lift pass stamped 17 times today. The mountain closed at noon.'],
+    ['First aid','Patrol brought down a man with no boots. By the time they opened the sled, all they found was snow.'],
+    ['Wax shed','Two left boots, both tagged Room 9. The soles match the tracks under the cable.'],
+    ['Summit Lodge','The key turns. Behind the door, someone is stamping the snow off their feet.']
+  ]},
+  eden:{title:'Under glass',notes:[
+    ['Seed bank','The envelope is moving. Inside I find a single folded wing.'],
+    ['Potting room','Someone crossed out the column for sunlight and wrote “pulse”.'],
+    ['Hatching room','Every cocoon split at once, the minute the sprinklers came on.'],
+    ['Butterfly House','The pattern on the wings is a fingerprint. I put my thumb beside it. A perfect match.']
+  ]},
+
   ashfield:{title:'The empty bus',notes:[
     ['Pump access','The school pass is still dry. The name beneath the plastic is mine.'],
     ['East culvert','Route 6 went down Juniper at 08:10. It came back eight minutes later with every window painted black.'],

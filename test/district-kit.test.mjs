@@ -114,5 +114,5 @@ test('distinct facade silhouettes fit their solid bays and leave the climb path 
       }
     }
   }
-  assert.equal(identities.size,23);
+  assert.equal(identities.size,31);
 });

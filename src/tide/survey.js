@@ -6,6 +6,14 @@ import {starts} from 'tide/shared.js';
 import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
+  evergreen:{
+    '1F':['Base station','Use E by the chairs at the two ends of the run. You can shoot from the lift, even during a snow squall.'],
+    '2F':['Patrol lookout','Check the prints in fresh snow to find the horde. Overlook the piste from Ski Patrol or Summit Lodge.']
+  },
+  eden:{
+    '1F':['Palm Court','Side panes shatter when the infected hit them. Keep a second route clear through the beds.'],
+    '2F':['Canopy paths','Cross above the trees between the galleries. Each bridge relies on both buildings staying up.']
+  },
   fortress:{
     '1F':['Generator hall','Hold E at a wheel to raise a drawbridge. Press K to reinforce it. The supply radio is on the south side of the stairs.'],
     '2F':['Gallery','Jump the stair rail with Space. K boards windows. Take the northeast hatch to the roof.'],

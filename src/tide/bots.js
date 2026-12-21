@@ -72,7 +72,7 @@ function assignment(g,p,all){
     if(g.arena.id!=='fortress'){
       let job,score=35;
       for(const [j,b] of g.arena.bars.entries()){
-        if(b.disabled||b.gate!=null||g.bars[j]>=100||claimed('bar'+j)||g.age-g.lastHit[j]<.75)continue;
+        if(b.disabled||b.glass||b.gate!=null||g.bars[j]>=100||claimed('bar'+j)||g.age-g.lastHit[j]<.75)continue;
         const d=dist(p,b);
         if(d>=score||!Number.isFinite(d))continue;
         const side=b.w<b.d?Math.sign(p.x-b.x)||1:0;

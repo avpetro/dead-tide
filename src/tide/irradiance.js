@@ -4,6 +4,7 @@
 const N=192,L=108,S=L/N,M=N*N;
 const limit=x=>Math.min(1,Math.max(0,x));
 const pigment={
+  evergreen:[.76,.84,1],eden:[.63,.84,.53],
   ashfield:[.82,.78,.62],vesper:[.88,.52,.24],
   town:[.97,.65,.43],pier:[.48,.73,.89],blackwater:[.88,.7,.44]
 };

@@ -406,6 +406,7 @@ export function feedback(e,p,s,me=p){
   if(e.type==='wood'){
     const b=district(s.map,s.ruins).bars[e.bar];
     if(b?.openInitially&&s.map==='fortress')gateFeedback(e,b,p,s,pan);
+    else if(b?.glass&&e.broken&&dist(p,b)<38)sound('glass',1-dist(p,b)/40,pan(b));
     else if(b&&dist(p,b)<24)sound(e.broken?'collapse':'plank',clamp(1-dist(p,b)/26,.12,1)*(e.broken?1:.87),pan(b))
   }
   if(e.type==='wave')warnWave(e.wave);
@@ -482,8 +483,8 @@ function observerStrip(s,me,p,clip,board){
 }
 // Resolve material once per stride. Later strips cover earlier ones in the
 // scenery pass, while a roof or raised platform owns its own surface.
-const groundType={ashfield:'grass',vesper:'tile',town:'tile',pier:'gravel',blackwater:'water'};
-const floorType={boardwalk:'wood',brick:'tile',rail:'metal',road:'stone'};
+const groundType={evergreen:'snow',eden:'grass',ashfield:'grass',vesper:'tile',town:'tile',pier:'gravel',blackwater:'water'};
+const floorType={piste:'snow',planks:'wood',ice:'tile',mosaic:'tile',limestone:'stone',boardwalk:'wood',brick:'tile',rail:'metal',road:'stone'};
 export function stepMaterial(a,p,house,span,roof,wing,atHall){
   if(p.floor<0){
     const wet=a.id==='blackwater'||a.id==='ashfield'&&p.floor===-4&&(
@@ -506,7 +507,7 @@ export function stepMaterial(a,p,house,span,roof,wing,atHall){
     if(['crate','bench','market','counter'].includes(b?.detail))return 'wood';
     return 'metal';
   }
-  if(atHall&&a.id!=='vesper')return a.id==='blackwater'?'wood':'stone';
+  if(atHall&&a.id!=='vesper')return a.id==='blackwater'||a.id==='evergreen'?'wood':'stone';
   for(let i=a.strips.length-1;i>=0;i--){
     const q=a.strips[i];
     if(inside(p,q)&&!(a.id==='fortress'&&q.kind==='moat'))return floorType[q.detail]||q.detail;
@@ -682,7 +683,7 @@ export function hud(dt,s,p,i,solo,collisions){
   set('upgrade',spec.special?'<span>SLOT 3  •  '+keyLabel('B')+'  •  SUPPLIES</span>':forgeCosts.map((_,j)=>'<i class="'+(j<clip.level?'full':'')+'"></i>').join('')+
     '<span>'+(price?'LV '+clip.level+'   •   $'+price.toLocaleString()+'   •   '+keyLabel('B')+'  '+(s.keep?'Radio':'Trader'):'MAX LEVEL')+'</span>');
   }
-  $('stride').textContent=p.vault?.climb?'Climbing':p.vault?'Vaulting':p.speed>6.8&&p.hp?'» Sprint':'';
+  $('stride').textContent=p.vault?.lift?'Chairlift':p.vault?.climb?'Climbing':p.vault?'Vaulting':p.speed>6.8&&p.hp?'» Sprint':'';
   const hop=p.y<.05&&traversalPlan(p,-Math.sin(i.yaw),-Math.cos(i.yaw),collisions);
   const st=nearby(p,s.players,a,s.bars,collisions);
   $('prompt').dataset.kind=st?.id||'';
@@ -699,7 +700,7 @@ export function hud(dt,s,p,i,solo,collisions){
   else if(hop?.climb){
     const surface=hop.climb==='ladder'&&hop.top===3.8?'down to 2F':({ladder:'roof ladder',wing:'annex roof',window:'through window',ridge:'roof ridge',equipment:'roof unit',service:'service deck',market:'market stall',rubble:'rubble',bin:'container',crate:'crate',catch:'crate',van:'van',drum:'drums',pump:'pump',switchgear:'switchgear'})[hop.climb]||hop.climb;
     hint=(hop.climb==='ladder'&&hop.top>p.floor?'<kbd>W</kbd> or ':'')+'<kbd>Space</kbd>Climb '+surface;$('prompt').dataset.kind='vault';
-    if(st&&st.id!=='repair'&&st.id!=='gate')hint+='   ·   E '+(st.id==='forge'?'Upgrade':st.id==='ammo'?'Refill':st.id==='alarm'?st.name:guns[st.id].name);
+    if(st&&st.id!=='repair'&&st.id!=='gate')hint+='   ·   E '+(st.id==='forge'?'Upgrade':st.id==='ammo'?'Refill':st.id==='alarm'||st.id==='chair'?st.name:guns[st.id].name);
   }
   else if(hop?.stair){hint='<kbd>Space</kbd>Vault stair rail';$('prompt').dataset.kind='vault'}
   else if(hop?.window){
@@ -721,6 +722,7 @@ export function hud(dt,s,p,i,solo,collisions){
     hint=p.cacheWave===s.wave+Number(s.phase==='break')?'Emergency ammo  ·  Recharges next wave':
       '<kbd>E</kbd>Emergency ammo  ·  Free<small>One reserve magazine per slot  ·  Once per wave</small>';
   }
+  else if(st?.id==='chair')hint='<kbd>E</kbd>'+st.name+'  ·  Shoot while riding';
   else if(st&&st.id!=='gate')hint='<kbd>E</kbd>'+(st.id==='ammo'?'Refill slots 1 and 2  /  $'+st.cost:
     guns[st.id].name+'  /  '+(st.cost?'$'+st.cost:'Owned')+'<small>Replaces '+guns[p.loadout[(p.primarySlot||1)-1].id].name+' in slot '+(p.primarySlot||1)+'  ·  Q to switch slots</small>');
   else if(hop)hint='<kbd>Space</kbd>Vault barricade';

@@ -27,7 +27,7 @@ function place(p,q,dist=12){
 const act=(g,p,i)=>g.act(p,{yaw:p.yaw,pitch:p.pitch,...i});
 const mount=(g,p)=>act(g,p,{item:'post'});
 test('every house has a window minigun and a roof post with clear outdoor views',()=>{
-  for(const map of ['ashfield','pier','town','vesper','blackwater']){
+  for(const map of ['ashfield','pier','town','vesper','blackwater','evergreen','eden']){
     const {g,p}=setup(map);
     const network=posts(map);
     assert.deepEqual(network.slice(0,4).map(q=>q.kind),['arc','arc','bell','bell']);

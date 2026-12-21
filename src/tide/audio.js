@@ -480,6 +480,12 @@ function harbor() {
         air(1.98,.31,.38,461,121);
         tone(1.991,.726,.129,104,39);bell(2.054,.126,319,2.91);
       }
+    }else if(ambienceMap==='evergreen'){
+      air(0,6.4,.18,437,1020,1.2,1.6,'bandpass',1.4);
+      for(const t of [1.2,1.41,3.9,4.11])bell(t,.094,174,1.23);
+    }else if(ambienceMap==='eden'){
+      air(0,4.8,.1,3100,1750,1.29,1.3,'bandpass',1.2);
+      for(const t of [.34,.6,.79,2.4,2.56])tone(t,.16,.025,1750,random(2000,3100),'sine',.036);
     }else if(ambienceMap==='ashfield'){
       if(ambienceZone==='indoors'){
         for(const t of [0,.717,2.26]){
@@ -1012,6 +1018,14 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       air(.022,.245,.33,1170,216,.74,.007);
       break;
     }
+
+    case 'glass':
+      air(0,.57,.52,5620,1400,1.3);
+      for(let i=0;i<13;i++){
+        const f=random(1400,5900);
+        tone(random(.01,.46),.17,.046,f,f*.82);
+      }
+      break;
     case 'plank':
     case 'collapse':
     case 'mend':
@@ -1069,7 +1083,7 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     case 'step': {
       // The same four low-latency recordings supply the weight of a stride.
       // Surface details sit above them, with a quieter sole on carpet or turf.
-      const soft=character==='carpet'||character==='grass';
+      const soft=character==='snow'||character==='carpet'||character==='grass';
       const sole=soft?filter(bus,'lowpass',character==='grass'?2150:1050,.69):bus;
       const played=sample(type,sole,soft?.178:.235,random(.88,1.08));
       if(character==='wood'){
@@ -1084,6 +1098,9 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
       }else if(character==='grass'||character==='carpet'){
         air(0,.188,.25,944,270,.75,.006);
         if(character==='grass')air(.028,.16,.128,3370,905,.63,.019);
+      }else if(character==='snow'){
+        air(0,.26,.26,1240,290,.8,.016);
+        for(const at of [.012,.055,.097])air(at,.094,.098,random(2160,3280),1120,.88);
       }else if(character==='gravel'){
         for(const at of [0,.019,.051,.084])air(at,.063,.169,random(2260,4930),1210,.87);
       }

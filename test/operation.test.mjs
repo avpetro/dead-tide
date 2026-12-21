@@ -12,8 +12,9 @@ function open(map,size=1,settings={}){
 // Weekly rooms retain landmark contracts. Pin the calendar to the matching
 // district so this always exercises the server's real preset validator.
 function openWeekly(t,map){
-  const event=[0,-1,-2,-3,-4].map(i=>weekly(i)).find(w=>w.map===map);
-  t.mock.timers.enable({apis:['Date'],now:Date.parse(event.id)});
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2027,2,1)});
+  const event=Array.from({length:7},(_,i)=>weekly(-i)).find(w=>w.map===map);
+  t.mock.timers.setTime(Date.parse(event.id));
   return open(map,2,{weekly:event.id});
 }
 function step(g,t){for(let i=0;i<Math.ceil(t/DT);i++)g.step()}
@@ -23,7 +24,7 @@ function prepare(g,n){
   g.startWave(g.players.size);g.next=1000;g.step();
   assert.equal(g.state().operation.status,'active');
 }
-for(const id of ['ashfield','vesper','town','pier','blackwater']){
+for(const id of ['ashfield','vesper','town','pier','blackwater','evergreen','eden']){
   test(id+' weekly contracts reward the squad once and the final transport can be boarded',t=>{
     const g=openWeekly(t,id),p=g.players.get('slot0'),other=g.players.get('slot1');
     const mission=g.arena.mission;

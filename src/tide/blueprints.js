@@ -1,5 +1,6 @@
 // Authored in metres. Each floor plan has a single physical source for rendering,
 // compass, collision, navigation, objectives and the director's actual entrances.
+import {evergreen,eden} from 'tide/park-plans.js';
 import {groundPlan,annex} from 'tide/places.js';
 import {keepPlan} from 'tide/keep-plan.js';
 import {placeHall} from 'tide/sites.js';
@@ -459,6 +460,14 @@ function blackwater({a,house,structure,prop,boards,strip,mission,service,basin})
 // of the 1921 Ambassador Hotel plan, with independent game dimensions.
 // [house, doorway, room, frontage, projection, offset, side exit, height].
 const extensions={
+  evergreen:[
+    [0,0,'Boot room',7.3,4.2,0,1],[1,2,'First aid',6.2,4.2,0,-1],
+    [2,0,'Wax shed',6.2,4.2,0,1],[3,0,'Coffee window',6.2,4.2,0,1]
+  ],
+  eden:[
+    [0,0,'Seed bank',6.2,3.4,0,1],[1,2,'Potting room',6.2,3.4,0,-1],
+    [2,0,'Hatching room',6.2,3.4,0,1],[3,0,'Pump room',6.2,3.4,0,1]
+  ],
   ashfield:[
     [0,2,'Potting shed',6.2,5.1,-1.3,-1,2.72],
     [1,2,'Music room',6.2,6.7,-1.3,1],[1,3,'Sunroom',11.4,3.4,-2.8,-1,2.76],
@@ -495,9 +504,11 @@ const extensions={
 export function blueprint(id){
   if(id==='fortress')return keepPlan();
   const plan=draftingTable(id);
-  ({ashfield,vesper,town,pier,blackwater})[id](plan);
+  ({ashfield,vesper,town,pier,blackwater,evergreen,eden})[id](plan);
   for(const spec of extensions[id])annex(plan.a,...spec);
-  const street=id==='ashfield'?[[0,0,'School pass'],[3,0,'Route ledger'],[4,0,'Cassette tape']]:
+  const street=id==='evergreen'?[[0,0,'Lift pass'],[1,0,'Incident report'],[2,0,'Boot tag']]:
+    id==='eden'?[[0,0,'Seed packet'],[1,0,'Growth chart'],[2,0,'Empty cocoon']]:
+    id==='ashfield'?[[0,0,'School pass'],[3,0,'Route ledger'],[4,0,'Cassette tape']]:
     id==='pier'?[[3,1,'Tide gauge'],[1,0,'Captain’s log'],[0,0,'Diver’s watch']]:[];
   plan.a.streetFinds=street.map(([i,j,name])=>{
     const wing=plan.a.houses[i].wings[j];

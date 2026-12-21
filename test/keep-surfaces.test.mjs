@@ -52,13 +52,13 @@ test('the old radio area and east aisle have no leftover freestanding walls or h
   }
 });
 
-test('downstairs partitions, headers and stair enclosures stay inside the slab in all five districts',t=>{
+test('downstairs partitions, headers and stair enclosures stay inside the slab in all seven districts',t=>{
   // Only mesh depths matter here. Let the sign and brick painters run without a GPU.
   const brush=new Proxy({createImageData:()=>({data:[]})},{get:(o,k)=>o[k]??(()=>brush)});
   globalThis.document={createElement:()=>({getContext:()=>brush})};
   t.after(()=>{delete globalThis.document});
   const ray=new T.Raycaster();
-  for(const district of ['ashfield','vesper','pier','town','blackwater']){
+  for(const district of ['ashfield','vesper','pier','town','blackwater','evergreen','eden']){
     const a=arenas[district],scene=new T.Scene();
     if(district==='ashfield'||district==='vesper'){
       const k=workshop(scene,{all:new Proxy({},{get:()=>material})},()=>[0,0,1,1]);

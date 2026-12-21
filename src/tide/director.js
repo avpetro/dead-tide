@@ -7,6 +7,8 @@ const maps=new WeakMap();
 const compass=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const styles={
   fortress:{gate:'treeline',depth:1.8},
+  evergreen:{gate:'ski trail',grate:'hatch',depth:4.5},
+  eden:{gate:'garden gate',grate:'grate',depth:3.7},
   ashfield:{gate:'roadblock',grate:'drain',depth:5.75},
   vesper:{gate:'lift',grate:'service hatch',depth:4.64},
   pier:{gate:'quay',grate:'drain',depth:6.3},

@@ -446,6 +446,7 @@ export function buildStations(scene,blocks,stations,alarm,dressProp){
   const base=footings(m),levels=Array.from({length:5},(_,i)=>barrier(m,i)),fragments=debris(root);
   const bridge=makeDrawbridges(root,Assembly,m,dressProp);
   const walls=blocks.filter(b=>b.kind==='barricade').map(b=>{
+    if(b.glass)return {b,update:()=>{}}; // Glass and its shards belong to Palm Court.
     if(b.openInitially)return {b,update:bridge(b)};
     const holder=base.clone();
     holder.scale.set(Math.max(b.w,b.d)/3.8,1,Math.min(b.w,b.d)/.78);holder.position.set(b.x,0,b.z);holder.rotation.y=b.w<b.d?H:0;root.add(holder);

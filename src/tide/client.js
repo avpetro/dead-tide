@@ -92,8 +92,8 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v2.9 • '+arena.name;
-  $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
+  document.title='Dead Tide v2.10 • '+arena.name;
+  $('zone').textContent=arena.id==='evergreen'?'Summit Lodge  /  Dusk':arena.id==='eden'?'Palm Court  /  Afternoon':arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
   $('modehint').textContent='$'+startingCredits(hunt,arena.id).toLocaleString('en-US')+'   ·   '+(hunt?'Defeat a rotating boss.':
@@ -150,7 +150,7 @@ showSelection();
 $('sound').onclick=()=>{volume=volume?0:+saved('lastVolume',.6)||.6;if(volume)save('lastVolume',volume);save('volume',volume);toggleAudio();sound('click')};
 const studio=finishStudio({initial:saved('finish','field'),set:id=>save('finish',id),ready:()=>!opening&&!live&&!socket,audio:toggleAudio,volume:()=>volume});
 $('fs').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{error('Fullscreen is unavailable in this window.')}};
-function updateJournal(){$('journalCount').textContent=journalCount()+'/20'}
+function updateJournal(){$('journalCount').textContent=journalCount()+'/28'}
 updateJournal();$('journal').onclick=()=>showDialog('journal');
 function showDialog(type){
   dialog.classList.toggle('journal',type==='journal');

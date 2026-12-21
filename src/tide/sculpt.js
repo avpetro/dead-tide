@@ -1,5 +1,6 @@
 // Offline, static meshes from Blender. DTM1 fields are written by blender/export.py.
 // Shared geometry is decoded once per model. Only the pose belongs to an instance.
+import {relief} from 'tide/park-reliefs.js';
 import * as T from 'three';
 
 const library=new Map(),decoded=new Map();
@@ -71,6 +72,7 @@ function decode(id) {
   return model;
 }
 export function districtMesh(id){
+  if(id.startsWith('kit-bay-')&&!library.has(id))return relief(id);
   return library.has(id)&&!library.get(id).rig.length?decode(id).geo:null;
 }
 export function bossSculpt(id,pigment){

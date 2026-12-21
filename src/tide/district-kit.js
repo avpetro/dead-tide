@@ -5,6 +5,8 @@ import {districtMesh} from 'tide/sculpt.js';
 
 const iron='iron',stone='cement',brass='brass',paint='trim';
 const district={
+  evergreen:[['gable','plaster'],['flue','brick']],
+  eden:[['terminal',iron]],
   ashfield:[['gable','slate'],['flue','brick']],
   vesper:[['condenser',iron],['duct',iron]],
   town:[
@@ -31,6 +33,8 @@ const district={
 // Ashfield to Blackwater's exposed plant. A 4.6 m bay can telescope to
 // fit either side of a ladder. Its sill and head never change height.
 const bays={
+  evergreen:['summit','patrol','skis','chalet'],
+  eden:['fern','seed','wings','trellis'],
   ashfield:['oriel','fanlight','palladio','cedar','timber','oculus'],
   vesper:['sunray','lift','mirror','rose','lyre'],
   town:['clock','fish','lancet','loggia'],
@@ -39,6 +43,7 @@ const bays={
 };
 const eaves=['kingpost','gambrel','eyebrow','sawtooth','alpine','step'];
 const foundations={
+  evergreen:Array(4).fill('fieldstone'),eden:Array(4).fill('plinth'),
   ashfield:['fieldstone','plinth','fieldstone','lattice','plinth','lattice'],
   vesper:['flute','flute','flute','flute','flute'],
   town:['plinth','fieldstone','plinth','flute'],
@@ -87,11 +92,13 @@ export function districtPlan(a,h){
       Math.abs((l.x-b.x)*b.dz-(l.z-b.z)*b.dx-u)<half+.62);
   }
   const palette={
+    evergreen:[0x87543a,0xbb4634,0x597275,0x9b6042],
+    eden:[0xa8cab9,0xe4d2a9,0x94c9bd,0xa3b397],
     town:[0xffdcc4,0x87bcb2,0xbba899,0xe3d4ae],
     pier:[0xc18069,0x9bb0bc,0xe6daba,0x95b8b5],
     blackwater:[0xc89a79,0x94a396,0x9dabb4,0xadcac1]
   };
-  const finish=works?'cement':pier?'iron':style===0?'brick':style===1?'clapboard':'plaster';
+  const finish=id==='evergreen'?'clapboard':id==='eden'?'plaster':works?'cement':pier?'iron':style===0?'brick':style===1?'clapboard':'plaster';
   for(const b of h.pieces){
     if(b.wing!=null||!['wall','sill','lintel'].includes(b.kind)||b.rail)continue;
     const w=b.dx?b.d:b.w;
@@ -165,7 +172,7 @@ export function districtPlan(a,h){
     const bay=availableBay(roof,face,h.d-1.12,preferred,[8.62,7.96,8.41,6.77,9.2,7.48][style]);
     if(bay&&bay.w>3.3)attach(face,'gable-'+eaves[style],bay.u,7.732,.034,bay.w/8,1,1,'clapboard');
   }
-  const roofTypes=house||hotel?district[id]:district[id][style];
+  const roofTypes=house||hotel||id==='evergreen'||id==='eden'?district[id]:district[id][style];
   roof.cover.filter(b=>b.kind==='equipment').forEach((b,i)=>{
     const [part,mat]=roofTypes[i],turn=b.slope==='z';
     items.push([part,b.x,b.bottom,b.z,turn?b.d:b.w,b.h,turn?b.w:b.d,turn?Math.PI/2:0,mat,0xffffff]);

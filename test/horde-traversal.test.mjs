@@ -37,7 +37,7 @@ function chase(g,from,to,id=1){
   return {wall,crossings,peak};
 }
 
-for(const map of ['ashfield','town','vesper','pier','blackwater']){
+for(const map of ['ashfield','town','vesper','pier','blackwater','evergreen','eden']){
   test(map+' runners reach every deck, climb outside the ladder lanes and drop back down',()=>{
     const g=new Match('TESTME',true,map),a=g.arena;
     const start={x:a.starts[0][0],z:a.starts[0][1],floor:0};

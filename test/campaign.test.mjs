@@ -11,7 +11,7 @@ function squad(map='ashfield',size=1,options={},hunt=false){
 }
 
 test('every district has eight escalating waves, two forecasts and a final pickup',()=>{
-  for(const map of ['ashfield','pier','town','blackwater','vesper']){
+  for(const map of ['ashfield','pier','town','blackwater','vesper','evergreen','eden']){
     const g=squad(map);
     const names=new Set(),twists=new Set(),forecast=[],bosses=[];
     let previous=0;

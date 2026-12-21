@@ -20,7 +20,7 @@ function clear(g){
   g.foes=[];g.left=0;g.step();
 }
 
-for(const map of ['ashfield','vesper','town','pier','blackwater']){
+for(const map of ['ashfield','vesper','town','pier','blackwater','evergreen','eden']){
   test(map+' previews every building, supplies it indoors and pays only on a complete hold',()=>{
     const g=open(map,2,{endless:true}),[a,b]=g.players.values(),names=new Set();
     for(let i=0;i<g.arena.houses.length;i++){

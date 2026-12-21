@@ -69,10 +69,10 @@ export function paving(k,a){
   const town=a.id==='town',pier=a.id==='pier';
   let number=0;
   for(const [index,b] of a.strips.entries()){
-    const rug=b.detail==='carpet',timber=b.detail==='boardwalk';
-    if(b.detail!=='road'&&!rug&&!timber)continue;
+    const rug=b.detail==='carpet',timber=b.detail==='boardwalk'||b.detail==='planks';
+    if(b.detail!=='road'&&b.detail!=='limestone'&&!rug&&!timber)continue;
     const across=b.w>b.d,span=across?b.w:b.d,half=(across?b.d:b.w)/2;
-    const width=rug?.44:timber?.37:town?1.41:pier?1.02:1.62;
+    const width=rug?.44:timber?.37:b.detail==='limestone'?.62:town?1.41:pier?1.02:1.62;
     const blockers=[...fixed,...laid,...a.strips.filter((s,i)=>i!==index&&
       (rug||timber?i>index:s.detail!=='grass'))];
     for(const side of [-1,1]){
@@ -103,7 +103,7 @@ export function paving(k,a){
         for(let i=0;i<n;i++){
           const u=left+(i+.5)*step,dx=across?u:x,dz=across?z:u;
           if(rug)k.put(mesh('brass'),dx,0,dz,.58,1,width,0xffe4b7,'brass',yaw);
-          else if(timber)k.put(mesh('timber'),dx,.011,dz,step,1,width,0xe8e3cf,'board',yaw);
+          else if(timber)k.put(mesh('timber'),dx,.011,dz,step,1,width,0xe8e3cf,b.detail==='planks'?'clapboard':'board',yaw);
           else{
             const key=number%11===5?'grate':town?'stone':'curb';
             k.put(mesh(key),dx,-.006,dz,step,1,width,warm[number%4],'cement',yaw);

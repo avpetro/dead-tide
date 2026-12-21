@@ -53,14 +53,14 @@ export function resort(ctx){
   };
 }
 
-export function skybridge({scene,k,light},b){
+export function skybridge({scene,k,light},b,runner='carpet'){
   const {box,ring,cyl,sign,at,rod}=k;
   const first=scene.children.length;
   const w=b.w,d=b.d;
   at(b.x,3.8,b.z,0,()=>{
     box(0,-.112,0,w+.223,.224,d,wood,'wainscot');
     box(0,-.238,0,w+.278,.056,d,marble,'marble');
-    box(0,.004,0,w*.68,.01,d,ivory,'carpet');
+    box(0,.004,0,w*.68,.01,d,ivory,runner);
     for(const side of two){
       const u=side*w/2;
       box(u,-.044,0,.218,.074,d,bronze,'brass');

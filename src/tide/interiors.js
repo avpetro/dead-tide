@@ -205,6 +205,21 @@ export function interior(k,light,hotel){
         lamp(long*.34,1.214,0,1.22);
         break;
       }
+      case 'rack':case 'hose':{
+        for(const j of [-1,1])box(j*(long*.5-.07),.9,0,.11,1.8,short,old,'trim');
+        for(const y of [.14,.94,1.76])box(0,y,0,long,.105,short,wood,'wood');
+        if(detail==='hose'){
+          for(let i=0;i<4;i++)for(let j=0;j<3;j++)ring(-1.17+.78*i,.52,j*.13,.28,.067,0x436641,'trim');
+          for(let i=0;i<7;i++)cyl(-1.31+i*.431,1.21,.14,.131,.42,0xa34429,'plaster',9,1.37);
+        }else for(let i=0;i<6;i++){
+          const x=(i-2.5)*.443;
+          for(const y of [.44,1.24]){
+            box(x,y,0,.39,.49,.78,old,'leather');
+            box(x,y,.389,.24,.07,.015,i%2?honey:ivory,'paint');
+          }
+        }
+        break;
+      }
       case 'dinner':{
         cyl(0,.49,0,.34,.89,old,'trim',12,.41);
         cyl(0,.93,0,.756,.11,wood,'trim',24);

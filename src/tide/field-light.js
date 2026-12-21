@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-// All six arenas share the same HDR lighting probe.
+// All arenas share the same HDR lighting probe.
 let environment;
 export function environmentLight(scene){
   if(!globalThis.window?.arenaLight)return;

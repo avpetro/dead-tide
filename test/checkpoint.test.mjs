@@ -43,7 +43,7 @@ function comparePlay(g,next,ticks=20){
   }
 }
 
-for(const [i,map] of ['town','pier','fortress','blackwater','ashfield','vesper'].entries()){
+for(const [i,map] of ['town','pier','fortress','blackwater','ashfield','vesper','evergreen','eden'].entries()){
   test('boss, vitals and loadout survive a room restart in '+map,()=>{
     const g=squad(map),p=g.players.get('p0');
     g.wave=[3,5,8][i%3]-1;g.startWave(2);

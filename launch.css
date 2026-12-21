@@ -1,11 +1,13 @@
 :root{--art-pier:url(data:image/webp;base64,{{assets/menu/pier.webp}});
 --art-blackwater:url(data:image/webp;base64,{{assets/menu/blackwater.webp}});
 --art-town:url(data:image/webp;base64,{{assets/menu/town.webp}});
+--art-evergreen:url(data:image/webp;base64,{{assets/menu/evergreen.webp}});
+--art-eden:url(data:image/webp;base64,{{assets/menu/eden.webp}});
 --art-ashfield:url(data:image/webp;base64,{{assets/menu/ashfield.webp}});
 --art-vesper:url(data:image/webp;base64,{{assets/menu/vesper.webp}});
 --art-fortress:url(data:image/jpeg;base64,{{assets/menu/fortress.jpg}})}
-/* A single full-bleed cover for the title. The gallery reuses the same six
-   embedded paintings at card size and in the selected backdrop. */
+/* A single full-bleed cover for the title. The gallery reuses the embedded
+   artwork at card size and in the selected backdrop. */
 #shell.dt-front:not(.inplay) #art{height:100%}
 #shell.dt-front:not(.inplay):has(#home:not([hidden])):is([data-stage=title],[data-stage=coop]) #art{
   background-image:linear-gradient(90deg,#030a0ddd,#030a0d50 39%,transparent 72%),var(--art-pier);
@@ -49,7 +51,7 @@
 .dt-map-head,.dt-route{display:flex;align-items:center}
 .dt-route{gap:18px}
 #dt-path{font:13px/1 Mono;text-transform:uppercase;letter-spacing:2px;color:var(--lit);border-left:1px solid var(--line);padding-left:18px}
-#dt-grid{display:grid;position:relative;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(clamp(131px,min(14.8vw,23vh),365px),1fr);
+#dt-grid{display:grid;position:relative;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(86px,1fr);
   gap:clamp(6px,.75vw,16px);max-height:60vh;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;flex:1}
 #dt-grid button{
   position:relative;isolation:isolate;overflow:hidden;text-transform:uppercase;text-align:left;
@@ -127,7 +129,7 @@
 #shell.dt-front.busy .dt-deck,#shell.dt-front.busy .dt-play{pointer-events:none;opacity:.6}
 @media(max-width:1150px){
  .dt-brief .dt-front-tabs svg{display:none}
- #dt-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(clamp(96px,16.3vh,195px),1fr)}
+ #dt-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(84px,1fr)}
  #shell.dt-front .location span,#shell.dt-front .location em{display:none}
 }
 @media(max-height:800px){

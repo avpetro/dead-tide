@@ -1,6 +1,8 @@
 # Dead Tide · Art and audio credits
 
-Thanks to the artists and field recordists who made their work available under the [Creative Commons CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). This file covers the additions to the five districts. Earlier art, sound recordings and third-party software retain the individual credits and licenses included in the game.
+Thanks to the artists and field recordists who made their work available under the [Creative Commons CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). This file covers the shared district assets. Earlier art, sound recordings and third-party software retain the individual credits and licenses included in the game.
+
+The Evergreen Ski Resort and Eden Botanical Gardens menu images were rendered from the game. The ski lift, mountains, glasshouse, palm crowns and building reliefs use original geometry built in the game. Both districts use the shared plant and surface library, with wind, cable noise, bird calls and shattering glass synthesized in the browser.
 
 ## 3D scenery
 

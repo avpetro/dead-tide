@@ -25,6 +25,7 @@ function grateLeaf(){
 
 // Flash the fixtures already mounted on the three different gate models.
 const fixtures={
+  evergreen:[1.29,3.45,0],eden:[1.23,3.73,0],
   ashfield:[1.26,3.65,0],
   vesper:[1.21,3.49,0],
   town:[.76,2.7,2.38],

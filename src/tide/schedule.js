@@ -39,12 +39,17 @@ const rotation=[
   ['pier','Last ferry','Open the customs corridor.'],
   ['town','Night market','Carry medicine through the alleys.'],
   ['blackwater','Low visibility','Cut through the mist at the sluices.'],
-  ['vesper','Room service','Bring the hotel back online.']
+  ['vesper','Room service','Bring the hotel back online.'],
+  ['evergreen','Mountain rescue','Link the patrol radios.'],
+  ['eden','New growth','Restore the irrigation system.']
 ];
 export function weekly(offset=0){
   const k=Math.floor((Date.now()-epoch)/week)+offset;
   const id=new Date(epoch+k*week).toISOString().slice(0,10);
-  const [map,title,description]=rotation[(k%5+5)%5];
+  // Keep archived challenges on the district assigned at the time.
+  const launch=Date.UTC(2026,11,28);
+  const slot=epoch+k*week<launch?(k%5+5)%5:(k-(launch-epoch)/week+5)%rotation.length;
+  const [map,title,description]=rotation[slot];
   const difficulty=['siege','survival','siege','nightmare'][((k%4)+4)%4];
   let seed=2166136261;
   for(const c of id)seed=Math.imul(seed^c.charCodeAt(0),16777619);

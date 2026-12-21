@@ -53,7 +53,7 @@ test('bots follow, use the station stairs and roof hatch, and freeze during solo
 });
 
 test('bots follow the player on every map and help clear a wave without player input',()=>{
-  for(const map of ['fortress','town','pier','vesper','blackwater','ashfield']){
+  for(const map of ['fortress','town','pier','vesper','blackwater','ashfield','evergreen','eden']){
     const {g,p,b}=team(4,map);
     step(g,120);
     assert.ok(b.every(q=>Math.hypot(q.x-p.x,q.z-p.z)<5),map);

@@ -14,6 +14,8 @@ const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
   fortress:['Northern woods','After midnight','Start with $'+startingCredits(false,'fortress').toLocaleString('en-US')+' each. Earn cash from squad kills and wave clears.'],
+  evergreen:['Summit Lodge','Dusk','Press E at either lift station to cross the piste. Keep shooting on the ride.'],
+  eden:['Palm Court','Afternoon','Watch the side panes. Once the infected break through, the shortcut stays open.'],
   ashfield:['Porch lights','Daylight','Choose which porches to save when the cul-de-sac is overrun.'],
   vesper:['Grand ballroom','After hours','Divert hotel power to the lift, lights or shutters.'],
   town:['Fountain square','Sundown','Escort the courier across Fountain Square and along the market.'],
@@ -22,8 +24,8 @@ const labels={
 };
 const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
 let district='ashfield',protectGenerator=stored('protect-generator','1')!=='0';
-const terrain={fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
-const districtPatch={fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
+const terrain={evergreen:'Alpine',eden:'Glasshouses',fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
+const districtPatch={evergreen:'Ski patrol',eden:'Botanist',fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 const glyphs={
   rescue:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
   repair:'M21 6a6 6 0 0 1-7.8 7.8l-7 7a2.55 2.55 0 1 1-3.6-3.6l7-7A6 6 0 0 1 17.4 2.4L13 6.8l3.7 3.6Z',
@@ -257,7 +259,7 @@ function setup(options){
   };
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.9</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.10</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;

@@ -49,7 +49,7 @@ export function activateKit(g,p){
     for(const [j,b] of g.arena.bars.entries()){
       if(b.openInitially&&(!g.bars[j]||g.drawbridges[j].breach!=null))continue;
       if(b.gate!=null&&(g.op?.gates&(1<<b.gate)))continue;
-      if(b.disabled||g.bars[j]>=100||!sameLevel(p,b)||toBox(p,b)>7||
+      if(b.disabled||b.glass||g.bars[j]>=100||!sameLevel(p,b)||toBox(p,b)>7||
          !clear(p,b,0,layer(p,g.solid).filter(q=>q!==b)))continue;
       if(!g.bars[j]&&[...g.players.values(),...g.foes].some(q=>sameLevel(q,b)&&toBox(q,b)<.47))continue;
       finishRepair(g,p,j);n++;

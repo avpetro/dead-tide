@@ -7,6 +7,14 @@ const sides=[-1,1];
 // Paint, reveal, wall finish, character of the closed bays. Door and
 // window apertures always come from the active district floor plan.
 const styles={
+  evergreen:[
+    [0x965835,0x45322b,'clapboard','service'],[0xc04933,0x472722,'clapboard','laundry'],
+    [0xa77848,0x283f42,'clapboard','tools'],[0x704337,0x67382a,'clapboard','ballroom']
+  ],
+  eden:[
+    [0x94b594,0x235448,'plaster','greenhouse'],[0xe5d4a7,0x345642,'brick','tools'],
+    [0x9ecbb7,0x255046,'plaster','greenhouse'],[0x988978,0x325853,'brick','service']
+  ],
   ashfield:[
     [0xaebc9e,0x41604e,'clapboard','greenhouse'],
     [0xd2b59b,0x4d3936,'clapboard','music'],

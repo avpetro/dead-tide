@@ -1,3 +1,4 @@
+import {chairAt,ride} from 'tide/chairlift.js';
 import {blueprint} from 'tide/blueprints.js';
 import {roofHeight,survey,ladderPlan,ladderStep,platformHeight,roofSlabs} from 'tide/roofs.js';
 import {dig,depth} from 'tide/underground.js';
@@ -138,7 +139,7 @@ export function layers(all,houses,climbs,ramps,survey={}){
   all.ramps=ramps;
   all.below=all.filter(b=>b.bottom===-depth);
   all.climbs=climbs;
-  all.vaults=all.filter(b=>b.kind==='sill'||b.kind==='stairrail'||b.kind==='barricade'&&!b.openInitially);
+  all.vaults=all.filter(b=>b.kind==='sill'||b.kind==='stairrail'||b.kind==='barricade'&&!b.openInitially&&!b.glass);
 
   all.ground=all.filter(b=>!b.bottom);
   all.upper=all.filter(b=>b.bottom===storey);
@@ -371,7 +372,10 @@ export function traversalPlan(p,dx,dz,solid){
 function vaultStep(p,dt,dx,dz,speed){
   const v=p.vault,t=Math.min(v.len,v.t+dt),u=t/v.len;
   p.vx=p.vz=p.speed=p.vy=0;
-  if(v.stair){
+  if(v.lift){
+    ride(p,v,t);
+    if(t<v.len){p.vault={...v,t};return}
+  }else if(v.stair){
     stairStep(p,v,t);
     if(t<v.len){p.vault={...v,t};return}
     p.x=v.tx;p.z=v.tz;p.floor=p.y=p.vy=0;
@@ -572,7 +576,8 @@ function arena(id,name){
     starts,mission,props,strips,streetFinds:layout.streetFinds,echo:layout.echo,surfaceFind:layout.surfaceFind};
 }
 export const arenas={town:arena('town','Old Town'),pier:arena('pier','Pier 13'),blackwater:arena('blackwater','Blackwater'),
-  ashfield:arena('ashfield','Ashfield'),vesper:arena('vesper','The Vesper')};
+  ashfield:arena('ashfield','Ashfield'),vesper:arena('vesper','The Vesper'),
+  evergreen:arena('evergreen','Evergreen Ski Resort'),eden:arena('eden','Eden Botanical Gardens')};
 export const arenaFor=id=>Object.hasOwn(arenas,id)?arenas[id]:arenas.pier;
 // The journal, weekly rotation and extraction surveys enumerate districts.
 // Keep the endless arena addressable separately, and lazy on both hosts.
@@ -691,6 +696,10 @@ export function nearby(p,players,a=arenas.pier,hp,solid=solids(a,hp)){
   const near=players.find(q=>q.id!==p.id&&q.hp<=0&&sameLevel(p,q)&&dist(q,p)<2.65&&clear(p,q,0,solid));
   if(near)return {id:'revive',target:near.id,name:near.name,cost:0};
   if(p.y>1.5||p.vault)return;
+  if(a.id==='evergreen'){
+    const chair=chairAt(p);
+    if(chair)return chair;
+  }
   if(sameLevel(p,a.alarm)&&dist(p,a.alarm)<2.2&&clear(p,a.alarm,0,layer(p,solid).filter(o=>o.kind!=='alarm')))return a.alarm;
   const st=a.stations.filter(q=>sameLevel(p,q)&&dist(p,q)<2.45&&clear(p,q,0,q.id==='forge'?layer(p,solid).filter(o=>o.x!==q.x||o.z!==q.z):solid)).sort((u,v)=>dist(p,u)-dist(p,v))[0];
   if(st){
@@ -703,6 +712,6 @@ export function nearby(p,players,a=arenas.pier,hp,solid=solids(a,hp)){
   }
   if(Math.abs(p.floor)>1.25)return;
   if(a.id==='fortress')return nearbyGate(p,a,hp);
-  const bar=a.bars.findIndex((b,j)=>!b.disabled&&b.gate===undefined&&hp?.[j]<100&&toBox(p,b)<1.92&&clear(p,b,0,a.fixed));
+  const bar=a.bars.findIndex((b,j)=>!b.disabled&&!b.glass&&b.gate===undefined&&hp?.[j]<100&&toBox(p,b)<1.92&&clear(p,b,0,a.fixed));
   if(bar>=0)return {id:'repair',bar,hp:hp[bar],cost:0};
 }

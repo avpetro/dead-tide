@@ -154,7 +154,7 @@ export function createLink(){
           clearTimeout(deadline);joined=true;state.solo=false;
         }else if(state.type==='state'){
           if(!joined||!Array.isArray(state.players)||state.players.length>5||!Array.isArray(state.enemies)||state.enemies.length>MAX_HORDE)return;
-          if(!['pier','blackwater','town','ashfield','vesper','fortress'].includes(state.map)||typeof state.hunt!=='boolean')return;
+          if(!['pier','blackwater','town','ashfield','vesper','evergreen','eden','fortress'].includes(state.map)||typeof state.hunt!=='boolean')return;
           const length=arenaFor(state.map).bars.length;
           if(![state.bars,state.repair].every(v=>Array.isArray(v)&&v.length===length&&v.every(Number.isFinite)))return;
           if(Array.isArray(state.enemies[0]))state.enemies=decodeHorde(state.enemies);

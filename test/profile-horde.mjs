@@ -5,7 +5,7 @@
 import {createHash} from 'node:crypto';
 import {Match,apply} from '../server/simulation.mjs';
 
-const maps=['ashfield','pier','town','blackwater','vesper'];
+const maps=['ashfield','pier','town','blackwater','vesper','evergreen','eden'];
 const ramp=300;
 const ms=value=>value.toFixed(3);
 function describe(times){
