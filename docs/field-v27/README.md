@@ -1,6 +1,8 @@
 # Lifeline · Dead Tide v2.7
 
-[Play Blackpine County](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&v=2.7) · [Art credits](../../CREDITS.md) · [Source files and checksums](../../assets/field/manifest.json)
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
+
+[Art credits](../field-credits.md) · [Source files and checksums](../../assets/field/manifest.json)
 
 ![Relief supplies at the foot of the Millbrook skybridge](clinic27.jpg)
 

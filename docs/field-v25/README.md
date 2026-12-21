@@ -1,6 +1,6 @@
 # Blackpine field guide · v2.5 alpha
 
-[Explore Blackpine](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) · [Last Train](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=rail) · [Highwater](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=spans)
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
 
 ![County street plan, switch locations, platform and rooftop circuit](blueprint.svg)
 
@@ -28,7 +28,7 @@ Squadmates hunt, patrol and guard objectives. They can board reachable windows, 
 | **Kestrel Airfield** | **Lantern Row** |
 | ![Hangar and tower](v25-kestrel.jpg) | ![Rescue point](v25-row.jpg) |
 
-The original district layout combines the Amazon Lumberyard Bistro, AWS RoboMaker environments, scanned scenery and five models from Kenney’s Train Kit. See [credits](../../CREDITS.md) and the [field asset manifest](../../assets/field/manifest.json) for authors, source links, licenses and changes.
+The original district layout combines the Amazon Lumberyard Bistro, AWS RoboMaker environments, scanned scenery and five models from Kenney’s Train Kit. See [credits](../field-credits.md) and the [field asset manifest](../../assets/field/manifest.json) for authors, source links, licenses and changes.
 
 ## Performance checks
 

@@ -1,4 +1,3 @@
-import {expeditions,levels} from 'tide/expeditions.js';
 import {botLimit} from 'tide/bots.js';
 // Build the district picker directly from playable geometry. The same landmarks,
 // spawn coordinates and floor references appear in the full-size field atlas.
@@ -82,13 +81,7 @@ export function hordeButtons(attribute){
     (attribute==='record-horde'?'<button type="button" data-record-horde="swarm">Swarm</button>':'')+
     hordeSizes.map(size=>'<button type="button" data-'+attribute+'="'+size+'">'+size+'×</button>').join('')+'</div>';
 }
-let field=null;
-const fieldWaves={amount:5000,density:100};
-function hordePreview(values=field?fieldWaves:swarm){
-  if(field){
-    $('dt-horde-preview').textContent=values.amount.toLocaleString('en-US')+' infected · '+Math.min(values.density,values.amount)+' at once';
-    return;
-  }
+function hordePreview(values=swarm){
   if(useSwarm()){
     $('dt-horde-preview').textContent=describeSwarm(values);
     return;
@@ -105,18 +98,13 @@ function pickKit(id){
 function describe(){
   const entry=difficultyInfo[difficulty],weekly=!!challenge;
   for(const b of document.querySelectorAll('[data-expedition]'))b.setAttribute('aria-pressed',String(mode===b.dataset.expedition));
-  $('dt-wave-style').hidden=!!field;
-  const amount=$('dt-swarms').querySelector('[data-range=amount]');
-  amount.min=field?50:0;amount.max=field?50000:2000;
-  amount.previousElementSibling.previousElementSibling.textContent=field?'Total infected':'Zombies per wave';
-  $('dt-classic').checked=classic&&!field;
-  $('dt-classic-sizes').hidden=!!field||!classic;
-  $('dt-swarms').hidden=!field&&classic;
+  $('dt-classic').checked=classic;
+  $('dt-classic-sizes').hidden=!classic;
+  $('dt-swarms').hidden=classic;
   bindRanges($('dt-tier'),{difficulty},weekly,values=>{
     difficulty=values.difficulty;save('difficulty',difficulty);describe();
   });
-  bindRanges($('dt-swarms'),field?fieldWaves:swarm,!field&&(weekly||hunt||classic),values=>{
-    if(field){Object.assign(fieldWaves,values);hordePreview();return}
+  bindRanges($('dt-swarms'),swarm,weekly||hunt||classic,values=>{
     swarm=values;save('swarm',JSON.stringify(swarm));hordePreview();
   },hordePreview);
   const station=arena.id==='fortress';
@@ -141,16 +129,6 @@ function describe(){
     hunt?'Each rematch rotates the boss.':
     station?(protectGenerator?'Defend the generator.':'Keep one survivor alive.'):
     mode==='endless'?'Hold a new building each wave.':'Hold out for eight waves, then extract.';
-  $('dt-open-map').hidden=!!field;
-  $('dt-switch').hidden=!field;
-  $('dt-drop').hidden=field!=='county';
-  if(field){
-    $('dt-horde').hidden=false;$('dt-runs').hidden=true;
-    $('dt-run-desc').textContent=expeditions[field].run+' · Leaving ends your run.';
-    $('dt-tier-desc').textContent=entry[1];
-    $('dt-stats').querySelector('span').textContent='Records';
-    return;
-  }
   const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt,protectGenerator,recordSize())||{};
   p.querySelector('span').textContent=s.badges?.length?'Records · '+s.badges.length:'Records';
 }
@@ -172,7 +150,6 @@ const bots={solo:0,public:0};
 function maxBots(){return botLimit(path==='solo',arena.id,Number($('dt-capacity').value))}
 function botCount(){return Math.min(bots[path],maxBots())}
 function showBots(){
-  $('dt-switch').textContent=path==='solo'?'Play co-op →':'Solo + bots →';
   const max=maxBots(),count=botCount();
   $('dt-size').hidden=path!=='public'||arena.id==='fortress';
   for(const button of $('dt-bots').querySelectorAll('button')){
@@ -225,9 +202,7 @@ function setup(options){
   const play=document.createElement('div');
   play.className='dt-play';
   const action=(label,icon,attr,main=false)=>'<button type="button" class="action'+(main?' primary':'')+'" '+attr+'><svg aria-hidden="true"><use href="#'+icon+'"/></svg><span>'+label+'</span>'+svg('next')+'</button>';
-  play.innerHTML=action('Solo + bots','solo','data-view="solo"',true)+action('Play co-op','squad','data-view="coop"')+
-    action('Blackpine County<small>Alpha · Under construction</small>','county-icon','id="dt-county"');
-  play.querySelector('#dt-county').onclick=()=>{chooseField('county');navigate('maps','solo')};
+  play.innerHTML=action('Solo + bots','solo','data-view="solo"',true)+action('Play co-op','squad','data-view="coop"');
   mast.append(eyebrow,home.querySelector('h1'),play);
   const coop=document.createElement('section');
   coop.dataset.pane='coop';coop.className='dt-mast dt-coop';
@@ -249,21 +224,15 @@ function setup(options){
     b.addEventListener('click',()=>{if(challenge)resetWeek()});
   }
   maps.prepend(maps.querySelector('[data-map=fortress]'));
-  for(const [key,a] of Object.entries(expeditions)){
-    const b=document.createElement('button');b.type='button';b.dataset.field=key;
-    b.innerHTML='<span><small>'+a.region+' · Alpha</small><strong>'+a.name+'</strong></span>';
-    b.style.setProperty('--cover','var(--art-'+key+')');
-    b.onclick=()=>chooseField(key);maps.append(b);
-  }
   const controls=document.createElement('section');
   controls.dataset.pane='maps';controls.className='dt-deck';
   controls.innerHTML='<div class="dt-browse"><div class="dt-route">'+backButton+'<span id="dt-path"></span></div>'+
-      '<div class="dt-map-head"><h2>Choose a map</h2><button id="dt-switch" hidden></button><button type="button" id="dt-open-map">Floor plans '+svg('next')+'</button></div></div>'+
+      '<div class="dt-map-head"><h2>Choose a map</h2><button id="dt-open-map" type="button">Floor plans '+svg('next')+'</button></div></div>'+
     '<div class="dt-brief">'+
       '<div><h3 id="dt-district"></h3><p id="dt-map-intel"></p></div>'+
       '<div>'+title('01','Mode')+'<div id="dt-runs" class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>modes[id])+'</div>'+
       '<button id="dt-generator" type="button" role="switch" aria-checked="true" aria-describedby="dt-run-desc" hidden>Protect the generator<b aria-hidden="true"></b></button>'+
-      '<p id="dt-run-desc"></p><select aria-label="Starting point" id="dt-drop" hidden><option value="5">Lantern Row</option><option value="0">Hollis Farm</option><option value="1">Millbrook</option><option value="2">Kestrel Airfield</option><option value="3">Pine Ridge</option><option value="4">Ferry Market</option></select></div>'+
+      '<p id="dt-run-desc"></p></div>'+
       '<div>'+title('02','<span id="dt-caption-tier">Difficulty</span>')+'<div id="dt-tier">'+difficultySlider+'</div>'+
       '<select id="dt-weeks" hidden aria-label="Challenge week"></select><p id="dt-tier-desc"></p></div>'+
       '<div id="dt-horde">'+title('03','Horde size <label id="dt-wave-style"><input type="checkbox" id="dt-classic"> Classic</label>')+
@@ -286,10 +255,9 @@ function setup(options){
   $('dt-classic').onchange=e=>{
     classic=e.target.checked;save('classic',classic?'1':'0');describe();
   };
-  $('dt-switch').onclick=()=>path==='solo'?navigate('coop'):navigate('maps','solo');
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.8</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.9</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
@@ -330,20 +298,7 @@ function setup(options){
   });
   pickKit(kit);navigate('title');
 }
-function chooseField(key){
-  if(!Object.hasOwn(expeditions,key))return;
-  if(challenge)resetWeek();
-  field=key;hunt=false;arena={id:key,...expeditions[key]};
-  for(const b of document.querySelectorAll('[data-field],[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.field===key));
-  $('zone').textContent=arena.region+' / Alpha';
-  $('mapname').textContent=arena.name;
-  $('dt-map-intel').textContent=arena.summary;
-  $('recordtype').textContent='Build';$('best').textContent='α';
-  describe();handlers.field?.(key);
-}
 function select(next,isHunt=false){
-  field=null;
-  for(const b of document.querySelectorAll('[data-field]'))b.setAttribute('aria-pressed','false');
   if(!booted)return;
   arena=next;hunt=next.id!=='fortress'&&!!isHunt;
   if(next.id!=='fortress')district=next.id;
@@ -357,7 +312,6 @@ function select(next,isHunt=false){
   describe();
 }
 function selection(){
-  if(field)return {field,kit,bots:botCount(),difficulty:levels[Object.keys(difficultyInfo).indexOf(difficulty)],density:Math.min(fieldWaves.amount,fieldWaves.density),total:fieldWaves.amount,spawn:+$('dt-drop').value};
   return {kit,difficulty,bots:botCount(),hordeSize:useSwarm()?1:selectedHorde(),...(useSwarm()?{swarm}:{}),weekly:challenge?.id||false,seed:challenge?.seed,endless:mode==='endless'||mode==='fortress',
     ...(arena?.id==='fortress'?{protectGenerator}:{})};
 }
@@ -436,4 +390,4 @@ function openStats(){
   };
   modal.onclose=()=>modal.remove();modal.showModal();
 }
-export const front={setup,select,chooseField,selection,navigate,back,settingsLine,generatorLabel,setKit:pickKit};
+export const front={setup,select,selection,navigate,back,settingsLine,generatorLabel,setKit:pickKit};

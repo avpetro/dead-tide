@@ -7,6 +7,25 @@ export function mouseMode(saved){
   return saved==='cursor'?'cursor':'capture';
 }
 
+// The setting controls whether we request lock. The browser decides whether
+// we actually get relative input, sometimes well after the match starts.
+export function gameLook(canvas,turn){
+  const relative=mouseLook(turn),free=cursorLook(turn);
+  const captured=()=>canvas.ownerDocument.pointerLockElement===canvas;
+  function reset(){
+    relative.reset();
+    free.reset();
+  }
+  function move(e,width,height){
+    if(captured())relative.move(e);
+    else free.move(e,width,height);
+  }
+  function advance(dt){
+    if(!captured())free.advance(dt);
+  }
+  return {move,advance,reset};
+}
+
 // In a free window use the actual cursor position. No pointer lock, button
 // state or browser-provided movement deltas are required, even after firing.
 export function cursorLook(turn){

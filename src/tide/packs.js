@@ -5,7 +5,6 @@
  */
 import * as T from 'three';
 import {models} from 'tide/pack-data.js';
-import {rollingStock} from 'tide/rolling-stock.js';
 import {textures} from 'tide/pack-textures.js';
 
 const geometryCache=new Map(), queues=new WeakMap(), surfaces=new Map();
@@ -15,7 +14,7 @@ const geometryCache=new Map(), queues=new WeakMap(), surfaces=new Map();
 export function geometryFor(key){
   let geo=geometryCache.get(key);
   if(geo)return geo;
-  const raw=atob(models[key]||rollingStock[key]);
+  const raw=atob(models[key]);
   const data=new Uint8Array(raw.length);
   for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i);
   const view=new DataView(data.buffer);

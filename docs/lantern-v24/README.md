@@ -1,6 +1,8 @@
 # Dead Tide v2.4 · Last Light
 
-[Play Blackpine County](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) · [Art and permissions](../../CREDITS.md#lantern-row-and-county-interiors)
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
+
+[Art and permissions](../field-credits.md#lantern-row-and-county-interiors)
 
 Start at **Lantern Row**. The market is the default for solo and public expeditions. The five shelter starts remain in the solo menu. The county is now 960 × 960 m, down from 2 × 2 km. Players, vehicles, roofs and stairs retain their original scale.
 

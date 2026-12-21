@@ -1,8 +1,10 @@
 # Blackpine County in v2.3
 
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
+
 These are in-game captures at 1152 × 648 in Chromium with High graphics, the WebGPU atmosphere pass and the HUD hidden. A local test harness placed the camera and vehicles. The views show the actual game renderer with no external retouching. Select an image for the full capture.
 
-[Play the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) · [Rendering notes and benchmark](../field-rendering.md) · [Source assets](../../assets/field/manifest.json)
+[Rendering notes and benchmark](../field-rendering.md) · [Source assets](../../assets/field/manifest.json)
 
 | View | Detail |
 | --- | --- |

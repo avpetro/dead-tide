@@ -1,5 +1,7 @@
 # Blackpine County rendering in v2.3
 
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
+
 The largest changes are in the county. The six arena scenes also receive a low-intensity HDR probe. They retain their authored models, lighting and fog. The county remains an alpha.
 
 [Inspect 12 in-game screenshots](field-v23/)
@@ -20,7 +22,7 @@ Turn on **Show FPS and ping** to read frame time and internal canvas size. A sus
 
 ## Rebuilding and testing
 
-The checked-in [manifest](../assets/field/manifest.json) records each Poly Haven source, artist, license, original file checksum and conversion choices. [Credits](../CREDITS.md) are also embedded in the game. No research repository code or runtime package was imported into the game.
+The checked-in [manifest](../assets/field/manifest.json) records each Poly Haven source, artist, license, original file checksum and conversion choices. [Credits](field-credits.md) are also embedded in the game. No research repository code or runtime package was imported into the game.
 
 The normal build uses the checked-in converted files with `npm run build`. To reproduce the field assets, use Node 24, run `npm ci --prefix tools/field` and then `node tools/field/compile.mjs /path/to/asset-cache` from the repository root. The compiler downloads missing originals, checks their published MD5 values and runs glTF Transform, meshoptimizer, Three's HDR loader and sharp offline. Keep the cache outside the repository. The conversion packages and Playwright benchmark are isolated from game dependencies. Rebuild after conversion.
 

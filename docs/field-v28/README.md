@@ -1,6 +1,8 @@
 # Dead Tide v2.8 · Field views
 
-[Compare six viewpoints in the browser](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/field-v28/) · [Play](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&v=2.8) · [Credits](../../CREDITS.md) · [Asset manifest](../../assets/field/manifest.json)
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
+
+[Compare six viewpoints in the browser](index.html) · [Credits](../field-credits.md) · [Asset manifest](../../assets/field/manifest.json)
 
 Drag the divider across a scene or choose an individual version. These are game captures in Chromium at 1200 × 675 using High graphics. The camera positions and angles were set in a local test harness. Daylight and the mission state can vary between builds. The night views use the game's own time cycle.
 

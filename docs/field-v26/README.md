@@ -1,6 +1,8 @@
 # Blackpine County v2.6
 
-[Play the county](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&v=2.6) · [Vehicle credits](../../CREDITS.md#blackpine-vehicles) · [Controls and missions](../../README.md#blackpine-county-last-train-and-highwater)
+Archived map. For the original game and benchmarks, see the [v2.8 source](https://github.com/avpetro/dead-tide/tree/6bf0a4a87fe639f64d42944a272b93f7d89a89b6).
+
+[Vehicle credits](../field-credits.md#blackpine-vehicles) · [Controls and missions](https://github.com/avpetro/dead-tide/blob/6bf0a4a87fe639f64d42944a272b93f7d89a89b6/README.md#blackpine-county-last-train-and-highwater)
 
 These Chromium captures use the in-game renderer. The camera positions, crowd lineup and burning pickup were staged for inspection. The game chooses infected positions and vehicle damage during an ordinary match.
 
@@ -42,7 +44,7 @@ The body indicator tracks vehicle damage. Smoke begins at 55%. At 25% the vehicl
 
 ## Test results
 
-The [squad benchmark](../../tools/field/bench-squad.mjs) uses four bots, one stationary player and a reserve of 5,000 infected. The squad is shielded for the test. It includes a single client's packet every other tick. The table shows time per simulation tick over 300 ticks after 31 warmup ticks. The county simulation runs at 20 Hz with 50 ms available per tick. The bots built four sentries in both county runs.
+The [squad benchmark](https://github.com/avpetro/dead-tide/blob/6bf0a4a87fe639f64d42944a272b93f7d89a89b6/tools/field/bench-squad.mjs) uses four bots, one stationary player and a reserve of 5,000 infected. The squad is shielded for the test. It includes a single client's packet every other tick. The table shows time per simulation tick over 300 ticks after 31 warmup ticks. The county simulation runs at 20 Hz with 50 ms available per tick. The bots built four sentries in both county runs.
 
 | Map | Peak infected | Mean | 95th percentile |
 | --- | ---: | ---: | ---: |
@@ -53,7 +55,7 @@ The [squad benchmark](../../tools/field/bench-squad.mjs) uses four bots, one sta
 | Highwater | 500 | 0.9 ms | 1.3 ms |
 | Highwater | 1,000 | 1.8 ms | 2.5 ms |
 
-The [separate Chromium graphics test](../../tools/field/bench.mjs) used SwiftShader software rendering, CPU fog, the lowest preset, 636 × 358 pixels, 25 active infected and four bots at Lantern Row. Across 40 frames, mean frame time was 373.21 ms and the 95th percentile was 454.3 ms. The [previous recorded run](../field-v25/#performance-checks) averaged 344.31 ms. Both are well over the 16.7 ms target. A hardware-accelerated Mac still needs to be measured directly.
+The [separate Chromium graphics test](https://github.com/avpetro/dead-tide/blob/6bf0a4a87fe639f64d42944a272b93f7d89a89b6/tools/field/bench.mjs) used SwiftShader software rendering, CPU fog, the lowest preset, 636 × 358 pixels, 25 active infected and four bots at Lantern Row. Across 40 frames, mean frame time was 373.21 ms and the 95th percentile was 454.3 ms. The [previous recorded run](../field-v25/#performance-checks) averaged 344.31 ms. Both are well over the 16.7 ms target. A hardware-accelerated Mac still needs to be measured directly.
 
 To repeat the checks after building the game, install the dependencies in `tools/field` and serve the local hosted build on port 8787. Run the following commands from the repository root.
 

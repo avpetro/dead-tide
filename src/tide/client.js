@@ -1,7 +1,5 @@
-import {expeditions,levels} from 'tide/expeditions.js';
-import {difficulties} from 'tide/schedule.js';
 import {preferences,openPreferences} from 'tide/settings.js';
-import {mouseLook,cursorLook,captureMouse} from 'tide/mouse-look.js';
+import {gameLook,captureMouse} from 'tide/mouse-look.js';
 import {bindings,keyLabel,moving,strideKeys} from 'tide/bindings.js';
 import {squadRoom,closeSquadRoom} from 'tide/squad-room.js';
 import {posts} from 'tide/holdouts.js';
@@ -94,7 +92,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v2.8 • '+arena.name;
+  document.title='Dead Tide v2.9 • '+arena.name;
   $('zone').textContent=arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -129,11 +127,6 @@ function status(text,on=false){$('status').textContent=text;$('status').classLis
 function error(txt){$('error').textContent=txt||''}
 function toggleAudio(){const play=live&&screen==='play'&&!socket?.reconnecting;if(!play)updateFlyover();setAudio(volume,play);$('sound').innerHTML=svg(volume?'speaker':'mute')}
 $('sound').innerHTML=svg(volume?'speaker':'mute');
-let expedition,fieldModule,fieldReady=false;
-function preloadField(){
-  fieldModule??=import('tide/county.js').then(async m=>{await m.prepareField();return m});
-  return fieldModule;
-}
 function roomScreen(s,me,summary,submit){
   show('lobby',
     (s.host===me?btn('start','Start match',true):btn('standby',s.ready?.includes(me)?'Ready ✓  ·  Undo':'Ready up',true))+
@@ -150,44 +143,7 @@ function pauseScreen(title,offline,controls){
   show('pause',heading(title,offline?'Paused':'Squad menu')+(!offline?'<p>Match in progress</p>':'')+
     btn('resume','Resume',true)+controls+btn('keys','Controls')+btn('settings','Settings')+btn('leave','Leave match'));
 }
-async function launchField(mode,code,field=front.selection().field){
-  if(opening||expedition)return;
-  const turn=++attempt,offline=mode==='solo';
-  waiting(true);error();status('Loading '+expeditions[field].name);
-  try{
-    const m=await preloadField();
-    if(turn!==attempt)return;
-    const config={...front.selection(),field,name,solo:offline,finish:studio.current,character:Number(saved('character',-1)),
-      capacity:+$('dt-capacity').value,...(code?{code}:{})};
-    Object.assign(prefs,{volume,quality});
-    expedition=m.startField({config,prefs,dialog,
-      showPlay(){waiting(false);status(offline?'Solo':'Cloudflare connected',true);show('play');$('hud').hidden=true},
-      room(g,me,submit){
-        waiting(false);status('Cloudflare connected',true);
-        fieldReady=g.ready.includes(me);
-        roomScreen(g,me,expeditions[g.mode].name+' · '+g.density+' at once',submit);
-      },
-      pause(g,me,tune){
-        pauseScreen(expeditions[g.mode].name,offline,difficultyMenu(true));
-        const readOnly=!offline&&g.host!==me;
-        const level=difficulties[levels.indexOf(g.difficulty)]||'survival';
-        bindRanges($('dt-level-range'),{difficulty:level},readOnly,v=>tune({difficulty:levels[difficulties.indexOf(v.difficulty)]}));
-        const group=$('dt-match-horde'),amount=group.querySelector('[data-range=amount]');
-        amount.min=50;amount.max=50000;amount.previousElementSibling.previousElementSibling.textContent='Total infected';
-        bindRanges(group,{amount:g.total,density:g.density},readOnly,tune);
-        $('dt-horde-count').textContent=g.kills+' cleared · '+g.foes.length+' active';
-        $('dt-horde-info').textContent=readOnly?'Host controls these settings.':'Changes affect incoming zombies.';
-      },
-      complete(g){show('over',heading(expeditions[g.mode].name,g.mode==='rail'?'Train departed':'Families rescued')+
-        '<p>'+g.kills+' infected cleared · '+Math.floor(g.time/60)+'m '+Math.floor(g.time%60)+'s</p>'+btn('leave','Main menu',true))}
-    });
-  }catch(e){
-    console.error(e);waiting(false);fieldModule=null;
-    error('Could not open the area. '+e.message);status('Retry');
-  }
-}
-
-front.setup({field:()=>preloadField().catch(()=>{fieldModule=null}),weekly,records,fileOnly,online,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
+front.setup({weekly,records,fileOnly,online,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
   arena=arenaFor(map);hunt=!!isHunt;save('map5',arena.id);save('mode',hunt?'hunt':'survival');showSelection();
 }});
 showSelection();
@@ -201,8 +157,7 @@ function showDialog(type){
   dialog.classList.toggle('plans',type==='plans');
   if(type==='opts'||type==='keys'){
     Object.assign(prefs,{volume,quality});
-    return openPreferences(dialog,type,prefs,{save,county:!!expedition||!!front.selection().field,hosted:hostedPage,changed(key){
-      expedition?.changed(key);
+    return openPreferences(dialog,type,prefs,{save,hosted:hostedPage,changed(key){
       ({volume,quality,sensitivity,lookMode,prioritize,lowData,showFPS,autoSprint,toggleCrouch,polite}=prefs);
       if(['adsSpeed','cameraFov','cameraMotion','bodyLens','steady'].includes(key))ctrl[key]=prefs[key];
       if(key==='toggleCrouch')crouchToggle=false;
@@ -260,6 +215,10 @@ function closeShop(){
 function lock(){
   if(lookMode==='cursor')return;
   if(document.pointerLockElement===world){locked=true;return}
+  // A co-op guest may be brought into play long after clicking Ready.
+  // Keep free look active and capture on the next gameplay gesture.
+  if(navigator.userActivation?.isActive===false){retryCapture=true;return}
+  retryCapture=false;
   world.focus({preventScroll:true});
   captureMouse(world,()=>lookMode==='capture'&&!document.pointerLockElement&&!shop.active&&!keepOpen()&&
     !document.hidden&&(opening||screen==='play'||screen==='lobby'));
@@ -275,7 +234,7 @@ function show(next,html=''){
   panel.classList.toggle('dt-recap',next==='over');
   screen=next;error();shell.hidden=next==='play';$('home').hidden=next!=='home';panel.hidden=next==='home'||next==='play';
   shell.classList.toggle('inplay',next==='pause'||next==='over');$('hud').hidden=next!=='play';
-  if(next==='play'){world.focus({preventScroll:true});mouse.reset();retryCapture=true}
+  if(next==='play'){world.focus({preventScroll:true});resetMouse()}
   if(!panel.hidden)panel.innerHTML=html;
 }
 function waiting(on){
@@ -293,9 +252,8 @@ function search(){
   if(fileOnly)return online('search');
   if(!pickName(nickname))return;
   stopSearch?.();
-  stopSearch=showGames({show,arena,name,blocked:()=>opening||!!socket,enter:(mode,c,field)=>{
-    if(field){front.chooseField(field);return launchField(mode,c,field)}
-    if(mode==='host'||mode==='shared'&&front.selection().field){show('home');front.navigate('maps','public')}
+  stopSearch=showGames({show,arena,name,blocked:()=>opening||!!socket,enter:(mode,c)=>{
+    if(mode==='host'){show('home');front.navigate('maps','public')}
     else connect(mode,c,4);
   }});
 }
@@ -328,8 +286,8 @@ function changeSwarm(swarm){
   if(!socket?.reconnecting&&state.host===id&&state.options.swarm)
     send({type:'swarm',swarm});
 }
-function difficultyMenu(field=false){
-  const controls=field||state.options.swarm?swarmSliders:'<div class="dt-caption">Horde size</div>'+hordeButtons('horde-size');
+function difficultyMenu(){
+  const controls=state.options.swarm?swarmSliders:'<div class="dt-caption">Horde size</div>'+hordeButtons('horde-size');
   return '<section id="dt-match-level"><div id="dt-level-range">'+difficultySlider+'</div><p role="status"></p>'+
     '<div id="dt-match-horde">'+controls+'<p id="dt-horde-count"></p><p id="dt-horde-info" role="status"></p></div></section>';
 }
@@ -563,8 +521,7 @@ function update(s,restored=false){
     crouchToggle=false;resetView();spectator.reset();startLog(s,rematch);cameraCorrection.reset();actions.reset();
     live=true;pending=[];inputDelay=0;frames=fpsTime=0;acc=0;engine.reset();Object.assign(ctrl,{lookScale:1,slot:0,yaw:mine.yaw,pitch:mine.pitch,fire:false,aim:false,tap:false,load:false,loadAfterTap:false});
     show('play');toggleAudio();last=performance.now();
-    // A guest can enter play when someone else starts the match.
-    if(!solo&&s.host!==id&&navigator.userActivation?.isActive)lock();
+    if(!solo&&s.host!==id)lock();
   }
   if(!hunt&&s.wave>best){best=s.wave;save(bestKey(s.options),best);$('best').textContent=String(best).padStart(2,'0')}
   logStep(s);
@@ -638,18 +595,6 @@ $('shell').addEventListener('click',async e=>{
   const act=e.target.closest('[data-do]')?.dataset.do;if(!act)return;
   toggleAudio();sound('click');
   if(opening&&!['home','leave'].includes(act))return;
-  if(expedition){
-    if(act==='leave'||act==='home')expedition.quit();
-    if(act==='start')expedition.send({type:'start'});
-    if(act==='standby')expedition.send({type:'standby',ready:!fieldReady});
-    if(act==='resume')expedition.resume();
-    if(act==='settings'||act==='keys')showDialog(act==='keys'?'keys':'opts');
-    return;
-  }
-  if((act==='public'||act==='solo')&&front.selection().field){
-    if(pickName(nickname))launchField(act);
-    return;
-  }
   if(act==='home'&&!opening&&!socket&&screen==='games'){
     show('home');front.navigate('coop');
   }else if(act==='home'||act==='leave')leave();
@@ -688,11 +633,8 @@ world.addEventListener('mousedown',e=>{
   }
   if(e.button===1){e.preventDefault();send({type:'mark'});return}
   if(e.button===3){e.preventDefault();ctrl.item='melee';networkClock.press();return}
-  if(e.button===0){
-    ctrl.fire=true;ctrl.tap=true;networkClock.press();
-    // Guest entry may lack a user gesture. The shot still counts either way.
-    if(lookMode==='capture'&&!locked&&retryCapture){retryCapture=false;lock()}
-  }
+  if(retryCapture&&!locked)lock();
+  if(e.button===0){ctrl.fire=true;ctrl.tap=true;networkClock.press()}
   if(e.button===2)aimButton=ctrl.aim=true;
 });
 addEventListener('mouseup',e=>{if(e.button===0)ctrl.fire=false;if(e.button===2){aimButton=false;ctrl.aim=keys.has('KeyO')}});
@@ -701,27 +643,18 @@ function turnView(dx,dy){
   ctrl.yaw-=dx*s;ctrl.pitch=clamp(ctrl.pitch-dy*s,-1.42,1.42);
   ctrl.swayX+=dx;ctrl.swayY+=dy;
 }
-const mouse=mouseLook(turnView),cursor=cursorLook(turnView);
-function resetMouse(){
-  mouse.reset();cursor.reset();
-}
+const {move:moveMouse,advance:advanceMouse,reset:resetMouse}=gameLook(world,turnView);
 function canLook(){
   return live&&screen==='play'&&!socket?.reconnecting&&!shop.active&&!keepOpen()&&!emotes.active&&!dialog.open&&!document.hidden&&p?.hp>0;
 }
 function look(e){
-  if(!canLook()){
-    if(lookMode==='cursor')cursor.reset(e);
-    else mouse.reset();
-    return;
-  }
-  if(lookMode==='cursor')cursor.move(e,innerWidth,innerHeight);
-  else mouse.move(e);
+  if(!canLook()){resetMouse();return}
+  moveMouse(e,innerWidth,innerHeight);
 }
 for(const type of ['pointerrawupdate','pointermove','mousemove'])
   window.addEventListener(type,look,{capture:true,passive:true});
 world.addEventListener('mouseleave',()=>{if(!locked){resetMouse();aimButton=ctrl.fire=false;ctrl.aim=keys.has('KeyO')}});
 addEventListener('keydown',e=>{
-  if(expedition)return;
   const action=bindings.resolve(e.code);
   if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
   if(socket?.reconnecting&&action!=='Escape')return;
@@ -765,6 +698,7 @@ addEventListener('keydown',e=>{
   if(!action)return;
   e.preventDefault();
   if(e.repeat)return;
+  if(retryCapture&&!locked&&strideKeys.has(action)&&canLook())lock();
   if(!p?.hp){
     if(action==='Tab'||action==='KeyM')keys.add(action);
     else if(action==='KeyY')send({type:'mark'});
@@ -870,10 +804,8 @@ function frame(now){
   requestAnimationFrame(frame);
   const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.15,elapsed);last=now;
   if(!live||!p||socket?.reconnecting||engine.lost||(screen==='pause'&&solo))return;
-  if(lookMode==='cursor'){
-    if(canLook())cursor.advance(dt);
-    else cursor.reset();
-  }
+  if(canLook())advanceMouse(dt);
+  else resetMouse();
   if(hostedPage&&!solo)acc=networkClock.pump();
   else {acc+=dt;while(acc>=DT&&live){acc-=DT;step()}}
   if(screen==='play'){
@@ -925,9 +857,4 @@ if(hostedPage){
   const action=new URLSearchParams(location.search).get('coop');
   if(action==='open')front.navigate('maps','public');
   if(action==='search')search();
-}
-
-const requested=new URLSearchParams(location.search);
-if(requested.has('county')){
-  front.chooseField(requested.get('field')||'county');front.navigate('maps',requested.get('coop')==='open'?'public':'solo');
 }

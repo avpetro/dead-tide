@@ -1,6 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mouseLook,captureMouse,cursorLook,mouseMode,mouseSensitivity} from '../src/tide/mouse-look.js';
+import {gameLook,mouseLook,captureMouse,cursorLook,mouseMode,mouseSensitivity} from '../src/tide/mouse-look.js';
+
+test('button-free look can make repeated full turns while locked and at the edge when capture is unavailable',()=>{
+  const canvas={ownerDocument:{pointerLockElement:null}};
+  let yaw=0,pitch=0;
+  const look=gameLook(canvas,(dx,dy)=>{yaw-=dx*.0022;pitch-=dy*.0022});
+  const move=(clientX,movementX=0,movementY=0)=>look.move({
+    type:'mousemove',buttons:0,clientX,clientY:350,movementX,movementY
+  },1000,700);
+  move(500);move(999);
+  for(let i=0;i<300;i++)look.advance(1/60);
+  assert.ok(yaw<-4*Math.PI);
+  move(980);
+  const stopped=yaw;
+  look.advance(.1);
+  assert.equal(yaw,stopped);
+  canvas.ownerDocument.pointerLockElement=canvas;
+  look.reset();
+  for(let i=0;i<60;i++)move(500,-100);
+  assert.ok(yaw-stopped>4*Math.PI);
+  move(500,0,12);
+  assert.ok(pitch<0);
+  canvas.ownerDocument.pointerLockElement=null;
+  look.reset();
+  move(100);move(1);
+  look.reset(); // Pause or open a shop while turning.
+  const paused=yaw;
+  look.advance(.1);
+  assert.equal(yaw,paused);
+});
 
 test('pointer lock remains the default and free cursor is opt-in',()=>{
   for(const platform of ['MacIntel','macOS','Macintosh'])assert.equal(mouseMode('',platform),'capture');

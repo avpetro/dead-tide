@@ -1,69 +1,14 @@
-# Dead Tide v2.8
+# Dead Tide v2.9
 
-A first-person survival game for up to five players. Explore Blackpine County, defend Blackpine Station, survive five districts, or hunt a boss.
+A first-person survival game for up to five players. Defend Blackpine Station, survive five districts, or hunt a boss.
 
 [Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
-
-## Blackpine County, Last Train and Highwater
-
-**Alpha · Under construction**. Select **Solo + bots** or **Play co-op** to see all nine maps. The Blackpine County shortcut opens the same map picker. Use the regular settings, support kits, locker and pause screen.
-
-**New in v2.8** · [Compare the three maps](docs/field-v28/). Look across the water from the launch, take the Millbrook skybridges at dusk, or meet the evacuation train under the Ironworks canopy. The scenery uses North Cascades elevation data, fir branches baked from a full Poly Haven tree and scanned street and station furnishings. **High** and **Ultra** add local water reflections. **Performance** and **Adaptive** keep the moving water, sky reflections and boat wake without rendering the scene twice. The routes, playable terrain and missions are unchanged.
-
-**Introduced in v2.7** · [Lifeline and the field gallery](docs/field-v27/). Press **M** to track a blue diamond, then **E** at the marked equipment. Run fuel to the farm pump, stock the upstairs ward, repair the airfield generator and restore the lookout radio in any order. Finish all four to call the last ferry. The squad shares deliveries and rewards. Hold your ground on foot within 12 m when a timer appears. You can keep playing after the evacuation. Nothing carries into a new match.
-
-Ordinary hits now stagger infected. On normal difficulty runners take two hits, most walkers three and tougher walkers four. Watch for an amber hit marker and a red finish. Roads follow the terrain, and the relief sites, equipment cases and ranger camps use new [Poly Haven assets](CREDITS.md).
-
-**Introduced in v2.6** · [See the county in game](docs/field-v26/). Millbrook has six two-storey refuges, each with two usable window posts. Enter at street level or turn into the upstairs doorway at the first landing. Use **E** at a post, then move or press **E** to leave it. The infected can follow you inside. Nine smaller houses elsewhere in the county also have accessible interiors.
-
-Supply cases refill ammo, restore up to 20 health and give four supplies. The 32 marked supply stations restock every minute. The other 48 caches take three minutes. Use **M** to find a station.
-
-Infected can wreck a vehicle. Smoke starts at 55% body health and fire at 25%. Repair with **B** for two supplies or get out before it explodes. At a claimed radio, **B** recovers wrecks and recalls parked vehicles. Five [vehicle models](CREDITS.md#blackpine-vehicles) now use optimized meshes from Scenario.
-
-**Introduced in v2.5** · [Field plans and in-game views](docs/field-v25/). The rebuilt county covers 640 × 640 m. Two standalone missions use smaller playable areas of the same world. [Last Train](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=rail) requires two switches, a 25-second platform defense and boarding the evacuation train. In [Highwater](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1&field=spans), reach three families across six connected rooftops and guard the rooftop beacon for 25 seconds. Press **E** at each objective. Infected can follow you up the stairs.
-
-The street reuses the Amazon Lumberyard Bistro exterior. The county interiors now include furniture from four AWS RoboMaker environments. See [asset permissions](CREDITS.md#lantern-row-and-county-interiors) and [the offline converter](tools/lantern/).
-
-Version 2.3 added [scanned scenery and HDR lighting](docs/field-rendering.md). [View 12 in-game screenshots](docs/field-v23/). In **Settings → Graphics**, High and Ultra show the full material detail. Performance keeps the scans with simpler lighting. Adaptive uses the lighter materials on software renderers. Turn on the FPS display to check the frame time and resolution. A 60 FPS frame takes about 16.7 ms.
-
-**County view distance** controls the range at ground level. Automatic follows the graphics preset. Choose a shorter distance to reduce the number of objects drawn on slower devices. Haze blends the horizon into the mountains, visibility increases at altitude and storms shorten the view.
-
-Look for yellow stripes at the bottom of exterior stairs. Walk up with the movement keys and turn at each flat landing. Press **E** near either end to ride the full route automatically. At a Skybridge, press **E** again before the first landing to stop beside the upstairs entrance.
-
-[Enter Blackpine County](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?county=1) and choose your starting location. Lantern Row is the default. All three field maps are session-only. Leaving a solo run ends it. Public rooms close when the last human leaves. Settings and arena records remain separate. The client ignores retired local county slots.
-
-Look for the shelter radio on a red tool chest beneath a lamp. Press **E** to claim a shelter, then return with supplies to add a sentry and fortify it. The farm is free. Each other shelter costs four supplies. A green crate gives four. Take all five and keep them standing as the herds move between them. Nights make the infected faster and storms cut visibility. Look for distress calls on the map to rescue survivors.
-
-| Location | Things to try |
-|---|---|
-| Lantern Row | Split up to collect the kits and restore power. Regroup at the arch and follow the lanterns to Linden Square. |
-| Hollis Farm | Claim the courtyard, climb the silo and drive the yellow pickup through the south gate. A tractor and a harvester are nearby. |
-| Millbrook | Hold the upstairs windows or follow the yellow stairs to the rooftops. Six skybridges form a loop around the neighborhood. |
-| Kestrel Airfield | Walk east from the radio to the plane on the runway. Find a helicopter, a heavy truck, a hangar and a climbable control tower. |
-| Pine Ridge Lookout | Climb the fire tower for a view across the river. Ride the quad back down the ridge. |
-| Ferry Market | Search the bunkhouse and board the launch at the dock east of the radio. Return to shore to disembark. |
-
-| Default input | County action |
-|---|---|
-| Mouse, WASD or arrows | Look and move. In a vehicle, steer with left and right. |
-| E | Use the closest prompt, board, disembark, collect supplies or follow the stairs |
-| M | Open the map, select a location, mark terrain or track a distress call |
-| Y at a claimed radio | Switch between healing nearby allies, servicing vehicles and extending sentry range |
-| K at a claimed radio | Recruit an ally for four supplies if a seat is free |
-| H | Heal with one supply |
-| B | Repair and refuel for two supplies, or recall parked vehicles to their starting points from a claimed radio |
-| W, Space, C | Accelerate to take off in a plane, climb and descend. The helicopter can lift from rest. Land before getting out. |
-| Left click, right click, R | Fire, aim and reload. Empty magazines reload automatically. Aircraft have a cooldown-based arcade air burst. |
-| T | Activate your support kit. The kit recharges after 45 seconds. |
-| Esc | Pause, change settings or leave. Public games continue while menus are open. |
-
-County controls follow the key bindings in the main menu. **Total infected** sets the county population. **Swarm density** limits active individuals across the session to 25–1,500. Distant groups travel as counts. The minimap shows nearby movement and the large map shows herd positions. Solo supports up to four bots. Public hosts can add three and keep a seat free for a friend.
 
 ## Arena modes
 
 Choose **Solo + bots**, pick a map, then set **Bot teammates** below the map cards. Choose **Off** to play alone. You can bring three bots to Blackpine Station or four to any other district.
 
-Bots patrol, hunt, repair defenses, board reachable windows and attempt rescues. Arena bots spend their own points on sentries. County bots carry field supplies and leave shared shelter stock for players. Nearby teammates can ride with you. Distant teammates travel on foot.
+Bots patrol, hunt, repair defenses, board reachable windows and attempt rescues. They spend their own points on sentries.
 
 Public hosts can add bots on the map screen before opening a lobby. Bots take squad slots and leave at least one open for a friend. Four-player lobbies allow two bots and five-player lobbies allow three. Only human players need to vote to skip a break or request early pickup.
 
@@ -348,7 +293,7 @@ Open **Controls** from the main or pause menu. Choose an action and press a key.
 
 WASD and the arrow keys both move your survivor. Move the mouse to look without holding a button. Left click or F fires and right click or O aims.
 
-**Settings → Mouse look** lets you choose **Free cursor** or the default **Pointer lock**. With Free cursor, move toward the edge of the window and stay there to continue turning. Move back to stop the turn. Pointer lock keeps the cursor centered for continuous mouse movement.
+**Settings → Mouse look → Automatic 360°** keeps the pointer centered so you can turn continuously. Start or resume a match and move the mouse in either direction. If the browser blocks pointer lock or you select **Free cursor**, move to the edge of the window to keep turning and move back to stop.
 
 | Keys | Action |
 | --- | --- |
@@ -376,7 +321,7 @@ Personal badges, run history and input timing summaries are stored in this brows
 
 ## Development
 
-The portable client and the Cloudflare simulation share one set of game rules. `npm run build` generates a single-file game at `public/index.html`, Cloudflare assets under `hosted/` and the simulation in `server/simulation.mjs`. The hosted build serves JPEG textures separately. All three outputs are ignored by Git. Edit the original files and rebuild after changing them.
+The portable client and the Cloudflare simulation share one set of game rules. `npm run build` generates a single-file game at `public/index.html`, Cloudflare assets under `hosted/` and the simulation in `server/simulation.mjs`. The hosted build serves JPEG textures and the shared lighting probe separately. All three outputs are ignored by Git. Edit the original files and rebuild after changing them.
 
 The template uses `{{assets/...}}` placeholders for binary assets. The build embeds the files from [assets](assets) and the Three.js modules from [vendor](vendor) so that solo play works offline. Keep the original file format when replacing an asset.
 

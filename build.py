@@ -55,47 +55,31 @@ def build():
     base = read(ROOT / "source.html")
     if base.count("__MODULES__") != 1:
         raise ValueError("Check the asset and module placeholders in source.html")
-    css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css", "launch.css", "squad-room.css", "county.css"))
+    css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css", "launch.css", "squad-room.css"))
     credits = read(ROOT / "CREDITS.md").replace("</", r"<\/")
     base = base.replace("</body>", f'<script type="text/plain" id="district-credits">\n{credits}\n</script>\n</body>')
     base = base.replace("</style>", css + "\n</style>", 1)
-    # The portable copy runs from disk. On Cloudflare serve the JPEGs separately
+    # The portable copy runs from disk. On Cloudflare serve textures and lighting separately
     # to keep the HTML under the per-file limit and let browsers reuse textures.
     for folder in ("public", "hosted"):
         output = ROOT / folder / "index.html"
         output.parent.mkdir(exist_ok=True)
-        # Keep the portable game self-contained. The hosted version streams
-        # the same immutable, content-versioned material files on demand.
-        field = {}
-        field_dir = ASSETS / "field"
-        for file in sorted(field_dir.iterdir()):
-            if file.suffix not in (".webp", ".bin"):
-                continue
-            blob = file.read_bytes()
-            if folder == "public" or file.name in {"models.bin", "cascades.bin", "stem.bin"}:
-                mime = "image/webp" if file.suffix == ".webp" else "application/octet-stream"
-                field[file.name] = "data:" + mime + ";base64," + base64.b64encode(blob).decode("ascii")
-            else:
-                dest = "field/" + file.stem + "-" + hashlib.sha256(blob).hexdigest()[:12] + file.suffix
-                (output.parent / "field").mkdir(exist_ok=True)
-                (output.parent / dest).write_bytes(blob)
-                field[file.name] = "./" + dest
+        html = base
         if folder == "hosted":
-            for old in (output.parent / "field").iterdir():
-                if old.is_file() and re.fullmatch(r".+-[a-f0-9]{12}\.(webp|bin)", old.name) and "./field/" + old.name not in field.values():
-                    old.unlink()
-            (output.parent / "field/manifest.json").write_bytes((field_dir / "manifest.json").read_bytes())
-        html = base.replace("__FIELD_ASSETS__", json.dumps(field, separators=(",", ":")))
-        if folder == "hosted":
-            # Standalone comparisons are fetched only on an explicit gallery visit.
-            gallery = output.parent / "field-v28"
-            gallery.mkdir(exist_ok=True)
-            for item in (ROOT / "docs/field-v28").iterdir():
-                if item.suffix in (".html", ".jpg"):
-                    (gallery / item.name).write_bytes(item.read_bytes())
             (output.parent / "textures").mkdir(exist_ok=True)
-            (output.parent / "county.png").write_bytes((ASSETS / "menu/county.png").read_bytes())
-            html = html.replace("data:image/png;base64,{{assets/menu/county.png}}", "./county.png")
+            # Clear previously generated map files when rebuilding an older checkout.
+            (output.parent / "county.png").unlink(missing_ok=True)
+            for folder_name, pattern in (("field", r"(?:manifest[.]json|.+-[a-f0-9]{12}[.](?:webp|bin))"),
+                                         ("field-v28", r"(?:index[.]html|.+[.]jpg)")):
+                directory = output.parent / folder_name
+                if directory.exists():
+                    for entry in directory.iterdir():
+                        if entry.is_file() and re.fullmatch(pattern, entry.name):
+                            entry.unlink()
+            probe = (ASSETS / "field/farm.bin").read_bytes()
+            dest = "textures/farm-" + hashlib.sha256(probe).hexdigest()[:12] + ".bin"
+            (output.parent / dest).write_bytes(probe)
+            html = html.replace("data:application/octet-stream;base64,{{assets/field/farm.bin}}", "./" + dest)
             def texture(match):
                 name = match.group(1)
                 blob = (ASSETS / "textures" / name).read_bytes()

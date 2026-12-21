@@ -15,6 +15,8 @@ const hooks=registerHooks({
   }
 });
 const {serverLink}=await import('tide/connection.js');
+const {preferences}=await import('tide/settings.js');
+const {arenas}=await import('tide/shared.js');
 hooks.deregister();
 const NativeSocket=globalThis.WebSocket;
 globalThis.WebSocket=class extends NativeSocket{
@@ -30,6 +32,33 @@ const until=async (ready,limit=8000)=>{
   }
 };
 
+test('the launcher ships the five districts and Blackpine Station without field missions',()=>{
+  const ids=Object.getOwnPropertyNames(arenas).sort();
+  const names=ids.map(id=>arenas[id].name).sort();
+  assert.deepEqual(names,['Ashfield','Blackpine Station','Blackwater','Old Town','Pier 13','The Vesper']);
+  const cards=[...page.matchAll(/<button data-map="(\w+)"/g)].map(m=>m[1]);
+  assert.deepEqual(cards.sort(),ids);
+  assert.ok(!modules['tide/expeditions.js']&&!modules['tide/county.js']);
+  assert.doesNotMatch(modules['tide/front.js'],/data-field|dt-county|chooseField/);
+  assert.doesNotMatch(modules['tide/lobbies.js'],/games\?county/);
+});
+
+test('arena preferences retain sensitivity and ignore retired settings and invalid values',()=>{
+  const data={sens:'1.7',quality:'2','camera-fov':'77','county-resolution':'.65',fps:'1','low-data':'1'};
+  const get=(k,def)=>data[k]??def;
+  assert.equal(preferences(get).resolution,0);
+  data.resolution='.85';
+  const prefs=preferences(get);
+  assert.equal(prefs.lookMode,'capture');
+  assert.equal(prefs.sensitivity,1.7);
+  assert.equal(prefs.showFPS,true);assert.equal(prefs.lowData,true);
+  assert.equal(prefs.cameraFov,77);assert.equal(prefs.resolution,.85);
+  data.resolution='-2';data.quality='NaN';data.sens='100000';
+  assert.equal(preferences(get).quality,1);
+  assert.equal(preferences(get).resolution,0);
+  assert.equal(preferences(get).sensitivity,1);
+});
+
 test('the packaged client plays an active wave with four seats and one quiet connection',async t=>{
   const health=await fetch(base+'/health');
   assert.equal((await health.json()).hz,40);
@@ -40,30 +69,17 @@ test('the packaged client plays an active wave with four seats and one quiet con
   assert.ok(Buffer.byteLength(served)<25*1024*1024);
   const urls=new Set([...served.matchAll(/"(\.\/textures\/[\w.-]+\.jpg)"/g)].map(m=>m[1]));
   assert.ok(urls.size>0);
-  // The county title painting is a PNG, served beside the arena textures.
-  assert.ok(served.includes('./county.png'));
-  urls.add('./county.png');
-  // Verify every streamed scan and the floating-point environment probe.
-  const field=JSON.parse(served.match(/window\.fieldArt=(.+);/)[1]);
-  for(const [name,url] of Object.entries(field)){
-    // Synchronous scene geometry must be ready when the first match starts.
-    if(['models.bin','cascades.bin','stem.bin'].includes(name)){
-      const source=readFileSync('assets/field/'+name);
-      assert.equal(url,'data:application/octet-stream;base64,'+source.toString('base64'));
-      continue;
-    }
-    assert.match(url,/^\.\/field\/[\w.-]+-[a-f0-9]{12}\.(bin|webp)$/);
-    urls.add(url);
-  }
+  const probe=served.match(/window\.arenaLight="(\.\/textures\/farm-[a-f0-9]{12}\.bin)"/)[1];
+  urls.add(probe);
   const inline=new Map();
   for(const url of urls){
     const response=await fetch(new URL(url,base));
     assert.equal(response.status,200);
-    const mime={png:'image/png',jpg:'image/jpeg',webp:'image/webp',bin:'application/octet-stream'}[url.split('.').pop()];
+    const mime=url===probe?'application/octet-stream':'image/jpeg';
     assert.equal(response.headers.get('content-type').split(';')[0],mime);
     inline.set(url,'data:'+mime+';base64,'+Buffer.from(await response.arrayBuffer()).toString('base64'));
   }
-  assert.equal(served.replace(/\.\/(?:textures\/[\w.-]+\.jpg|field\/[\w.-]+\.(?:bin|webp)|county\.png)/g,url=>inline.get(url)),page);
+  assert.equal(served.replace(/\.\/textures\/[\w.-]+\.(?:jpg|bin)/g,url=>inline.get(url)),page);
   const sessions=[];
   function connect(name,code){
     const link=serverLink();
