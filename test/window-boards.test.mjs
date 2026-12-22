@@ -30,7 +30,7 @@ function setup(map='ashfield'){
   return {g,p,other,q,act};
 }
 test('all upstairs openings accept four boards from inside, without a store visit',()=>{
-  for(const map of ['pier','vesper','ashfield','town','blackwater','evergreen','eden']){
+  for(const map of ['pier','vesper','ashfield','town','blackwater','evergreen','eden','aquarium','mesa','abbey']){
     const {g,p,act}=setup(map);
     for(const house of g.arena.houses)for(const q of house.windows){
       stand(p,q);act();

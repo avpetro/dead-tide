@@ -9,6 +9,9 @@ function counter(x,z,dx,dz,name){
 // shopping marker and recall position are in the aisle in front of it.
 export const radioDesk={x:-5.5,z:4.85,w:2.76,d:1.1,h:1.42};
 const stores={
+  abbey:counter(-7,25,1,0,'Brother Luc'),
+  mesa:counter(11,28,-1,0,'Luz'),
+  aquarium:counter(7,30,-1,0,'Pearl'),
   evergreen:counter(-6,21,1,0,'Finn'),
   eden:counter(7,34,-1,0,'Iris'),
   fortress:{x:radioDesk.x,z:radioDesk.z+1.8,floor:0,dx:0,dz:1,name:'Supply radio',radio:true},

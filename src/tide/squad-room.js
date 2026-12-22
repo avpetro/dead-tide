@@ -161,7 +161,7 @@ function loadout(me,select){
   );
   return editor;
 }
-export function squadRoom(state,id,{select,summary}){
+export function squadRoom(state,id,{select,summary,invitation}){
   const shell=document.getElementById('shell'),panel=document.getElementById('panel');
   const me=state.players.find(p=>p.id===id);
   if(!me)return;
@@ -170,8 +170,9 @@ export function squadRoom(state,id,{select,summary}){
   const action=find('[data-do=start],[data-do=standby]');
   const n=Math.max(state.capacity||5,...state.players.map(p=>p.slot+1));
   const title=el('div','sq-title');
-  title.append(el('h2','','Public lobby'),el('div','sq-summary',summary));
+  title.append(el('h2','',invitation?'Invite only':'Public lobby'),el('div','sq-summary',summary));
   const header=el('div','sq-heading');header.append(title);
+  if(invitation)header.append(invitation);
   const list=el('div','sq-lineup');list.id='list';
   list.style.setProperty('--seats',n);
   list.setAttribute('aria-label','Squad members');

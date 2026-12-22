@@ -90,10 +90,10 @@ export function serverLink(lowData=false){
         clearTimeout(handshake);
         handshake=setTimeout(()=>{if(channel===ws)reconnect('timeout')},Math.min(9000,3000+attempt*1000));
       }
-      // Apply public matchmaking at the transport boundary, including on
-      // reconnection and when a client opens the socket outside the menu.
+      // Friend invitations travel only inside the handshake. Reconnects
+      // reclaim a seat with its own rotating credential.
       send({...m,wire:2,recovery:true,canker:true,compact:true,lowData,
-        listed:m.mode==='host',publicOnly:m.mode==='join'});
+        listed:m.mode==='host'&&!m.inviteOnly,publicOnly:m.mode==='join'&&!m.invite});
     };
     channel.onerror=()=>{if(channel===ws)reconnect('socket error')};
     channel.onclose=({code}={})=>{

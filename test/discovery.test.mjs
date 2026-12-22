@@ -191,3 +191,33 @@ test('public bot seats appear on both clients and only people can inherit or sus
   guest.socket.close();
   await list(rs=>!room(rs),'last human left');
 });
+
+test('an invite squad stays off the board, rejects code-only joins and can pass the lead',async t=>{
+  const settings={map:'mesa',compact:true,wire:2,canker:true,recovery:true};
+  const a=connect(t,'host','Lena',undefined,false,{...settings,inviteOnly:true});
+  await waitFor([a],()=>a.world,'invite room');
+  const {code,invite}=a.ticket;
+  assert.match(invite,/^[A-HJ-NP-Z2-9]{24}$/);assert.notEqual(invite,a.ticket.resume);
+  assert.ok(!a.world.listed&&!JSON.stringify(a.world).includes(invite));
+  const hidden=()=>list(rooms=>!rooms.some(r=>r.code===code),'invite room excluded');
+  await hidden();
+  for(const [listed,data] of [[false,{}],[false,{invite:'BAD'}],[true,{...settings,invite}]]){
+    const c=connect(t,'join','Wrong',code,listed,data);
+    await waitFor([a],()=>c.error||c.closed,'reject invalid invitation');assert.ok(!c.ticket);
+  }
+  const b=connect(t,'join','Noor',code,false,{...settings,invite});
+  await waitFor([a,b],()=>b.world&&a.world.players.length===2,'private squad');
+  assert.equal(b.ticket.invite,invite);
+  assert.notEqual(a.ticket.resume,b.ticket.resume);
+  a.send({type:'leave'});
+  await waitFor([b],()=>b.world.host===b.ticket.id,'pass lead');
+  b.send({type:'start'});
+  await waitFor([b],()=>b.world.operation?.site,'private match');
+  await hidden();
+  const c=connect(t,'join','Kim',code,false,{...settings,invite});
+  await waitFor([b,c],()=>c.world&&b.world.players.length===2,'late arrival');
+  assert.equal(c.world.map,'mesa');
+  assert.deepEqual(c.world.operation.site,b.world.operation.site);
+  assert.ok(!JSON.stringify(c.world).includes(invite));
+  b.send({type:'leave'});c.send({type:'leave'});
+});

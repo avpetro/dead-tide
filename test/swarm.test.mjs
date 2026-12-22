@@ -39,7 +39,7 @@ test('the default swarm opens across the woods on one tick and retains the campa
 });
 
 test('all six maps release a full thousand without a reserve, loss in transit or corrupt checkpoint',()=>{
-  for(const map of ['fortress','ashfield','blackwater','pier','town','vesper','evergreen','eden']){
+  for(const map of ['fortress','ashfield','blackwater','pier','town','vesper','evergreen','eden','aquarium','mesa','abbey']){
     const {g}=setup(1000,1000,map);
     start(g);
     assert.equal(g.spawned,1000);assert.equal(g.left,0);

@@ -5,6 +5,8 @@ import {districtMesh} from 'tide/sculpt.js';
 
 const iron='iron',stone='cement',brass='brass',paint='trim';
 const district={
+  aquarium:[['condenser',iron],['duct',iron]],mesa:[['condenser',iron],['duct',iron]],
+  abbey:[['gable','slate']],
   evergreen:[['gable','plaster'],['flue','brick']],
   eden:[['terminal',iron]],
   ashfield:[['gable','slate'],['flue','brick']],
@@ -33,6 +35,9 @@ const district={
 // Ashfield to Blackwater's exposed plant. A 4.6 m bay can telescope to
 // fit either side of a ladder. Its sill and head never change height.
 const bays={
+  aquarium:[['rescue','portholes'],['fish','fanlight'],['portholes','aqua'],['aqua','fish']],
+  mesa:[['signal','clock'],['grid','machine'],['signal','fanlight'],['clock','grid']],
+  abbey:[['lancet','oculus'],['rose','oriel'],['rose','lancet'],['oculus','oriel']],
   evergreen:['summit','patrol','skis','chalet'],
   eden:['fern','seed','wings','trellis'],
   ashfield:['oriel','fanlight','palladio','cedar','timber','oculus'],
@@ -43,6 +48,7 @@ const bays={
 };
 const eaves=['kingpost','gambrel','eyebrow','sawtooth','alpine','step'];
 const foundations={
+  aquarium:Array(4).fill('plinth'),mesa:Array(4).fill('girder'),abbey:Array(4).fill('fieldstone'),
   evergreen:Array(4).fill('fieldstone'),eden:Array(4).fill('plinth'),
   ashfield:['fieldstone','plinth','fieldstone','lattice','plinth','lattice'],
   vesper:['flute','flute','flute','flute','flute'],
@@ -92,13 +98,17 @@ export function districtPlan(a,h){
       Math.abs((l.x-b.x)*b.dz-(l.z-b.z)*b.dx-u)<half+.62);
   }
   const palette={
+    aquarium:[0x418095,0xd6be9e,0x57758a,0x965544],
+    mesa:[0xd7a278,0xc88853,0xe3b791,0xba764e],
+    abbey:[0x9c998f,0xbdafa0,0x98999f,0xacac9e],
     evergreen:[0x87543a,0xbb4634,0x597275,0x9b6042],
     eden:[0xa8cab9,0xe4d2a9,0x94c9bd,0xa3b397],
     town:[0xffdcc4,0x87bcb2,0xbba899,0xe3d4ae],
     pier:[0xc18069,0x9bb0bc,0xe6daba,0x95b8b5],
     blackwater:[0xc89a79,0x94a396,0x9dabb4,0xadcac1]
   };
-  const finish=id==='evergreen'?'clapboard':id==='eden'?'plaster':works?'cement':pier?'iron':style===0?'brick':style===1?'clapboard':'plaster';
+  const finish=id==='abbey'?'abbeyStone':['aquarium','mesa'].includes(id)?stone:id==='evergreen'?'clapboard':id==='eden'?'plaster':works?'cement':pier?'iron':style===0?'brick':style===1?'clapboard':'plaster';
+  let bay=0;
   for(const b of h.pieces){
     if(b.wing!=null||!['wall','sill','lintel'].includes(b.kind)||b.rail)continue;
     const w=b.dx?b.d:b.w;
@@ -112,7 +122,9 @@ export function districtPlan(a,h){
     if(b.bottom&&w>4){
       const room=availableBay(roof,b,w-1.42);
       if(room&&room.w>2.22){
-        const name=bays[id][style];
+        // Alternate the two motifs on the new lots, e.g. lancet and oculus.
+        const motifs=bays[id][style];
+        const name=Array.isArray(motifs)?motifs[bay++%motifs.length]:motifs;
         const material=hotel?brass:house?paint:pier||works?iron:style===2?stone:paint;
         attach(b,'bay-'+name,room.u,4.49,hotel?.257:.206,room.w/4.6,1,1,material);
       }
@@ -172,7 +184,7 @@ export function districtPlan(a,h){
     const bay=availableBay(roof,face,h.d-1.12,preferred,[8.62,7.96,8.41,6.77,9.2,7.48][style]);
     if(bay&&bay.w>3.3)attach(face,'gable-'+eaves[style],bay.u,7.732,.034,bay.w/8,1,1,'clapboard');
   }
-  const roofTypes=house||hotel||id==='evergreen'||id==='eden'?district[id]:district[id][style];
+  const roofTypes=house||hotel||id==='evergreen'||['eden','abbey','mesa','aquarium'].includes(id)?district[id]:district[id][style];
   roof.cover.filter(b=>b.kind==='equipment').forEach((b,i)=>{
     const [part,mat]=roofTypes[i],turn=b.slope==='z';
     items.push([part,b.x,b.bottom,b.z,turn?b.d:b.w,b.h,turn?b.w:b.d,turn?Math.PI/2:0,mat,0xffffff]);

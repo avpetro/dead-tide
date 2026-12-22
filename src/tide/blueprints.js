@@ -1,3 +1,6 @@
+import {abbey,abbeySetup} from 'tide/abbey-plan.js';
+import {mesa,mesaSetup} from 'tide/mesa-plan.js';
+import {aquarium,aquariumSetup} from 'tide/aquarium-plan.js';
 // Authored in metres. Each floor plan has a single physical source for rendering,
 // compass, collision, navigation, objectives and the director's actual entrances.
 import {evergreen,eden} from 'tide/park-plans.js';
@@ -504,9 +507,10 @@ const extensions={
 export function blueprint(id){
   if(id==='fortress')return keepPlan();
   const plan=draftingTable(id);
-  ({ashfield,vesper,town,pier,blackwater,evergreen,eden})[id](plan);
-  for(const spec of extensions[id])annex(plan.a,...spec);
-  const street=id==='evergreen'?[[0,0,'Lift pass'],[1,0,'Incident report'],[2,0,'Boot tag']]:
+  ({ashfield,vesper,town,pier,blackwater,evergreen,eden,aquarium,mesa,abbey})[id](plan);
+  const setup={aquarium:aquariumSetup,mesa:mesaSetup,abbey:abbeySetup}[id];
+  for(const spec of setup?.wings??extensions[id])annex(plan.a,...spec);
+  const street=setup?setup.clues:id==='evergreen'?[[0,0,'Lift pass'],[1,0,'Incident report'],[2,0,'Boot tag']]:
     id==='eden'?[[0,0,'Seed packet'],[1,0,'Growth chart'],[2,0,'Empty cocoon']]:
     id==='ashfield'?[[0,0,'School pass'],[3,0,'Route ledger'],[4,0,'Cassette tape']]:
     id==='pier'?[[3,1,'Tide gauge'],[1,0,'Captain’s log'],[0,0,'Diver’s watch']]:[];

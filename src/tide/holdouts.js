@@ -6,6 +6,7 @@ import {roofHeight} from 'tide/roofs.js';
 import {keepSites,keepCatalog,defenseStats} from 'tide/keep-sites.js';
 
 const sites={
+  aquarium:[[0,3],[1,2]],mesa:[[0,2],[1,3]],abbey:[[1,2],[0,3]],
   evergreen:[[0,3],[2,1]],eden:[[0,3],[3,2]],
   ashfield:[[0,3],[1,4]],vesper:[[1,2],[3,4]],town:[[1,3],[0,2]],
   pier:[[0,3],[1,2]],blackwater:[[1,2],[0,3]]

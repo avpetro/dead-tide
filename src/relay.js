@@ -1,3 +1,4 @@
+import {roomMaps} from 'tide/map-list.js';
 // The hosted page can use its own room service. Calling the same origin also
 // works on networks where two browsers cannot connect directly to each other.
 import {directFrame,restoreFrame,validInfected,MAX_HORDE,encodeHorde,decodeHorde} from 'tide/frames.js';
@@ -36,7 +37,7 @@ async function request(action,body){
 
 export {encodeHorde,decodeHorde};
 function validate(s){
-  if(!s||s.type!=='state'||!['town','pier','blackwater','ashfield','vesper','evergreen','eden','fortress'].includes(s.map)||
+  if(!s||s.type!=='state'||!roomMaps.includes(s.map)||
     !['lobby','wave','break','over','won'].includes(s.phase)||
     ![s.wave,s.age,s.timer,s.left].every(Number.isFinite)||
     !Array.isArray(s.players)||s.players.length>5||!Array.isArray(s.enemies)||s.enemies.length>MAX_HORDE||

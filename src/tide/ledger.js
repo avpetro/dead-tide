@@ -26,7 +26,7 @@ const recordSize=s=>s.options?.swarm?'swarm':s.options?.recordHordeSize??s.optio
 const stamp=s=>key(s.map,recordTier(s),s.hunt,s.options?.protectGenerator,recordSize(s));
 const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const patches={evergreen:'Ski patrol',eden:'Botanist',fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
+const patches={aquarium:'Tide keeper',mesa:'Line technician',abbey:'Bell ringer',evergreen:'Ski patrol',eden:'Botanist',fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 let recap='',samples=[],firstDown=0,peak=0,marked=false;
 const issueKey='tide-last-interruption';
 const categories=new Set(['offline','timeout','socket error','too many controls','invalid packet','server','session expired']);
@@ -71,7 +71,7 @@ export function resultTitle(s){
     if(s.options?.protectGenerator!==false&&(s.defeat==='generator'||s.core?.hp===0))return 'Generator destroyed';
     return s.solo&&s.players.length===1?'You died':'Squad eliminated';
   }
-  if(s.phase==='won')return s.hunt?'Boss defeated':s.operation?.early?'Early pickup':'Extracted';
+  if(s.phase==='won')return s.hunt?'Boss defeated':s.operation?.rescue?'Rescued':s.operation?.early?'Early pickup':'Extracted';
   return s.operation?.stranded?'Left behind':'Overrun';
 }
 export function summary(s,id){

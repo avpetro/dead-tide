@@ -12,6 +12,7 @@ import {canMendCore} from 'tide/stronghold.js';
 import {posts,nearPost,boarded,postPresent} from 'tide/holdouts.js';
 import {recovery} from 'tide/spectator.js';
 import {availableObjectives} from 'tide/operations.js';
+import {siteColor,siteHint} from 'tide/site-ui.js';
 import {storeFor,atStore} from 'tide/stores.js';
 import {supplyWaypoint} from 'tide/station-guide.js';
 import {district} from 'tide/ruins.js';
@@ -187,7 +188,7 @@ function radar(p,s,yaw,locate){
     c.restore();
   }
   const goalColor=s.operation?.status==='evac'?'#77ffda':'#ffdb82';
-  for(const q of availableObjectives(arena.mission,s.map,s.operation))waypoint(q,goalColor,false);
+  for(const q of availableObjectives(arena.mission,s.map,s.operation,p.id))waypoint(q,s.operation?.site?siteColor[s.map]:goalColor,false);
   for(const q of s.signals||[])waypoint(q,colors[q.slot],true);
   c.translate(p.x,p.z);c.rotate(-yaw);
   c.beginPath();c.moveTo(0,0);c.arc(0,0,10,-2.25,-.89);c.fillStyle='#fff2';c.fill();
@@ -320,6 +321,12 @@ export function feedback(e,p,s,me=p){
     if(e.type==='blackout')sound('shock');
   }
   const pan=q=>clamp(((q.x-p.x)*Math.cos(p.yaw)-(q.z-p.z)*Math.sin(p.yaw))/Math.max(1,dist(p,q)),-1,1);
+  if(e.type==='site'){
+    const q=district(s.map,s.ruins).mission?.nodes[e.node];
+    if(q)sound('site-'+e.kind,Math.max(.19,.88-dist(p,q)/100),pan(q)*.75);
+    if(e.id===me.id&&e.kind==='ember')notice('Ember collected · Carry it to the bell',1850);
+    if(e.kind==='deposit')notice('One ember at the bell · Bring the other',1850);
+  }
   if(e.type==='start'){lastGateSound.length=0;rumbleCycle=-1;resetHurt();step=0;noticeUntil=bannerUntil=0;reloadKey=null}
   if(e.type==='horror'&&e.kind==='wretch'&&e.act==='rage'){
     const who=s.players.find(q=>q.id===e.prey);
@@ -483,7 +490,7 @@ function observerStrip(s,me,p,clip,board){
 }
 // Resolve material once per stride. Later strips cover earlier ones in the
 // scenery pass, while a roof or raised platform owns its own surface.
-const groundType={evergreen:'snow',eden:'grass',ashfield:'grass',vesper:'tile',town:'tile',pier:'gravel',blackwater:'water'};
+const groundType={aquarium:'tile',mesa:'gravel',abbey:'stone',evergreen:'snow',eden:'grass',ashfield:'grass',vesper:'tile',town:'tile',pier:'gravel',blackwater:'water'};
 const floorType={piste:'snow',planks:'wood',ice:'tile',mosaic:'tile',limestone:'stone',boardwalk:'wood',brick:'tile',rail:'metal',road:'stone'};
 export function stepMaterial(a,p,house,span,roof,wing,atHall){
   if(p.floor<0){
@@ -688,6 +695,7 @@ export function hud(dt,s,p,i,solo,collisions){
   const st=nearby(p,s.players,a,s.bars,collisions);
   $('prompt').dataset.kind=st?.id||'';
   const clue=!s.hunt&&inspectable(p,entries(a),s.found,collisions);
+  const site=s.operation?.site&&siteHint(s,p,a.mission,collisions);
   let hint='';
   if(st?.id==='revive'){
     const v=s.players.find(q=>q.id===st.target),pct=clamp(Math.round((v.revive||0)*50),0,100);
@@ -697,6 +705,7 @@ export function hud(dt,s,p,i,solo,collisions){
     $('prompt').dataset.kind='journal';
     hint='<kbd>E</kbd>Recover '+clue.name+'<small>Field journal  ·  +$'+(countFound(s.found)===3?500:100)+' each</small>';
   }
+  else if(site){hint=site;$('prompt').dataset.kind='site'}
   else if(hop?.climb){
     const surface=hop.climb==='ladder'&&hop.top===3.8?'down to 2F':({ladder:'roof ladder',wing:'annex roof',window:'through window',ridge:'roof ridge',equipment:'roof unit',service:'service deck',market:'market stall',rubble:'rubble',bin:'container',crate:'crate',catch:'crate',van:'van',drum:'drums',pump:'pump',switchgear:'switchgear'})[hop.climb]||hop.climb;
     hint=(hop.climb==='ladder'&&hop.top>p.floor?'<kbd>W</kbd> or ':'')+'<kbd>Space</kbd>Climb '+surface;$('prompt').dataset.kind='vault';

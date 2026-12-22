@@ -5,8 +5,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {storeFor} from 'tide/stores.js';
 const H=Math.PI*.5, V=(...a)=>new T.Vector3(...a);
 const charcoal=0x202425,steel=0x615e56,ivory=0xd5cbb2,wood=0x986344,orange=0xda723a,coal=0x111415;
-const uniform=[0x565c45,0x404f59,0x83644d,0x4d5d51,0x643e39,0x4b5048,0x993c26,0x315440];
-const paint=[0x326860,0x8a402b,0x354954,0x435f54,0x674131,0x2c564c,0xb04126,0x1c6852];
+const uniform=[0x565c45,0x404f59,0x83644d,0x4d5d51,0x643e39,0x4b5048,0x993c26,0x315440,0x246084,0x564337,0x462e32];
+const paint=[0x326860,0x8a402b,0x354954,0x435f54,0x674131,0x2c564c,0xb04126,0x1c6852,0x28657b,0xac4e28,0x743343];
 let finish,skull;
 export function sheetMetal(){
   if(!finish){
@@ -25,7 +25,7 @@ export function sheetMetal(){
 function panels(site,index,rand){
   const sheet=document.createElement('canvas');sheet.width=1024;sheet.height=512;
   const c=sheet.getContext('2d');
-  const teal=index<3?'#146556':['#204237','#51281f','#1a3e35','#713721','#184c32'][index-3],paper='#eadbb9',ink='#171f20';
+  const teal=index<3?'#146556':['#204237','#51281f','#1a3e35','#713721','#184c32','#154a64','#72311f','#542838'][index-3],paper='#eadbb9',ink='#171f20';
   function board(y,h,base,ink,label,size,width=954){
     c.fillStyle=base;c.fillRect(0,y,1024,h);
     c.lineWidth=3;c.strokeStyle=ink;c.strokeRect(15,y+11,994,h-22);
@@ -34,7 +34,7 @@ function panels(site,index,rand){
   }
   board(0,216,teal,paper,'S U P P L I E S',154,722);
   for(const x of [88,936]){c.fillRect(x-14,68,28,81);c.fillRect(x-41,94,82,28)}
-  board(216,136,ink,paper,['CIVIL DEFENCE  /  OLD TOWN','HARBOUR RELIEF  /  13','BLACKWATER  /  OPERATIONS','ASHFIELD  /  EVACUATION','VESPER  /  CONCIERGE','BLACKPINE  /  GARRISON','EVERGREEN  /  SKI PATROL','EDEN  /  GARDEN SUPPLY'][index],86);
+  board(216,136,ink,paper,['CIVIL DEFENCE  /  OLD TOWN','HARBOUR RELIEF  /  13','BLACKWATER  /  OPERATIONS','ASHFIELD  /  EVACUATION','VESPER  /  CONCIERGE','BLACKPINE  /  GARRISON','EVERGREEN  /  SKI PATROL','EDEN  /  GARDEN SUPPLY','BLUE HOUR  /  REEF RESCUE','RED MESA  /  FIELD STORES','SAINT ORISON  /  INFIRMARY'][index],86);
   board(352,160,paper,ink,site.name.toUpperCase()+'   /   TRADE',111);
   for(let i=0;i<10500;i++){
     c.fillStyle=rand()>.5?'#eac5894a':'#170f094e';c.fillRect(rand()*1024,rand()*512,rand()*3,1+rand()**6*26);
@@ -138,7 +138,7 @@ function sculpt(data,skin,beard){
 function trader(group,index){
   const chest=new T.Group(),head=new T.Group();chest.position.set(0,1.04,.12);group.add(chest);
   chest.add(head);head.position.set(0,.615,.125);
-  const m=surface(.82),coat=uniform[index],skin=[0xa67459,0x976149,0x83513c,0x915a41,0xb37f60,0x9a644c,0xa7704b,0x986343][index];
+  const m=surface(.82),coat=uniform[index],skin=[0xa67459,0x976149,0x83513c,0x915a41,0xb37f60,0x9a644c,0xa7704b,0x986343,0xa77654,0x825034,0x935940][index];
   const {round,box,line,batch}=kit(chest);
   // Work coat, ID tab and collar.
   round(m,coat,0,.094,-.025,.213,.386,.155,.12);
@@ -173,7 +173,7 @@ function trader(group,index){
   box(m,ivory,.085,.266,.169,.106,.032,.009);
   box(m,orange,-.072,.264,.17,.085,.023,.009);
   batch();
-  const face=kit(head),beanie=[0x8b3921,0x484942,0x285558,0x475340,0x643224,0x573228,0xd75625,0xe4ad45][index];
+  const face=kit(head),beanie=[0x8b3921,0x484942,0x285558,0x475340,0x643224,0x573228,0xd75625,0xe4ad45,0xca803a,0xc07d37,0x62352b][index];
   const base=new T.Mesh(new T.SphereGeometry(.096,18,12),new T.MeshStandardMaterial({color:skin,roughness:.89}));
   base.position.z=.03;base.scale.set(1,1.15,1);head.add(base);
   faceGeometry().then(data=>{
@@ -214,7 +214,7 @@ function trader(group,index){
 
 export function buildVendor(scene,arena){
   if(arena.id==='fortress')return ()=>{};
-  const site=storeFor(arena),index=['town','pier','blackwater','ashfield','vesper','fortress','evergreen','eden'].indexOf(arena.id);
+  const site=storeFor(arena),index=['town','pier','blackwater','ashfield','vesper','fortress','evergreen','eden','aquarium','mesa','abbey'].indexOf(arena.id);
   let seed=789+index;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const group=new T.Group();group.position.set(site.body.x,.005,site.body.z);

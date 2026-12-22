@@ -6,6 +6,9 @@ import {draw,lanes,waveCard,twistAt,bossDue,difficultyFor} from 'tide/campaign.j
 const maps=new WeakMap();
 const compass=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const styles={
+  aquarium:{gate:'berth',grate:'drain',depth:4},
+  mesa:{gate:'array gate',grate:'cable hatch',depth:4.5},
+  abbey:{gate:'archway',grate:'crypt',depth:4},
   fortress:{gate:'treeline',depth:1.8},
   evergreen:{gate:'ski trail',grate:'hatch',depth:4.5},
   eden:{gate:'garden gate',grate:'grate',depth:3.7},

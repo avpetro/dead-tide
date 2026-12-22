@@ -63,7 +63,7 @@ function build(base,ruins){
   const blocks=fixed.filter(b=>b.kind!=='machine'&&b.kind!=='alarm').concat(bars.filter(b=>!b.disabled));
   const a={...base,pristine:base,houses,bridges,roofs,ladders,rooftop,climbs,bars,blocks,fixed,floors,rubble,
     stations:base.stations.map(settle),sites:base.sites.map(settle),
-    mission:{nodes:base.mission.nodes.map(settle),exit:settle(base.mission.exit)},surfaceFind:settle(base.surfaceFind)};
+    mission:{...base.mission,nodes:base.mission.nodes.map(settle),exit:settle(base.mission.exit)},surfaceFind:settle(base.surfaceFind)};
   layers(fixed,houses,climbs,a.ramps,a);
   return a;
 }

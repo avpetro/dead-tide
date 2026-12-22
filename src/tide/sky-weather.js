@@ -5,6 +5,9 @@ import {scan,seed} from 'tide/scenery.js';
 
 const profiles={
   fortress:  {moon:true,sun:0xb0dcff,str:.8,dir:[-34,39,-68],upper:0x9dcdf7,bounce:0x70758a,ambient:.52,haze:0x21374c,mist:.0162,top:0x060e21,glint:0xb6dfff},
+  aquarium:  {sun:0xc2b8ff,str:1.13,dir:[-52,21,-36],upper:0x9caee9,bounce:0x5185ac,ambient:1.02,haze:0x706f96,mist:.009,top:0x152451,glint:0xffa88e},
+  mesa:      {sun:0xffc588,str:3.25,dir:[-58,39,22],upper:0xbcd5f5,bounce:0xcb8066,ambient:1.43,haze:0xf3c3a0,mist:.0058,top:0x364460,glint:0xffbc68},
+  abbey:     {sun:0xffd496,str:2.44,dir:[22,38,-52],upper:0xb3c1dc,bounce:0x9b857a,ambient:1.14,haze:0xa5adbc,mist:.012,top:0x485172,glint:0xffc6a0},
   evergreen: {sun:0xffb788,str:2.43,dir:[-52,23,-37],upper:0xbbceff,bounce:0x9eacc6,ambient:1.22,haze:0xadbcd5,mist:.009,top:0x455b91,glint:0xffb670},
   eden:      {sun:0xffedbe,str:3.12,dir:[49,68,18],upper:0xb6eafa,bounce:0xb2b582,ambient:1.75,haze:0xdeecd4,mist:.008,top:0x60acd2,glint:0xffe3a0},
   ashfield:  {sun:0xffe0ad,str:3.44,dir:[52,52,34],upper:0xb6dbff,bounce:0xb19571,ambient:1.68,haze:0xd8c9af,mist:.010,top:0x72a5ca,glint:0xffcd82},

@@ -25,6 +25,7 @@ import {quote,fit} from 'tide/attachments.js';
 import {startingCredits,traitPower,boostedDamage,extendBoost} from 'tide/shared.js';
 import {freshBag,stockOrder,syncComet} from 'tide/stock.js';
 import {initKit,fieldState,refreshKit,restoreAlly,finishRepair,activateKit,buyField,rewardGift} from 'tide/field-actions.js';
+import {stageSite,useSite,returnEmbers,rescueReady} from 'tide/site-operation.js';
 import {useItem,launchComet,stepItems,attractor,recover} from 'tide/actions.js';
 import {planPack,safeEntrance,packPosition} from 'tide/director.js';
 import {plan} from 'tide/loadouts.js';
@@ -332,7 +333,8 @@ export class Match{
     }
     operationAction(this,p,m);
   }
-  finishOperation(all){beginEvac(this,all)}
+  finishOperation(all){beginEvac(this,all,this.wave<8&&rescueReady(this))}
+  returnEmbers(id){returnEmbers(this,id)}
   add(id,name,kit,finish,character){
     if(this.players.size>=this.capacity)return false;
     const slot=[0,1,2,3,4].find(i=>![...this.players.values()].some(p=>p.slot===i));
@@ -374,7 +376,7 @@ export class Match{
     // Remember the actual spot, never the slot a new player could inherit.
     const leaving=this.players.get(id);
     if(leaving&&this.keep)leaveKeep(this,leaving);
-    if(leaving)breakHold(this,leaving);
+    if(leaving){this.returnEmbers(id);breakHold(this,leaving)}
     if(leaving)for(const e of this.foes)if(e.kind==='wretch'&&e.lock===id){
       e.abandoned={x:leaving.x,z:leaving.z,floor:leaving.floor,hp:0};
       e.victim=null;e.repath=0;
@@ -461,6 +463,7 @@ export class Match{
       this.emit('found',{index:clue.index,bonus,id:p.id});
       return;
     }
+    if(this.op?.site&&useSite(this,p))return;
     if(!st||st.id==='repair'||st.id==='gate')return;
     if(st.id==='alarm'){
       if(this.phase!=='wave'||this.alarmUsed||p.points<st.cost){
@@ -704,6 +707,7 @@ export class Match{
   startWave(size){
     this.breakReady.clear();
     this.phase='wave';this.wave++;keepWave(this);
+    if(this.op?.site)stageSite(this);
     this.total=this.left=waveBudget(this,this.wave,size);
     this.run.bossAt=opening(this,this.wave,size);this.run.bossSpawned=false;
     this.run.size=size;this.run.cankers=0;this.run.warned=false;this.run.progress=0;
@@ -821,6 +825,7 @@ export class Match{
     // Reserve the loss once, against money actually held at the knockout.
     // New team earnings and already-paid orders are never taxed retroactively.
     if(p.cashAtRisk!=null)return;
+    this.returnEmbers(p.id);
     p.cashAtRisk=Math.round(p.points*.75);
     p.points-=p.cashAtRisk;
     breakHold(this,p);p.post=null;p.splatterUntil=0;
@@ -1178,7 +1183,7 @@ export class Match{
       if(this.keep&&this.stopDefense(all))return;
       if(!this.left&&!this.foes.length){
         this.quills=[];finishDefense(this);
-        if(this.wave===8&&!this.keep&&!this.options.endless){
+        if((this.wave===8||rescueReady(this))&&!this.keep&&!this.options.endless){
           this.director=null;this.rush=0;
           if(this.finishOperation)this.finishOperation(all);
           else this.phase='won';
@@ -1187,6 +1192,7 @@ export class Match{
         // A single maintenance pass at the transition, regardless of team size.
         if(this.keep){serviceBridges(this);serviceField(this)}
         resetPosts(this);this.supports=[];this.lures=[];this.phase='break';this.timer=resupplySeconds(this.arena.id,this.options.difficulty);this.alarm=0;this.alarmUsed=false;
+        if(this.op?.site)stageSite(this);
         const bonus=this.keep?Math.min(1000,500+50*this.wave):350;
         const shares=all.length>1?Object.fromEntries(all.map(p=>[p.slot,p.squadCash??0])):undefined;
         const losses=Object.fromEntries(all.filter(p=>p.cashAtRisk).map(p=>[p.slot,p.cashAtRisk]));

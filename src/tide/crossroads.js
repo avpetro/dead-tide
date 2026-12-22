@@ -1,4 +1,8 @@
 import {parkArt,parkFront} from 'tide/park-art.js';
+import {aquariumArt,aquariumFront} from 'tide/aquarium-art.js';
+import {mesaArt,mesaFront} from 'tide/mesa-art.js';
+import {abbeyArt,abbeyFront} from 'tide/abbey-art.js';
+import {siteEffects} from 'tide/site-fx.js';
 import {buildKeep} from 'tide/keep-art.js';
 import {installDistrict} from 'tide/district-kit.js';
 import {halo} from 'tide/yard.js';
@@ -73,6 +77,10 @@ function signalLights(scene,a){
   };
 }
 
+const specialArt={
+  aquarium:[aquariumArt,aquariumFront],mesa:[mesaArt,mesaFront],abbey:[abbeyArt,abbeyFront],
+  evergreen:[parkArt,parkFront],eden:[parkArt,parkFront]
+};
 export function buildCrossroads(scene,a){
   if(a.id==='fortress')return buildKeep(scene,a);
   const hotel=a.id==='vesper',materials=finishes(hotel);
@@ -81,14 +89,14 @@ export function buildCrossroads(scene,a){
   const label=lettering(materials,hotel);
   const k=workshop(scene,materials,label),light=worldLight(scene,a,k,materials);
   const furnish=interior(k,light,hotel),context={scene,a,k,light,furnish,materials};
-  const park=a.id==='evergreen'||a.id==='eden';
-  const update=park?parkArt(context):mapLife(context);
+  const custom=specialArt[a.id];
+  const update=custom?custom[0](context):mapLife(context);
   let hall;
-  if(park||hotel||a.id==='ashfield'){
+  if(custom||hotel||a.id==='ashfield'){
     for(const h of a.houses){
       annexArchitecture(k,a,h,light);
       installDistrict(k,a,h);
-      if(park)parkFront(context,h);
+      if(custom)custom[1](context,h);
       structure(k,a,h,light,furnish);
     }
   }else{
@@ -103,6 +111,7 @@ export function buildCrossroads(scene,a){
     }
   }
   light.finish();
+  const powers=siteEffects(scene,a);
   const air=suspended(scene,hotel,light,materials);
   const signal=signalLights(scene,a);
   return {hall,dress:light.dress,update(t,dt,mode,cam,p,state,ctrl,renderer){
@@ -110,6 +119,7 @@ export function buildCrossroads(scene,a){
     light.update(t,dt,mode,cam,p,state,ctrl,renderer);
     air(t,dt,mode,cam,p,state,ctrl,renderer);
     update?.(t,dt,mode,cam,p,state,ctrl);
+    powers?.(state,p,cam,ctrl);
     signal(state,p,ctrl);
   }};
 }

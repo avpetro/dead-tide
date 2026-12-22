@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
@@ -53,6 +54,9 @@ def build():
     data = modules()
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", r"<\/")
     base = read(ROOT / "source.html")
+    # A disk build for testing should never open a different live revision.
+    if "--local-coop" in sys.argv:
+        base = base.replace('<html lang="en">', '<html lang="en" data-local-coop>', 1)
     if base.count("__MODULES__") != 1:
         raise ValueError("Check the asset and module placeholders in source.html")
     css = "\n".join(read(ROOT / name) for name in ("theme.css", "mission.css", "keep.css", "launch.css", "squad-room.css"))

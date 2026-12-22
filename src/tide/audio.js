@@ -480,6 +480,18 @@ function harbor() {
         air(1.98,.31,.38,461,121);
         tone(1.991,.726,.129,104,39);bell(2.054,.126,319,2.91);
       }
+    }else if(ambienceMap==='aquarium'){
+      // The intake throbs beneath the glass. A distant tag answers it.
+      air(0,6.2,.38,242,125,.71,1.1,'bandpass',1.6);
+      tone(.43,5.2,.034,62,59,'sine',.86,1.4);
+      for(const t of [1.13,3.26])tone(t,.49,.018,913,864,'sine',.056);
+    }else if(ambienceMap==='mesa'){
+      air(.1,4.9,.14,830,362,.66,.9,'bandpass',.75);
+      tone(.64,3.74,.019,134,175,'triangle',.74,.82);
+      for(const t of [1.25,1.44,1.89])tone(t,.21,.011,641,632);
+    }else if(ambienceMap==='abbey'){
+      air(0,5.08,.18,742,215,.74,1.06,'bandpass',1.1);
+      for(const f of [98,146.83,232.94])tone(.39,5.94,.012,f,f*.998,'sine',1.42,.75);
     }else if(ambienceMap==='evergreen'){
       air(0,6.4,.18,437,1020,1.2,1.6,'bandpass',1.4);
       for(const t of [1.2,1.41,3.9,4.11])bell(t,.094,174,1.23);
@@ -710,6 +722,42 @@ export function sound(type,level=1,stereo=0,character=1,device=0) {
     return;
   }
   switch(type) {
+    case 'site-wash':case 'site-backwash':{
+      const back=type==='site-backwash';
+      latch(0,.68,.49);tone(.058,.55,.17,91,39,'triangle');
+      air(.12,3.74,back?.95:.71,1250,295,.53,.32,'bandpass',1.63);
+      air(.23,3.54,.29,4480,1790,.6,.72,'highpass',1.16);
+      air(.31,3.82,1.3,185,92,.82,.46,'lowpass',1.88);
+      for(let j=0;j<9;j++)air(.45+j*.33,.37,.23,random(550,1710),336,.8,.038);
+      break;
+    }
+    case 'site-prime':case 'site-link':case 'site-triangle':{
+      const n=type==='site-prime'?1:type==='site-link'?2:3;
+      latch(0,.83,.69);
+      tone(.03,.82,.091,106,447,'sawtooth',.12);
+      for(let i=0;i<n;i++){
+        bell(.12+i*.14,.38,[311,466,622][i],1.19);
+        air(.14+i*.15,.36,.5,4200,738,.83,.004);
+      }
+      if(n>1){
+        tone(.26,4,.065,62,61.74,'triangle',.03,.9);
+        for(const t of [.28,.49,.54,1.83,2.63])air(t,.083,.32,5610,1760,.53);
+      }
+      break;
+    }
+    case 'site-ember':case 'site-deposit':
+      air(0,.76,.28,371,1480,1.31,.1);bell(.08,.39,type==='site-ember'?294:440,1.48);
+      break;
+    case 'site-peal':
+      // Inharmonic bronze partials. Each strike follows the swinging clapper.
+      for(let i=0;i<5;i++){
+        const t=.32+i*.84,strength=1-i*.165;
+        air(t,.047,.63*strength,2380,770,1.55);
+        for(const [hz,amp] of [[73.4,.18],[146.8,.16],[176.3,.086],[218.7,.07],[293.6,.09],[404,.045],[628,.021],[1082,.019]]){
+          tone(t,5.9-3*hz/1082,amp*strength,hz*1.003,hz,'sine',.009);
+        }
+      }
+      break;
     case 'radioOpen':
       if(dispatch(type,bus))break;
       // A relay click into a short burst of narrow-band receiver hiss.

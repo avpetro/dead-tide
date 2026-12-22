@@ -5,6 +5,8 @@ import {stationLevel,gateName,stationRoom} from 'tide/station-guide.js';
 import {tapes,tapeCount,tapeBonus,nextTape} from 'tide/blackpine-tapes.js';
 import {posts,postPresent,boarded} from 'tide/holdouts.js';
 import {availableObjectives} from 'tide/operations.js';
+import {edges,liveEdge,washFront,pealRadius} from 'tide/site-rules.js';
+import {siteGuide,siteColor} from 'tide/site-ui.js';
 import {storeFor} from 'tide/stores.js';
 import {district} from 'tide/ruins.js';
 import {devices} from 'tide/loadouts.js';
@@ -259,6 +261,11 @@ function drawSurface(a,up,s,marks,allUpper=false){
       if(s.bars[i]>0)rect(xy(b.x)-1.5,xy(b.z0),3,unit*b.d,'#83f2ef');
       return;
     }
+    if(b.gate===0&&siteColor[a.id]&&!s.bars[i]){
+      // A cleared route is walkable. Do not label it as a repair job.
+      entrance(xy(b.x),xy(b.z),b.d>b.w);
+      return;
+    }
     if(!b.disabled&&!selectedRoom(b)&&(!b.openInitially||s.bars[i]>0))gate(xy(b.x0),xy(b.z0),unit*b.w,unit*b.d,s.bars[i]<100);
   });
   for(const h of a.houses){
@@ -288,7 +295,10 @@ function drawSurface(a,up,s,marks,allUpper=false){
     path([xy(0),xy(-32),xy(0),xy(32)],'#ffb36b',2);
     for(const z of [-32,32])mapLabel(z>0?'Base lift':'Summit lift',{x0:-3,x1:3,z0:z-1,z1:z+1},marks);
   }
-  if(hall&&a.id!=='fortress')mapLabel(hall.name,hall,marks);
+  if(hall&&a.id!=='fortress'){
+    const labels=siteColor[a.id]?[...marks,...a.mission.nodes.map(q=>({x:xy(q.x),y:xy(q.z)}))]:marks;
+    mapLabel(hall.name,hall,labels);
+  }
 }
 // Roof and field positions share one coordinate system. Draw the full span
 // of a deployed barrier so gaps in a team's perimeter are visible at a glance.
@@ -444,6 +454,33 @@ function holdStatus(a,s,basement){
   const x=xy(q.x),y=xy(q.z);
   dot(x,y,15,ink);dot(x,y,13,gold);symbol('ammo',x,y);
   rect(x-30,y-30,60,15,ink);text('1F AMMO',x,y-22,'13px Cond',gold,'center');
+}
+function sitePlan(a,s,age=0){
+  const m=a.mission,color=siteColor[a.id];
+  c.save();
+  if(a.id==='mesa'){
+    for(const [i,j] of edges){
+      const p=m.tips[i],q=m.tips[j],on=!!s&&liveEdge(s,i,j);
+      c.setLineDash(on?[]:[5,5]);c.globalAlpha=on?1:.48;
+      path([xy(p.x),xy(p.z),xy(q.x),xy(q.z)],color,on?4:1.8);
+    }
+  }else if(a.id==='aquarium'){
+    const {x,half}=m.tunnel,w=half*2*unit,X=xy(x-half);
+    const top=xy(m.nodes[0].z),bottom=xy(m.nodes[1].z);
+    rect(X,top,w,bottom-top,'#44cbf028');
+    const front=s&&washFront(m,s,age);
+    if(front)rect(X,xy(front.z)-3,w,6,color);
+  }else if(a.id==='abbey'&&s?.stage==='peal'){
+    dot(xy(m.nodes[2].x),xy(m.nodes[2].z),pealRadius*unit,'#ffd77b30');
+  }
+  c.setLineDash([]);c.globalAlpha=1;
+  for(let i=0;i<(a.id==='aquarium'?2:3);i++){
+    const q=m.nodes[i],x=xy(q.x),y=xy(q.z);
+    dot(x,y,11,ink);dot(x,y,9,s&&(s.mask&(1<<i))?mint:color);
+    const mark=a.id==='mesa'?'ABC'[i]:a.id==='aquarium'?'NS'[i]:['I','II','◆'][i];
+    text(mark,x,y,'bold 13px Mono',ink,'center');
+  }
+  c.restore();
 }
 function chart(a,up,s,basement,level){
   drawGrid(basement);
@@ -623,6 +660,12 @@ function live(a,s,p,yaw){
   }
   fieldStatus(s,basement);
   if(keep){keepStatus(s);tapeLog(s,p)}
+  else if(s.operation?.site){
+    const guide=siteGuide(s,p);
+    sitePlan(a,s.operation.site,s.age);
+    text(guide.title.toUpperCase(),693,143,'12px Mono',guide.color,'left',232);
+    text(guide.line,693,159,'17px Cond',paper,'left',232);
+  }
   else if(s.operation?.defense)holdStatus(a,s,basement);
   else relayStatus(s.relay,basement);
   const wave=s.hunt?'BOSS HUNT':'WAVE '+String(s.wave+(s.phase==='break'?1:0)).padStart(2,'0');
@@ -662,9 +705,9 @@ function live(a,s,p,yaw){
       }
     }
   }
-  for(const q of [...availableObjectives(a.mission,s.map,s.operation),...(s.signals||[])]){
+  for(const q of [...availableObjectives(a.mission,s.map,s.operation,p.id),...(s.signals||[])]){
     if(!q||q===s.operation?.defense)continue;
-    const x=xy(q.x),y=xy(q.z),color=q.slot==null?amber:colors[q.slot];
+    const x=xy(q.x),y=xy(q.z),color=q.slot==null?(s.operation?.site?siteColor[s.map]:amber):colors[q.slot];
     const level=q.floor<-.8?'B1':q.floor>6?'RF':q.floor>2.8?'2F':'1F';
     dot(x,y,12,ink);dot(x,y,9,color);
     text(q.slot==null?'◆':String(q.slot+1),x,y,'13px Cond',ink,'center');
@@ -693,7 +736,7 @@ export function drawAtlas(show,state,p,yaw){
   const relay=state.relay&&!state.relay.done?state.relay:state.operation?.defense;
   const basement=a.id!=='fortress'&&below(p);
   const level=a.id==='fortress'?stationLevel(p):undefined;
-  const key=[a.id,JSON.stringify(state.ruins),basement,level,a.houses.indexOf(up),relay?.x,relay?.z,relay?.floor,state.alarmUsed,...state.bars.map(n=>n<100)].join('/');
+  const key=[a.id,JSON.stringify(state.ruins),basement,level,a.houses.indexOf(up),relay?.x,relay?.z,relay?.floor,state.alarmUsed,...state.bars.map(n=>n?Number(n<100):2)].join('/');
   if(!view.hidden&&key===cached&&now-lastDraw<40)return;
   view.hidden=false;lastDraw=now;
   const scale=Math.min(2,Math.max(1,Math.ceil(view.clientWidth*1.1*devicePixelRatio/W)));
@@ -743,6 +786,7 @@ export function drawPlan(canvas,a,level,focus){
     }
     if(level==='1F'){
       ladders(a);if(a.id!=='fortress')trader(a);
+      if(siteColor[a.id])sitePlan(a);
       const [u,v]=(a.starts||starts)[0],x=xy(u),y=xy(v);
       dot(x,y,12,ink);dot(x,y,9,paper);dot(x,y,4,ink);
       rect(x-18,y+13,36,15,ink);

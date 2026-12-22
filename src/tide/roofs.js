@@ -10,7 +10,13 @@ function equipment(id,h,roof){
       climb:height<=3.3&&Math.min(s,t)>=.8});
   }
   // Match the roof silhouettes baked into facades.js and landmarks.js.
-  if(id==='evergreen'){
+  if(id==='aquarium'||id==='mesa'){
+    unit(-w*.18,d*.06,3.25,2.36,1.31);
+    unit(w*.22,-d*.15,1.91,4.58,1.55);
+  }else if(id==='abbey'){
+    unit(0,0,w*.61,d*.63,3.06);
+    parts[0].slope='x';
+  }else if(id==='evergreen'){
     unit(0,0,w*.61,d*.72,2.78);
     parts[0].slope='x';
     unit(h.sx*w*.37,h.sz*d*.17,1.3,1.45,4.4);

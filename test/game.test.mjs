@@ -32,10 +32,10 @@ const until=async (ready,limit=8000)=>{
   }
 };
 
-test('the launcher ships the seven districts and Blackpine Station without field missions',()=>{
+test('the launcher ships the ten districts and Blackpine Station without field missions',()=>{
   const ids=Object.getOwnPropertyNames(arenas).sort();
   const names=ids.map(id=>arenas[id].name).sort();
-  assert.deepEqual(names,['Ashfield','Blackpine Station','Blackwater','Eden Botanical Gardens','Evergreen Ski Resort','Old Town','Pier 13','The Vesper']);
+  assert.deepEqual(names,['Ashfield','Blackpine Station','Blackwater','Blue Hour Aquarium','Eden Botanical Gardens','Evergreen Ski Resort','Old Town','Pier 13','Red Mesa Array','Saint Orison Abbey','The Vesper']);
   const cards=[...page.matchAll(/<button data-map="(\w+)"/g)].map(m=>m[1]);
   assert.deepEqual(cards.sort(),ids);
   assert.ok(!modules['tide/expeditions.js']&&!modules['tide/county.js']);

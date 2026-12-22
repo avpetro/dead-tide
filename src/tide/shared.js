@@ -1,3 +1,4 @@
+import {siteMaps} from 'tide/map-list.js';
 import {chairAt,ride} from 'tide/chairlift.js';
 import {blueprint} from 'tide/blueprints.js';
 import {roofHeight,survey,ladderPlan,ladderStep,platformHeight,roofSlabs} from 'tide/roofs.js';
@@ -577,7 +578,10 @@ function arena(id,name){
 }
 export const arenas={town:arena('town','Old Town'),pier:arena('pier','Pier 13'),blackwater:arena('blackwater','Blackwater'),
   ashfield:arena('ashfield','Ashfield'),vesper:arena('vesper','The Vesper'),
-  evergreen:arena('evergreen','Evergreen Ski Resort'),eden:arena('eden','Eden Botanical Gardens')};
+  evergreen:arena('evergreen','Evergreen Ski Resort'),eden:arena('eden','Eden Botanical Gardens'),
+  aquarium:arena('aquarium',siteMaps.aquarium.name),
+  mesa:arena('mesa',siteMaps.mesa.name),
+  abbey:arena('abbey',siteMaps.abbey.name)};
 export const arenaFor=id=>Object.hasOwn(arenas,id)?arenas[id]:arenas.pier;
 // The journal, weekly rotation and extraction surveys enumerate districts.
 // Keep the endless arena addressable separately, and lazy on both hosts.

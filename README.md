@@ -1,10 +1,40 @@
-# Dead Tide v2.10
+# Dead Tide v2.11
 
-A first-person survival game for up to five players. Defend Blackpine Station, survive seven districts, or hunt a boss.
+A first-person survival game for up to five players. Defend Blackpine Station, survive ten districts, or hunt a boss.
 
-[Play online](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
+[Live release](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/) · [Check the server version](https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/health)
 
-## New districts
+## Play the new maps locally
+
+This branch can run independently of the live release. With Node.js 24 and Python 3, run `npm ci` once, then `npm run dev`. Open [Dead Tide on this computer](http://127.0.0.1:8787/) in a desktop browser with WebGL 2. No Cloudflare account is needed for local play.
+
+- **Solo + bots → New maps** starts a run offline or on the local server. Use **N** to skip a break, **M** for the tactical map and **E** at a marked objective. Your existing key bindings still apply.
+- **Play co-op → Invite friends → Create invite lobby** starts a private room. Select **Copy invite link**, open it in another tab, choose a name and select **Join invited squad**. The leader starts the match. A localhost link works on the same computer only. Remote players need a shared, reachable server running this build.
+- **Legacy** contains Blackpine Station and all seven original districts. The picker remembers the last map you played. Weekly still rotates through the seven original districts.
+
+For a standalone solo copy, run `python3 build.py --local-coop` and open `public/index.html`. This flag also directs the download’s co-op buttons to the local server at port 8787. The standard release build retains its live server link.
+
+## Rescue
+
+Complete the map objective in **three separate waves**, then clear the third successful wave to call a pickup. If you finish wave eight first, pickup arrives anyway. Reach the green ring before time runs out. Hold it together for five seconds, or ten seconds with part of the squad. A successful Rescue extraction counts as a win.
+
+You can complete one objective per wave. Each success pays **$200 per survivor** and adds one magazine of reserve ammo to each of the two regular guns, up to capacity. The first success clears a shortcut for the rest of the run. These powers are safe for teammates. In **Endless** they recharge each wave without calling a pickup. **Hunt** focuses on the boss and disables the powers.
+
+| Map | Objective | Squad tactic |
+| --- | --- | --- |
+| Blue Hour Aquarium | Flush the glass tunnel at either pump, then hit the opposite pump within 12 seconds to send a stronger wave back. | Leave a friend at the other end. The feeding bell draws infected into the tunnel. The first return opens the west passage. |
+| Red Mesa Array | Activate any two pylons within 15 seconds to electrify the line between them. Reach the third within 14 more seconds to power all three sides for 16 seconds. | Split up or sprint the triangle. Draw infected across the live wires. Completing the circuit opens the service lane. |
+| Saint Orison Abbey | Carry the two embers from the braziers to the bell rope. One survivor can carry both. The second delivery rings the bell. | Split between the courtyards. The bell revives fallen survivors, heals living teammates and stuns ordinary infected near the nave. It opens both side doors. |
+
+Missed pump or pylon combinations recharge in six seconds. If a carrier falls or disconnects, their undelivered embers return to the braziers. Deposits last until the next wave. Bots fight and support survivors. Human players operate the pumps, pylons and bell.
+
+| Blue Hour Aquarium | Red Mesa Array | Saint Orison Abbey |
+| --- | --- | --- |
+| ![A whale shark swims above the tunnel](assets/menu/aquarium.webp) | ![Tracking dishes over the pylon yard](assets/menu/mesa.webp) | ![A bronze bell and a fractured rose window](assets/menu/abbey.webp) |
+
+Each new map has two floors, four buildings, a trader, a horde lure and four journal entries. The original movement, shooting, recoil and spread apply on every map.
+
+## Two legacy districts
 
 **Evergreen Ski Resort** opens at dusk near the base of the lift. Look for the orange stations at either end of the run. Press **E** beside the waiting chair to ride across the piste. You can aim, reload and fire while riding. Use tracks in the snow to spot a flank when the weather closes in.
 
@@ -16,13 +46,13 @@ Choose **Solo + bots**, pick a map, then set **Bot teammates** below the map car
 
 Bots patrol, hunt, repair defenses, board reachable windows and attempt rescues. They spend their own points on sentries.
 
-Public hosts can add bots on the map screen before opening a lobby. Bots take squad slots and leave at least one open for a friend. Four-player lobbies allow two bots and five-player lobbies allow three. Only human players need to vote to skip a break or request early pickup.
+Hosts can add bots on the map screen before opening a lobby. Bots take squad slots and leave at least one open for a friend. Four-player lobbies allow two bots and five-player lobbies allow three. Only human players need to vote to skip a break or request early pickup.
 
 Quills can appear from wave two. Their violet spines glow for 1.15 seconds before they shoot at your last position. Sidestep, take cover or interrupt the charge. Find the Quill in the infected guide.
 
 ## Blackpine Station
 
-Choose **Solo + bots → Blackpine Station**, set the three wave sliders and choose **Start solo**. To defend with friends, choose **Play co-op → Open public lobby → Blackpine Station → Open public lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
+Choose **Solo + bots → Legacy → Blackpine Station**, set the three wave sliders and choose **Start solo**. To defend with friends, choose **Play co-op → Open public lobby → Legacy → Blackpine Station → Open public lobby**. One to four survivors start with $2,000 each and 30 seconds to prepare. Hold **M** to check drawbridges, stairways, the roof hatch and defense sites.
 
 ![Blackpine Station and its forest approaches](assets/menu/fortress.jpg)
 
@@ -161,7 +191,7 @@ Each **Overdrive** pickup adds 20 seconds of double damage for the squad, up to 
 
 ## Defend a district building
 
-In **8 waves** and **Endless**, check the map during each break for the next building. Keep a survivor on any floor, wing or roof for at least two thirds of the wave and through the final kill. Hand off to a teammate to leave for supplies. An empty or overrun building loses integrity. If it falls or the squad misses the hold, the wave continues without the $200–$500 team bonus. The ground-floor supply case gives each player one free refill per wave, then refills cost $85.
+In a legacy district, choose **8 waves** or **Endless** and check the map during each break for the next building. Keep a survivor on any floor, wing or roof for at least two thirds of the wave and through the final kill. Hand off to a teammate to leave for supplies. An empty or overrun building loses integrity. If it falls or the squad misses the hold, the wave continues without the $200–$500 team bonus. The ground-floor supply case gives each player one free refill per wave, then refills cost $85.
 
 ## Fortify a building
 
@@ -179,7 +209,7 @@ The squad shares each manual post's charge. Only one survivor can occupy it at a
 
 Open **Infected** for all 13 enemies. In **Locker → Survivor**, cycle through the five teammate previews and select **Close-up**. The selected finish applies to every squad slot. The teammate selector previews appearances only.
 
-[Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game combines those architectural modules with custom timber and conservatory details across 31 buildings.
+[Open the Blender collection](blender/README.md) for the seven editable scenes, export instructions and a view of the new Bell Court building. The game combines those architectural modules with custom timber and conservatory details across 43 buildings.
 
 Post locations and balance live in [holdouts.js](src/tide/holdouts.js), window damage and costs in [climbers.js](src/tide/climbers.js). The network field `wire` now represents boards. [Street layout](src/tide/street-kit.js) and [tree placement](src/tide/botany.js) reuse Blender meshes across all maps. Distant houses are scenery.
 
@@ -210,7 +240,7 @@ Open a file below, choose the pencil, make your change and select **Commit chang
 
 ## Start a run
 
-Use a desktop browser with WebGL 2, a mouse and a keyboard. **Solo + bots** works offline. For a quick look, open **Infected** to inspect all 13 models, drag to rotate, zoom in and use **Listen** to learn the warning calls. Choose **Solo + bots → The Vesper → Hunt → Start solo** for a boss fight in the dark.
+Use a desktop browser with WebGL 2, a mouse and a keyboard. **Solo + bots** works offline. For a quick look, open **Infected** to inspect all 13 models, drag to rotate, zoom in and use **Listen** to learn the warning calls. Choose **Solo + bots → Legacy → The Vesper → Hunt → Start solo** for a boss fight in the dark.
 
 ## Read the horde
 
@@ -239,9 +269,11 @@ Bosses enter halfway through the wave. Below one third health, expect a second s
 
 ## Bring a squad
 
+For an invite-only game, set a name and choose **Invite friends**. Pick a map and select **Create invite lobby**. Anyone with the link can take an open seat until the room closes. The lobby and squad menu both have **Copy invite link**. The link stays valid if the leader leaves and another player takes over. Private rooms are excluded from the public directory. Each invitation is separate from the credentials used to reconnect a player.
+
 Select **Play co-op**, set a name and choose **Open public lobby**. Pick the map and options. Friends choose **Search for a game** and find the squad by name or map. The list refreshes every four seconds and includes matches in progress with an open seat. Select **Lobby only** to hide those matches. Blackpine holds four survivors. Districts support four or five.
 
-In the lobby, preview your squad and choose one of five survivors, a kit and a finish. Changes update everyone’s lineup and reset your ready status. Characters and finishes are cosmetic. Guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Opening the download from disk supports offline solo play and takes you to the hosted game for co-op.
+In the lobby, preview your squad and choose one of five survivors, a kit and a finish. Changes update everyone’s lineup and reset your ready status. Characters and finishes are cosmetic. Guests can signal **Ready** and the leader can select **Start match** at any time. Select **Run it back** after the match to replay with the same group. Opening the release download from disk supports offline solo play and takes you to the hosted game for co-op. A local test download points to the local server.
 
 Cloudflare runs online matches at 40 Hz. The client receives compressed motion updates at the original precision. **Settings → Low bandwidth for co-op** groups server updates at 10 Hz while keeping the simulation and input at 40 Hz. This cuts data use on congested connections but can add up to 75 ms to confirmation of an action. Toggle it any time during a match.
 
@@ -251,7 +283,7 @@ Keep the same game tab open. During an active online match, the game retries for
 
 During an active match the server keeps a private recovery checkpoint about every five seconds and at wave changes. If the room restarts, the same tab can reconnect to that checkpoint. The last few seconds of progress may roll back. Ordinary reconnects use the live match. Expired seats cannot reclaim a run.
 
-Leaving deliberately releases your place. A reload or a new tab can end recovery. Search for the squad to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
+Leaving deliberately releases your place. A reload or a new tab can end recovery. Use your invite link or search for the public squad to join again if the match is still running and space is available. **Records** shows the last interruption on this device and whether you reconnected. It saves no invite codes or player names with that entry.
 
 ## Graphics and responsiveness
 
@@ -281,11 +313,11 @@ In **Weekly**, the three optional contracts on waves 2, 4 and 6 pay each player 
 
 ## Buildings, movement and recovery
 
-Use **Floor plans** in the menu to study both levels. All 31 primary buildings and 38 side rooms have their own physical boundaries. Ashfield, Pier 13, Evergreen and Eden stay above ground. The Vesper has a two-exit service level, Old Town has three routes into the crypt, and Blackwater has four access points around its industrial loop.
+Use **Floor plans** in the menu to study both levels. All 43 primary buildings and 51 side rooms have their own physical boundaries. Ashfield, Pier 13, Evergreen, Eden and the three Rescue maps stay above ground. The Vesper has a two-exit service level, Old Town has three routes into the crypt, and Blackwater has four access points around its industrial loop.
 
 Jump from an edge or hold forward and press **Space** to climb reachable ledges. Roof sections, service housings, low annexes, vehicles and other marked surfaces are usable. Aiming steadies the body camera. In Settings adjust the field of view, camera movement, lens and toggle or hold crouch.
 
-In the seven districts, hits leave temporary marks and chips. Sustained damage to one wall section opens a passage. A Comet impact on a destructible wall opens one immediately. The third breach starts a **3.6 second evacuation warning**. Survivors still in that building, its wings or on the roof go down even with armor. Infected inside die. Rubble is climbable. Scenery outside the primary buildings, underground routes and mission infrastructure remain intact.
+In all ten districts, hits leave temporary marks and chips. Sustained damage to one wall section opens a passage. A Comet impact on a destructible wall opens one immediately. The third breach starts a **3.6 second evacuation warning**. Survivors still in that building, its wings or on the roof go down even with armor. Infected inside die. Rubble is climbable. Scenery outside the primary buildings, underground routes and mission infrastructure remain intact.
 
 When down, watch a teammate and call for help. Get back into play with a revive, a self-revive if purchased, a rescue, a recall or a cleared wave. If everyone is down with no recovery available the run ends.
 
@@ -342,7 +374,7 @@ npm ci
 npm run dev
 ```
 
-This rebuilds the game and starts local Wrangler. Open [the local game](http://127.0.0.1:8787/) and run `npm test` in a second terminal. Stop and restart the dev server after editing the shared game rules. For a four-player Nightmare simulation across the seven districts, run `node test/profile-horde.mjs`. The benchmark excludes network and rendering time.
+This rebuilds the game and starts local Wrangler. Open [the local game](http://127.0.0.1:8787/) and run `npm test` in a second terminal. Stop and restart the dev server after editing the shared game rules. For a four-player Nightmare simulation across all ten districts, run `node test/profile-horde.mjs`. The benchmark excludes network and rendering time.
 
 ### Deploy a tested revision
 

@@ -23,7 +23,7 @@ test('bed heads and fitted furniture face into rooms, including mirrored lots',(
     if(['bed','desk','sofa','wardrobe','piano','kitchen'].includes(b.detail))assert.ok(b.fitted);
     if(!b.fitted)continue;
     const label=h.name+' '+b.detail;
-    if(a.id==='ashfield'||a.id==='vesper'||a.id==='evergreen'||a.id==='eden'){
+    if(a.id==='ashfield'||a.id==='vesper'||a.id==='evergreen'||['eden','aquarium','mesa','abbey'].includes(a.id)){
       angle=undefined;
       room.furniture(b);
     }else angle=((b.w<b.d?1:0)+b.dir)*Math.PI/2;

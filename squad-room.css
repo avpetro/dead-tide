@@ -100,3 +100,8 @@
 }
 @media(max-width:585px){
 }
+.dt-invite{display:flex;flex-direction:column;align-items:center;flex-shrink:0;gap:5px;margin-block:3px;max-width:100%}
+#panel .dt-invite button{background:#081b1ee8;border:1px solid #9ecac8;padding:.5em 1.1em;color:#fff;font:clamp(16px,1.55vw,27px)/1.08 Cond;text-transform:uppercase;letter-spacing:.03em}
+#panel .dt-invite button:is(:hover,:focus-visible){color:#061114;background:#bcefdf}
+.dt-invite small{font:clamp(12px,.9vw,18px) Barlow,sans-serif;color:#c6dfdf}
+.dt-invite input{width:200px;max-width:100%;font:14px Mono}

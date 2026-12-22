@@ -1,4 +1,5 @@
 import {arenaFor} from 'tide/shared.js';
+import {siteMaps} from 'tide/map-list.js';
 import {front} from 'tide/front.js';
 import {difficultyInfo} from 'tide/schedule.js';
 import {fieldKits} from 'tide/field-kits.js';
@@ -7,7 +8,7 @@ const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 
 function format(r){
   const map=arenaFor(r.map),playing=r.phase!=='lobby';
-  const kind=r.map==='fortress'?front.generatorLabel(r):r.weekly?'Weekly':r.hunt?'Hunt':r.endless?'Endless':'8 waves';
+  const kind=r.map==='fortress'?front.generatorLabel(r):r.weekly?'Weekly':r.hunt?'Hunt':r.endless?'Endless':siteMaps[map.id]?'Rescue':'8 waves';
   const badge=playing?(r.hunt?'On hunt':r.phase==='break'?'Resupply':'Wave '+r.wave):'Lobby';
   const title=esc(r.names[0]);
   const slots=Array.from({length:r.capacity},(_,i)=>'<i class="'+(i<r.names.length?'taken':'')+'"></i>').join('');

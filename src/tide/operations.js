@@ -1,9 +1,13 @@
 import {initDefense,stageDefense,tickDefense,defenseState} from 'tide/defense.js';
 import {DT,dist,clear,sameLevel,toBox,extendBoost} from 'tide/shared.js';
 import {storeFor} from 'tide/stores.js';
+import {stageSite,siteState,tickSite} from 'tide/site-operation.js';
+import {siteTargets} from 'tide/site-rules.js';
+import {siteMaps} from 'tide/map-list.js';
 
 export const powers=['lift','lights','shutters'];
 export const missions={
+  ...Object.fromEntries(Object.entries(siteMaps).map(([id,q])=>[id,[q.name,q.power,q.hint]])),
   evergreen:['Mountain rescue','Tune patrol radios','Connect each relay to slow the infected for seven seconds.'],
   eden:['New growth','Restore irrigation','Turn on each feeder to restore squad health.'],
   ashfield:['Keep the lights on','Defend any porch','Save a house to reinforce nearby boards. The others take damage.'],
@@ -19,7 +23,8 @@ export function initOperation(g){
   g.extracting=false;
   g.signals=[];
   g.op={wave:-1,index:0,done:0,saved:0,beacons:0,gates:0,power:'',choice:1,status:'idle',progress:0,deadline:0,events:[],votes:new Set(),team:Array.from(g.players.values(),q=>q.name)};
-  initDefense(g);
+  if(stageSite(g)){g.defense=null;g.holdRoute=null}
+  else initDefense(g);
 }
 function note(g,text){
   const e={at:Math.floor(g.age),wave:g.wave,text};
@@ -84,8 +89,9 @@ export function protectedBar(g,j){
   if(o.power==='shutters'&&g.bars[j])return true;
   return !!o.saved&&g.arena.mission.nodes.some((q,i)=>o.saved&(1<<i)&&toBox(q,b)<17);
 }
-export function availableObjectives(mission,id,o,players=[]){
+export function availableObjectives(mission,id,o,viewer){
   if(!mission||!o||id==='fortress')return [];
+  if(o.status==='site')return siteTargets(mission,id,o.site,viewer);
   if(o.status==='defend'&&o.defense?.hp)return [o.defense];
   if(o.status==='evac'||o.status==='offer')return [mission.exit];
   if(!['active','brief'].includes(o.status))return [];
@@ -153,6 +159,7 @@ export function tickOperation(g,alive){
   }
   if(g.hunt||g.arena.id==='fortress'||!g.arena.mission)return;
   if(g.extracting){evac(g,alive);return}
+  if(o.site){tickSite(g);return}
   if(o.wave!==g.wave||o.phase!==g.phase)setStage(g);
   if(o.status==='offer'){
     if(g.age>=o.deadline)o.status=g.defense?'defend':'idle';
@@ -213,10 +220,13 @@ export function operationState(g){
   if(!o||g.hunt||g.arena.id==='fortress'||!g.arena.mission)return null;
   const defense=defenseState(g);
   const lastHold=o.lastHold?.until>g.age&&g.phase==='break'?o.lastHold.text:undefined;
-  return {defense,lastHold,status:o.status,index:o.index,done:o.done,saved:o.saved,power:o.power,choice:o.choice,beacons:o.beacons,
+  return {defense,lastHold,...(o.site?{site:siteState(o)}:{}),status:o.status,index:o.index,done:o.done,saved:o.saved,power:o.power,choice:o.choice,beacons:o.beacons,
     gates:o.gates,fog:g.arena.id==='blackwater'&&o.status==='active',picked:o.picked,progress:o.status==='defend'&&defense?defense.hp/100:Math.round(o.progress*100)/100,
     seconds:int(o.deadline-g.age),votes:[...o.votes],carrier:o.carrier||'',parcel:o.carrier?null:o.parcel,
-    early:!!o.early,aboard:o.aboard||0,stranded:!!o.stranded};
+    // "early" denotes a voluntary withdrawal for the original scorebooks.
+    // Earning a pickup by completing a Rescue contract is a full win.
+    early:!!o.early&&!o.site,...(o.early&&o.site?{rescue:true}:{}),
+    aboard:o.aboard||0,stranded:!!o.stranded};
 }
 // All coordinates originate from authoritative actors and landmarks. A spectator
 // may call for help on their own body but cannot mark hidden enemies.
@@ -239,6 +249,7 @@ export function signal(g,p){
     for(const q of g.players.values())if(!q.hp)test(q,'Revive',0);
     for(const e of g.foes)test(e,e.kind==='warden'?'Boss':'Danger',.09);
     for(const q of g.items)test(q,'Supplies',.12);
+    if(g.op.site)for(const q of availableObjectives(g.arena.mission,g.arena.id,g.op,p.id))test(q,q.name,.12);
     for(const q of [...g.arena.stations,storeFor(g.arena)])test(q,'Supplies',.18);
   }
   const s={...clean(mark),slot:p.slot,label,until:Math.round((g.age+(down?7:5))*10)/10};

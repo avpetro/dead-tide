@@ -1,3 +1,4 @@
+import {roomMaps} from '../src/tide/map-list.js';
 // Rebuild the server from the same module map as the released portable game.
 // This game uses an acyclic graph of static named imports. Resolve those at
 // build time, without a runtime loader, dynamic code or browser shims.
@@ -71,7 +72,7 @@ for(const [id,fields] of Object.entries(outputs)){
 const raw=source.join('\n')+'\n';
 const {Match}=await import('data:text/javascript;base64,'+Buffer.from(raw).toString('base64'));
 const tables=new Map();
-for(const map of ['ashfield','vesper','town','pier','blackwater','evergreen','eden','fortress']){
+for(const map of roomMaps){
   const game=new Match('ABC234',false,map,false,4);
   const {ground,below,upper}=game.route.planes;
   for(const plane of new Set([ground,below,...upper.values()])){

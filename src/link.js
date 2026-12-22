@@ -1,3 +1,4 @@
+import {roomMaps} from 'tide/map-list.js';
 import {queueInput} from 'tide/controls.js';
 import {validInfected,MAX_HORDE,encodeHorde,decodeHorde} from 'tide/frames.js';
 // Single-file client. Solo stays entirely on this machine. In co-op the host
@@ -154,7 +155,7 @@ export function createLink(){
           clearTimeout(deadline);joined=true;state.solo=false;
         }else if(state.type==='state'){
           if(!joined||!Array.isArray(state.players)||state.players.length>5||!Array.isArray(state.enemies)||state.enemies.length>MAX_HORDE)return;
-          if(!['pier','blackwater','town','ashfield','vesper','evergreen','eden','fortress'].includes(state.map)||typeof state.hunt!=='boolean')return;
+          if(!roomMaps.includes(state.map)||typeof state.hunt!=='boolean')return;
           const length=arenaFor(state.map).bars.length;
           if(![state.bars,state.repair].every(v=>Array.isArray(v)&&v.length===length&&v.every(Number.isFinite)))return;
           if(Array.isArray(state.enemies[0]))state.enemies=decodeHorde(state.enemies);

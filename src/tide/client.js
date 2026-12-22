@@ -8,6 +8,7 @@ import {bindKeep,keepOpen,keepClick,keepKey,closeKeep} from 'tide/keep-ui.js';
 import {inputClock} from 'tide/input-clock.js';
 import {bindRanges,difficultySlider,swarmSliders,describeSwarm} from 'tide/wave-controls.js';
 import {front,hordeButtons} from 'tide/front.js';
+import {readInvite,inviteURL,inviteControl} from 'tide/invitations.js';
 import {finishStudio} from 'tide/studio.js';
 import {setupEmotes} from 'tide/emotes.js';
 import {showGames} from 'tide/lobbies.js';
@@ -20,7 +21,7 @@ import {serverLink} from 'tide/connection.js';
 import {district} from 'tide/ruins.js';
 import {storeFor} from 'tide/stores.js';
 import {footprint} from 'tide/loadouts.js';
-import {archive,journalCount,journalHTML} from 'tide/trail.js';
+import {archive,journalCount,journalTotal,journalHTML} from 'tide/trail.js';
 import {wheelSlot,selectSlot,nextSlot} from 'tide/controls.js';
 import {GuestCamera,rememberInput} from 'tide/smoothing.js';
 import {GuestActions,guestView,advanceView} from 'tide/guest-actions.js';
@@ -40,7 +41,13 @@ const portable=!!window.tideLink;
 // The same self-contained page works on a website and on a local disk.
 const hostedPage=portable&&['http:','https:'].includes(location.protocol);
 const fileOnly=portable&&!hostedPage;
-const online=action=>location.assign('https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev/?coop='+action);
+const serverStatus=['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'Local server connected':'Cloudflare connected';
+const inviteLink=hostedPage&&location.hash.startsWith('#invite=');
+const incoming=inviteLink?readInvite(location.hash):null;
+if(inviteLink)history.replaceState(null,'',location.pathname+location.search);
+let roomURL='';
+const localBuild=document.documentElement.hasAttribute('data-local-coop');
+const online=action=>location.assign((localBuild?'http://127.0.0.1:8787':'https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev')+'/?coop='+action);
 const prefs=preferences(saved);
 let {lowData,volume,quality,sensitivity,lookMode,prioritize,showFPS,autoSprint,toggleCrouch,polite}=prefs;
 let name=saved('name',''),best=+saved('best',0);
@@ -51,7 +58,7 @@ function wantsSprint(){
   if(wantsCrouch())return false;
   return keys.has('ShiftLeft')||keys.has('ShiftRight')||((autoSprint||runLatch)&&moving(keys,'KeyW')&&!moving(keys,'KeyS'));
 }
-let arena=arenaFor(saved('map5','ashfield')),hunt=arena.id!=='fortress'&&saved('mode','survival')==='hunt',collisions=solids(arena);
+let arena=arenaFor(saved('map5','aquarium')),hunt=arena.id!=='fortress'&&saved('mode','survival')==='hunt',collisions=solids(arena);
 let screen='home',socket=null,id,solo=false,state,p,engine,loadError,live=false;
 let locked=false,retryCapture=true,aimButton=false,last=performance.now(),acc=0,seq=0,pending=[],prevLobby='',opening=false;
 const cameraCorrection=new GuestCamera(),spectator=new Spectator();
@@ -74,7 +81,11 @@ function pickName(field){
   nickname.value=field.value=name;save('name',name);return true;
 }
 nickname.addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&!opening){e.preventDefault();front.navigate('maps','public')}
+  if(e.key==='Enter'&&!opening){
+    e.preventDefault();
+    if(incoming)document.querySelector('[data-do=invited]')?.click();
+    else front.navigate('maps','friends');
+  }
 });
 const svg=i=>'<svg><use href="#'+i+'"></use></svg>';
 const btn=(act,txt,prime=false)=>'<button type="button" data-do="'+act+'" class="action '+(prime?'primary':'')+'">'+txt+'</button>';
@@ -92,7 +103,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v2.10 • '+arena.name;
+  document.title='Dead Tide v2.11 • '+arena.name;
   $('zone').textContent=arena.id==='evergreen'?'Summit Lodge  /  Dusk':arena.id==='eden'?'Palm Court  /  Afternoon':arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -131,7 +142,7 @@ function roomScreen(s,me,summary,submit){
   show('lobby',
     (s.host===me?btn('start','Start match',true):btn('standby',s.ready?.includes(me)?'Ready ✓  ·  Undo':'Ready up',true))+
     '<button class="back" data-do="leave">← &nbsp; Leave room</button>');
-  squadRoom(s,me,{summary,select:patch=>{
+  squadRoom(s,me,{summary,invitation:roomURL&&inviteControl(roomURL),select:patch=>{
     if(screen!=='lobby')return;
     if(patch.kit)front.setKit(patch.kit);
     if(patch.finish)studio.equip(patch.finish);
@@ -143,14 +154,14 @@ function pauseScreen(title,offline,controls){
   show('pause',heading(title,offline?'Paused':'Squad menu')+(!offline?'<p>Match in progress</p>':'')+
     btn('resume','Resume',true)+controls+btn('keys','Controls')+btn('settings','Settings')+btn('leave','Leave match'));
 }
-front.setup({weekly,records,fileOnly,online,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
+front.setup({weekly,records,fileOnly,localBuild,online,invited:!!incoming,click:()=>{error();toggleAudio();sound('click')},audio:toggleAudio,volume:()=>volume,onSelect:(map,isHunt)=>{
   arena=arenaFor(map);hunt=!!isHunt;save('map5',arena.id);save('mode',hunt?'hunt':'survival');showSelection();
 }});
 showSelection();
 $('sound').onclick=()=>{volume=volume?0:+saved('lastVolume',.6)||.6;if(volume)save('lastVolume',volume);save('volume',volume);toggleAudio();sound('click')};
 const studio=finishStudio({initial:saved('finish','field'),set:id=>save('finish',id),ready:()=>!opening&&!live&&!socket,audio:toggleAudio,volume:()=>volume});
 $('fs').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{error('Fullscreen is unavailable in this window.')}};
-function updateJournal(){$('journalCount').textContent=journalCount()+'/28'}
+function updateJournal(){$('journalCount').textContent=journalCount()+'/'+journalTotal}
 updateJournal();$('journal').onclick=()=>showDialog('journal');
 function showDialog(type){
   dialog.classList.toggle('journal',type==='journal');
@@ -242,7 +253,7 @@ function waiting(on){
   if(!on)clearTimeout(connectionTimer);
 }
 function leave(txt=''){
-  ++attempt;waiting(false);id=null;
+  ++attempt;waiting(false);id=null;roomURL='';
   shop.close();live=false;resetWarnings();networkClock.stop();show('home');release();toggleAudio();engine?.reset();
   const old=socket;socket=null;old?.close();state=p=null;prevLobby='';pending=[];seq=0;
   showSelection();
@@ -330,6 +341,7 @@ function pause(){
   if(!live||screen!=='play')return;
   if(shop.active&&solo)send({type:'shop',open:false});
   shop.close();pauseScreen(arena.name+'  /  '+(hunt?'Boss Hunt':'Wave '+(state.wave||1)),solo,difficultyMenu());
+  if(roomURL)panel.append(inviteControl(roomURL));
   syncDifficulty();
   release();toggleAudio();if(solo)send({type:'pause',on:true});
 }
@@ -397,7 +409,7 @@ function graphicsChanged(lost){
 let loading;
 function loadArena(){return loading??=graphics(graphicsChanged).then(g=>{engine=g;engine.setQuality(quality,prioritize,prefs.resolution);ready=true;if(!id&&!opening)status(portable?'Ready':'Server online',true)}).catch(e=>{console.error(e);loadError='3D could not start. Open the game in a desktop browser with WebGL 2 and hardware acceleration enabled.';error(loadError);status('Graphics unavailable')})}
 status(portable?'Ready':'Server online',true);
-async function connect(mode,c,capacity){
+async function connect(mode,c,capacity,admission){
   if(opening||socket)return;
   const turn=++attempt;
   waiting(true);error();
@@ -430,14 +442,15 @@ async function connect(mode,c,capacity){
     status(portable?'Ready':'Server online',true);error(message);
   };
   connectionTimer=setTimeout(()=>failed('The game server did not respond. Try again.'),22000);
-  ws.onopen=()=>send({type:'enter',mode,map:arena.id,hunt,name:name||'Survivor',code:c,capacity,character:Number(saved('character',-1)),finish:studio.current,...front.selection()});
+  ws.onopen=()=>send({type:'enter',mode,map:arena.id,hunt,name:name||'Survivor',code:c,capacity,character:Number(saved('character',-1)),finish:studio.current,...front.selection(),...admission});
   let restored=false;
   const receive=m=>{
     if(socket!==ws)return;
     if(m.type==='error'){failed(m.text);return}
     if(m.type==='welcome'){
       id=m.id;solo=m.solo;
-      status(solo?'Solo':dedicated?'Cloudflare connected':portable?'Peer connected':'Server connected',true);
+      roomURL=dedicated&&m.invite?inviteURL(m,location.origin):'';
+      status(solo?'Solo':dedicated?serverStatus:portable?'Peer connected':'Server connected',true);
       return
     }
     if(m.type==='state'){
@@ -470,7 +483,7 @@ async function connect(mode,c,capacity){
       if(socket!==ws)return;
       logRecovery(ws.lastIssue);
       seq=info.seq;restored=true;
-      status('Cloudflare connected',true);
+      status(serverStatus,true);
     };
   }
   else ws.onmessage=evt=>receive(JSON.parse(evt.data));
@@ -599,8 +612,11 @@ $('shell').addEventListener('click',async e=>{
     show('home');front.navigate('coop');
   }else if(act==='home'||act==='leave')leave();
   else if(act==='shared')search();
-  else if(act==='public'&&pickName(nickname)){
-    connect('host',undefined,arena.id==='fortress'?4:Number($('dt-capacity').value));
+  else if(act==='invited'&&incoming&&pickName(nickname)){
+    connect('join',incoming.code,4,{invite:incoming.invite});
+  }
+  else if((act==='public'||act==='friends')&&pickName(nickname)){
+    connect('host',undefined,arena.id==='fortress'?4:Number($('dt-capacity').value),{inviteOnly:act==='friends'});
   }
   else if(act==='standby')send({type:'standby',ready:!state.ready?.includes(id)});
   else if(act==='solo'&&pickName(nickname))connect('solo');
@@ -855,6 +871,10 @@ function frame(now){
 requestAnimationFrame(frame);
 if(hostedPage){
   const action=new URLSearchParams(location.search).get('coop');
-  if(action==='open')front.navigate('maps','public');
-  if(action==='search')search();
+  if(inviteLink){
+    front.navigate('coop');
+    if(!incoming)error('This invitation is incomplete. Ask the host for a new link.');
+  }else if(action==='open')front.navigate('maps','public');
+  else if(action==='friends')front.navigate('maps','friends');
+  else if(action==='search')search();
 }

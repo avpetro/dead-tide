@@ -12,7 +12,7 @@ const {damageStructure,chipStructure,tickRuins,district}=await import('tide/ruin
 const {stepItems,launchComet}=await import('tide/actions.js');
 const {inside,storey}=await import('tide/shared.js');
 hook.deregister();
-const maps=['ashfield','town','pier','vesper','blackwater','evergreen','eden'];
+const maps=['ashfield','town','pier','vesper','blackwater','evergreen','eden','aquarium','mesa','abbey'];
 function start(map){
   const g=new ServerMatch('GAMES1',false,map,false,4);
   const team=Array.from({length:4},(_,i)=>g.add('s'+i,'Scout '+i));

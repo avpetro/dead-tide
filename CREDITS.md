@@ -4,6 +4,8 @@ Thanks to the artists and field recordists who made their work available under t
 
 The Evergreen Ski Resort and Eden Botanical Gardens menu images were rendered from the game. The ski lift, mountains, glasshouse, palm crowns and building reliefs use original geometry built in the game. Both districts use the shared plant and surface library, with wind, cable noise, bird calls and shattering glass synthesized in the browser.
 
+Blue Hour Aquarium, Red Mesa Array and Saint Orison Abbey use original layouts and landmark geometry alongside the existing Dead Tide district kit. Their menu images are in-game renders. The water, electric wires and fire use procedural effects, and the objective sounds are synthesized in the browser.
+
 ## 3D scenery
 
 [Kenney](https://kenney.nl/) created the packs below. Each archive includes a CC0 license. The public download pages are linked for each version used.

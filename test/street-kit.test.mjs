@@ -32,7 +32,13 @@ test('all street runs leave ramps and building interiors clear in every district
       }
       tiles++;
     }},a);
-    assert.ok(tiles>10,a.id+' has usable street frontage');
+    const ground={aquarium:'tile',mesa:'apron',abbey:'procession'}[a.id];
+    if(ground){
+      // Their floors are drawn by their own art modules. Street furniture
+      // must not cover the moving water, cables or nave mosaics.
+      assert.ok(a.strips.some(s=>s.detail===ground));
+      assert.equal(tiles,0,a.id);
+    }else assert.ok(tiles>10,a.id+' has usable street frontage');
   }
 });
 

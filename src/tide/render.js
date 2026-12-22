@@ -8,6 +8,7 @@ import {ChestRig,cameraFov} from 'tide/chest-rig.js';
 import {activeEmote} from 'tide/emote-cards.js';
 import {drawEmotes} from 'tide/emotes.js';
 import {availableObjectives} from 'tide/operations.js';
+import {useRadius} from 'tide/site-rules.js';
 import {buildCrossroads} from 'tide/crossroads.js';
 import {activeFinish,createFinishFX,projectFlash} from 'tide/finish-fx.js';
 import {playSurface} from 'tide/audio.js';
@@ -496,9 +497,9 @@ export async function graphics(onGraphicsChange){
     updateCases(state,p,label);
     drawDefense(scene,state,p,label,T);
     drawTapes(scene,state,p,label);
-    const operation=state.operation,goals=availableObjectives(arena.mission,state.map,operation);
+    const operation=state.operation,goals=availableObjectives(arena.mission,state.map,operation,p.id);
     const evacuation=operation?.status==='evac';
-    const radius=evacuation?4.3:state.map==='town'&&!operation?.carrier&&operation?.status==='active'?2.1:2.7;
+    const radius=evacuation?4.3:operation?.site?useRadius:state.map==='town'&&!operation?.carrier&&operation?.status==='active'?2.1:2.7;
     for(let i=0;i<areas.length;i++){
       const target=goals[i],area=areas[i];
       area.visible=!!target;
@@ -506,7 +507,7 @@ export async function graphics(onGraphicsChange){
       area.position.set(target.x,(target.floor||0)+.079,target.z);
       area.scale.setScalar(radius);
       const [fill,outer,inner,arc]=area.children;
-      const color=evacuation?0x54ffbf:operation.status==='offer'?0x83deff:0xffc551;
+      const color=evacuation?0x54ffbf:operation.status==='offer'||operation.site&&state.map!=='abbey'?0x83deff:0xffc551;
       for(const part of [fill,outer,inner])part.material.color.setHex(color);
       fill.material.opacity=ctrl.steady?.09:.09+.038*Math.sin(t*3.8);
       const progress=goals.length===1||arena.mission.nodes[operation.picked]===target?operation.progress||0:0;

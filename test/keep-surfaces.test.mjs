@@ -58,7 +58,7 @@ test('downstairs partitions, headers and stair enclosures stay inside the slab i
   globalThis.document={createElement:()=>({getContext:()=>brush})};
   t.after(()=>{delete globalThis.document});
   const ray=new T.Raycaster();
-  for(const district of ['ashfield','vesper','pier','town','blackwater','evergreen','eden']){
+  for(const district of ['ashfield','vesper','pier','town','blackwater','evergreen','eden','aquarium','mesa','abbey']){
     const a=arenas[district],scene=new T.Scene();
     if(district==='ashfield'||district==='vesper'){
       const k=workshop(scene,{all:new Proxy({},{get:()=>material})},()=>[0,0,1,1]);

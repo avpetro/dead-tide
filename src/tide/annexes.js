@@ -7,6 +7,18 @@ const sides=[-1,1];
 // Paint, reveal, wall finish, character of the closed bays. Door and
 // window apertures always come from the active district floor plan.
 const styles={
+  aquarium:[
+    [0x418095,0x0f495a,'cement','lab'],[0xd6be9e,0x642e2b,'cement','service'],
+    [0x57758a,0x204658,'cement','rescue'],[0x965544,0x255665,'cement','lab']
+  ],
+  mesa:[
+    [0xd7a278,0x2a5366,'cement','radio'],[0xc88853,0x194756,'cement','switches'],
+    [0xe3b791,0x944233,'cement','service'],[0xba764e,0x344d64,'cement','lab']
+  ],
+  abbey:[
+    [0x9c998f,0x413344,'cement','chapel'],[0xbdafa0,0x503e3b,'cement','loggia'],
+    [0x98999f,0x4a455a,'cement','chapel'],[0xacac9e,0x672f37,'cement','loggia']
+  ],
   evergreen:[
     [0x965835,0x45322b,'clapboard','service'],[0xc04933,0x472722,'clapboard','laundry'],
     [0xa77848,0x283f42,'clapboard','tools'],[0x704337,0x67382a,'clapboard','ballroom']

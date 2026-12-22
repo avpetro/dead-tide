@@ -3,6 +3,24 @@ import {dist,clear,sameLevel,arenaFor} from 'tide/shared.js';
 // The simulation sends four bits and the next lead. The artwork, coordinates
 // and story live in the client, so a packet never supplies a journal entry.
 const records={
+  aquarium:{title:'Tag 41',notes:[
+    ['Intake lab','Salt and a scrap of orange plastic from the filter. The number on it matches a tag we fitted seven summers ago.'],
+    ['Bakery','Three late coffees. On the back, the divers have drawn a route under the tunnel.'],
+    ['Dry room','“Tag 41 has come home. All the rays are keeping clear of it.”'],
+    ['Reef Nursery','The tag is moving up the stairs. I can hear the wet steps between pings.']
+  ]},
+  mesa:{title:'Tomorrow’s watch',notes:[
+    ['Clock room','The clocks agree. The incoming signal is twenty-four hours early.'],
+    ['Breaker room','The fuse is cold. Even with the whole array unplugged, the speaker keeps reading names.'],
+    ['Night office','The night crew ticked off each name as they heard it. Mine is at the bottom.'],
+    ['Radio Lab','I know the voice on tomorrow’s recording. It’s mine, telling today’s crew to run.']
+  ]},
+  abbey:{title:'The ninth toll',notes:[
+    ['Vestry','Eight holes punched in a prayer card. One bell for each boat lost on the rocks below.'],
+    ['Herb room','The boy we pulled out of the surf woke at the sound of the bell. He asked for his father by name.'],
+    ['Bindery','The same boy and his father appear on the list of the drowned. The paper is a century old.'],
+    ['Scriptorium','A ninth name in wet ink. The boy says his father can hear the bells down there.']
+  ]},
   evergreen:{title:'Last chair',notes:[
     ['Boot room','A lift pass stamped 17 times today. The mountain closed at noon.'],
     ['First aid','Patrol brought down a man with no boots. By the time they opened the sled, all they found was snow.'],
@@ -76,6 +94,7 @@ export function archive(id,mask){
   book[id]=combined;
   try{localStorage.setItem('tide-journal-'+id,String(combined))}catch{}
 }
+export const journalTotal=Object.keys(records).length*4;
 export function journalCount(){return Object.keys(records).reduce((total,id)=>total+countFound(read(id)),0)}
 export function journalHTML(active){
   if(!Object.hasOwn(records,active))active='ashfield';

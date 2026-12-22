@@ -1,11 +1,11 @@
 {
   "name": "dead-tide-squad-server",
   "private": true,
-  "version": "2.10.0",
+  "version": "2.11.0",
   "type": "module",
   "scripts": {
     "build": "python3 build.py",
-    "predev": "npm run build",
+    "predev": "npm run build -- --local-coop",
     "dev": "wrangler dev --local",
     "predeploy": "npm run build",
     "deploy": "wrangler deploy",

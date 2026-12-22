@@ -1,3 +1,5 @@
+import {siteMaps} from 'tide/map-list.js';
+import {keyLabel} from 'tide/bindings.js';
 import {botLimit} from 'tide/bots.js';
 // Build the district picker directly from playable geometry. The same landmarks,
 // spawn coordinates and floor references appear in the full-size field atlas.
@@ -13,6 +15,7 @@ const $=id=>document.getElementById(id);
 const save=(key,value)=>{try{localStorage.setItem('tide-'+key,value)}catch{}};
 const stored=(key,fallback)=>{try{return localStorage.getItem('tide-'+key)||fallback}catch{return fallback}};
 const labels={
+  ...Object.fromEntries(Object.entries(siteMaps).map(([id,q])=>[id,[q.place,q.light,q.hint]])),
   fortress:['Northern woods','After midnight','Start with $'+startingCredits(false,'fortress').toLocaleString('en-US')+' each. Earn cash from squad kills and wave clears.'],
   evergreen:['Summit Lodge','Dusk','Press E at either lift station to cross the piste. Keep shooting on the ride.'],
   eden:['Palm Court','Afternoon','Watch the side panes. Once the infected break through, the shortcut stays open.'],
@@ -24,8 +27,8 @@ const labels={
 };
 const modes={survival:'8 waves',endless:'Endless',hunt:'Hunt',weekly:'Weekly'};
 let district='ashfield',protectGenerator=stored('protect-generator','1')!=='0';
-const terrain={evergreen:'Alpine',eden:'Glasshouses',fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
-const districtPatch={evergreen:'Ski patrol',eden:'Botanist',fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
+const terrain={aquarium:'Tidal tunnel',mesa:'High desert',abbey:'Cliff ruins',evergreen:'Alpine',eden:'Glasshouses',fortress:'Base defense',ashfield:'Suburbs',vesper:'Hotel',town:'Market',blackwater:'Marsh',pier:'Docks'};
+const districtPatch={...Object.fromEntries(Object.entries(siteMaps).map(([id,q])=>[id,q.patch])),evergreen:'Ski patrol',eden:'Botanist',fortress:'Keeper',ashfield:'Block captain',vesper:'Night porter',town:'Courier',pier:'Harbor pilot',blackwater:'Lamplighter'};
 const glyphs={
   rescue:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
   repair:'M21 6a6 6 0 0 1-7.8 7.8l-7 7a2.55 2.55 0 1 1-3.6-3.6l7-7A6 6 0 0 1 17.4 2.4L13 6.8l3.7 3.6Z',
@@ -53,6 +56,8 @@ if(!Object.hasOwn(fieldKits,kit))kit='rescue';
 if(!Object.hasOwn(difficultyInfo,difficulty))difficulty='survival';
 let mode=stored('endless','0')==='1'?'endless':'survival',arena,hunt=false,challenge=null,handlers={},booted=false;
 const ids=Object.keys(labels);
+const groupFor=id=>Object.hasOwn(siteMaps,id)?'new':'legacy';
+const groupChoice={new:'aquarium',legacy:'ashfield'};
 function miniPlan(a){
   const px=n=>Math.round((n+LIMIT)*100/LIMIT)/2;
   const d=b=>Math.max(.58,px(b)-50).toFixed(1);
@@ -115,6 +120,8 @@ function describe(){
   for(const b of $('dt-horde').querySelectorAll('[data-horde]'))b.setAttribute('aria-pressed',String(Number(b.dataset.horde)===selectedHorde()));
   hordePreview();
   $('dt-district').textContent=arena.name;
+  const site=siteMaps[arena.id];
+  $('dt-runs').querySelector('[data-expedition=survival]').textContent=site?'Rescue':modes.survival;
   showBots();
   $('dt-runs').hidden=station;
   const toggle=$('dt-generator');
@@ -130,6 +137,7 @@ function describe(){
   $('dt-run-desc').textContent=weekly?arena.name+' · '+entry[0]+' · 8 waves':
     hunt?'Each rematch rotates the boss.':
     station?(protectGenerator?'Defend the generator.':'Keep one survivor alive.'):
+    site?(mode==='endless'?'Use the objective each wave. No pickup.':'Complete the objective in 3 waves for pickup, or survive 8.'):
     mode==='endless'?'Hold a new building each wave.':'Hold out for eight waves, then extract.';
   const p=$('dt-stats'),s=handlers.records?.(arena.id,difficulty,hunt,protectGenerator,recordSize())||{};
   p.querySelector('span').textContent=s.badges?.length?'Records · '+s.badges.length:'Records';
@@ -147,26 +155,26 @@ function resetWeek(){
   mode='survival';
 }
 let path='solo';
-const routes={solo:['Solo + bots','Start solo'],public:['Public co-op','Open public lobby']};
-const bots={solo:0,public:0};
+const routes={solo:['Solo + bots','Start solo'],public:['Public co-op','Open public lobby'],friends:['Invite only','Create invite lobby']};
+const bots={solo:0,public:0,friends:0};
 function maxBots(){return botLimit(path==='solo',arena.id,Number($('dt-capacity').value))}
 function botCount(){return Math.min(bots[path],maxBots())}
 function showBots(){
   const max=maxBots(),count=botCount();
-  $('dt-size').hidden=path!=='public'||arena.id==='fortress';
+  $('dt-size').hidden=path==='solo'||arena.id==='fortress';
   for(const button of $('dt-bots').querySelectorAll('button')){
     const n=Number(button.dataset.bots);
     button.hidden=n>max;
     button.setAttribute('aria-pressed',String(n===count));
   }
-  $('dt-bot-info').textContent=path==='public'?
+  $('dt-bot-info').textContent=path!=='solo'?
     ((arena.id==='fortress'?4:Number($('dt-capacity').value))-count-1)+' open '+(max===count?'slot':'slots')+' for players':
     count?'They patrol, build and revive.':'Play alone or add allies.';
   $('dt-deploy').querySelector('span').textContent=path==='solo'&&count?
     'Start with '+count+(count===1?' bot':' bots'):routes[path][1];
 }
 function navigate(view,next=path){
-  if(view==='maps'&&next==='public'&&handlers.fileOnly){handlers.online('open');return}
+  if(view==='maps'&&next!=='solo'&&handlers.fileOnly){handlers.online(next==='friends'?'friends':'open');return}
   path=next;
   const shell=$('shell');
   shell.dataset.stage=view;
@@ -210,9 +218,16 @@ function setup(options){
   coop.dataset.pane='coop';coop.className='dt-mast dt-coop';
   const backButton='<button class="dt-return-home" type="button" data-view="back">← &nbsp; Back</button>';
   coop.innerHTML=backButton+'<h2>Play co-op</h2><div class="dt-play">'+
-    action('Open public lobby','squad','data-view="public"',true)+'</div>';
+    (handlers.invited?action('Join invited squad','squad','data-do="invited"',true):'')+
+    action('Invite friends','squad','data-view="friends"',!handlers.invited)+
+    action('Open public lobby','squad','data-view="public"')+'</div>';
   const stack=coop.querySelector('.dt-play');
   stack.prepend(call);
+  if(handlers.fileOnly){
+    const note=document.createElement('p');
+    note.textContent=handlers.localBuild?'Start the local server first. Co-op opens on this computer.':'Co-op opens the live server. Its maps may differ from this download.';
+    stack.prepend(note);
+  }
   shared.classList.remove('primary');
   shared.innerHTML='<svg aria-hidden="true"><use href="#squad"/></svg><span>Search for a game</span>'+svg('next');
   stack.append(shared);
@@ -220,7 +235,7 @@ function setup(options){
   maps.querySelector('span').remove();
   for(const b of maps.querySelectorAll('[data-map]')){
     const a=arenaFor(b.dataset.map);
-    b.innerHTML='<span><small>'+terrain[a.id]+'</small><strong>'+a.name+'</strong></span>'+miniPlan(a);
+    b.innerHTML='<span><small>'+(siteMaps[a.id]?.power||terrain[a.id])+'</small><strong>'+a.name+'</strong></span>'+miniPlan(a);
     b.style.setProperty('--cover','var(--art-'+a.id+')');
     b.title=labels[a.id][2];b.setAttribute('aria-label',a.name);
     b.addEventListener('click',()=>{if(challenge)resetWeek()});
@@ -229,7 +244,10 @@ function setup(options){
   const controls=document.createElement('section');
   controls.dataset.pane='maps';controls.className='dt-deck';
   controls.innerHTML='<div class="dt-browse"><div class="dt-route">'+backButton+'<span id="dt-path"></span></div>'+
-      '<div class="dt-map-head"><h2>Choose a map</h2><button id="dt-open-map" type="button">Floor plans '+svg('next')+'</button></div></div>'+
+      '<div class="dt-map-head"><h2>Choose a map</h2><button id="dt-open-map" type="button">Floor plans '+svg('next')+'</button></div>'+
+      '<div id="dt-collections" role="group" aria-label="Map collection">'+
+      buttons('collection',groupChoice,id=>(id==='new'?'New maps':'Legacy')+' <i>'+ids.filter(key=>groupFor(key)===id).length+'</i>')+
+      '</div></div>'+
     '<div class="dt-brief">'+
       '<div><h3 id="dt-district"></h3><p id="dt-map-intel"></p></div>'+
       '<div>'+title('01','Mode')+'<div id="dt-runs" class="dt-front-tabs dt-runs" role="group" aria-label="Game mode">'+buttons('expedition',modes,id=>modes[id])+'</div>'+
@@ -259,7 +277,7 @@ function setup(options){
   };
   $('dt-open-map').onclick=()=>$('plans').click();
   shell.classList.add('dt-front');
-  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.10</strong>');
+  shell.querySelector('.location').insertAdjacentHTML('beforeend','<strong id="dt-edition">V2.11</strong>');
   installGuide(handlers);
   shell.querySelector('footer').insertAdjacentHTML('afterbegin','<button type="button" class="text" id="dt-stats">'+svg('file')+'<span>Records</span></button>');
   $('dt-stats').onclick=openStats;
@@ -276,7 +294,13 @@ function setup(options){
     if(shell.classList.contains('busy'))return;
     const b=event.target.closest('button');if(!b)return;
     const {expedition,horde,dtkit,view}=b.dataset;
-    if(b.id==='dt-generator'&&arena.id==='fortress'){
+    if(b.dataset.collection){
+      const id=groupChoice[b.dataset.collection];
+      if(id===arena.id)return;
+      handlers.click();handlers.onSelect(id,hunt&&id!=='fortress');
+      const grid=$('dt-grid'),choice=grid.querySelector('[aria-pressed=true]');
+      grid.scrollTop=choice?.offsetTop||0;
+    }else if(b.id==='dt-generator'&&arena.id==='fortress'){
       protectGenerator=!protectGenerator;
       save('protect-generator',protectGenerator?'1':'0');
       handlers.click();describe();
@@ -309,8 +333,14 @@ function select(next,isHunt=false){
   else if(hunt)mode='hunt';
   else if(mode==='hunt'||mode==='fortress')mode='survival';
   const [place,sun,description]=labels[arena.id];
+  const set=groupFor(arena.id),grid=$('dt-grid');
+  groupChoice[set]=arena.id;
+  grid.dataset.set=set;
+  for(const b of grid.querySelectorAll('[data-map]'))b.hidden=groupFor(b.dataset.map)!==set;
+  for(const b of $('dt-collections').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.collection===set));
   $('zone').textContent=place+'  /  '+sun;
-  $('dt-map-intel').textContent=description;
+  $('dt-map-intel').textContent=siteMaps[arena.id]&&hunt?'Track the boss here. Map objectives are available in Rescue and Endless.':
+    siteMaps[arena.id]?description.replace(/\bE\b/g,keyLabel('E')):description;
   describe();
 }
 function selection(){
@@ -321,7 +351,7 @@ function generatorLabel(opts){
   return opts?.protectGenerator===false?'Generator off':'Generator on';
 }
 function settingsLine(a,opts,isHunt,showHorde=true){
-  const run=a.id==='fortress'?generatorLabel(opts):opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':'8 waves';
+  const run=a.id==='fortress'?generatorLabel(opts):opts?.weekly?'Weekly '+opts.weekly:isHunt?'Boss Hunt':opts?.endless?'Endless':siteMaps[a.id]?'Rescue':'8 waves';
   const labels=[a.name,run,(difficultyInfo[opts?.difficulty]||difficultyInfo.survival)[0]];
   if(showHorde&&!isHunt&&!opts?.weekly)labels.push(opts?.swarm?describeSwarm(opts.swarm):(opts?.hordeSize||1)+'× horde');
   return labels.join(' · ');
@@ -368,7 +398,7 @@ function openStats(){
       const item=document.createElement('span');item.innerHTML='<svg><use href="#mark"/></svg>';item.append(String(badge));badges.append(item);
     }
     const objectives=[
-      hunt?['Boss hunter','Defeat a boss.']:[districtPatch[arena.id],arena.id==='fortress'?'Reach wave 9 at Blackpine Station.':'Defend three buildings or complete three weekly contracts in one run.'],
+      hunt?['Boss hunter','Defeat a boss.']:[districtPatch[arena.id],arena.id==='fortress'?'Reach wave 9 at Blackpine Station.':siteMaps[arena.id]?'Complete the map objective in three waves of one run.':'Defend three buildings or complete three weekly contracts in one run.'],
       ['Carpenter','Make three repairs in one run.'],
       ['Lifeline','Rescue two squadmates in one run.'],
       ['Wingmate','Earn 15 assists in one run.'],

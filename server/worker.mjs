@@ -1,3 +1,4 @@
+import {roomMaps} from '../src/tide/map-list.js';
 import {compactPacket,packFrame,unpackInput,roomSnapshot} from '../src/tide/wire.js';
 import {DurableObject} from 'cloudflare:workers';
 import {Match,apply,DT,directFrame} from './simulation.mjs';
@@ -5,7 +6,6 @@ import {Match,apply,DT,directFrame} from './simulation.mjs';
 const shared='SQUAD2',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const key=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b&31]).join('');
 const validCode=/^[A-Z0-9]{6}$/;
-const maps=['ashfield','vesper','town','pier','blackwater','evergreen','eden','fortress'];
 const cleanName=name=>String(name||'').replace(/[^a-zA-Z0-9 _.-]/g,'').trim().slice(0,16)||'Survivor';
 const active=g=>g&&['break','wave'].includes(g.phase);
 const reply=(socket,msg)=>socket.send(JSON.stringify(msg));
@@ -17,7 +17,7 @@ const indexHeaders={'Cache-Control':'no-store, max-age=0','X-Content-Type-Option
 export default {
   async fetch(req,env){
     const url=new URL(req.url);
-    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'2.10',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
+    if(url.pathname==='/health')return Response.json({game:'dead-tide',version:'2.11',server:'durable-object',hz:1/DT},{headers:{'Cache-Control':'no-store'}});
     if(url.pathname==='/games'){
       if(req.method!=='GET')return new Response('GET required',{status:405,headers:indexHeaders});
       try{
@@ -98,7 +98,7 @@ export class SquadRoom extends DurableObject {
       // Synchronous KV copies a single structured value atomically, retaining
       // references within the live game graph. No per-tick storage traffic.
       const saved={seats,until:Math.max(...seats.map(q=>q.until)),frame:this.frame,
-        round:this.round,listed:this.listed,created:this.created,match:game.checkpoint()};
+        round:this.round,listed:this.listed,invite:this.invite,created:this.created,match:game.checkpoint()};
       kv.put(checkpointKey,saved);
       this.saved=true;
       this.scheduleCleanup(saved.until);
@@ -145,7 +145,8 @@ export class SquadRoom extends DurableObject {
         for(const q of this.absent.values())clearTimeout(q.timer);
         this.absent.clear();
       }
-      this.game=game;this.saved=true;this.created=saved.created;this.listed=saved.listed;
+      this.game=game;this.saved=true;this.created=saved.created;
+      this.invite=saved.invite;this.listed=!this.invite&&saved.listed;
       this.frame=saved.frame;this.round=saved.round;
       this.lastAd=null;this.nextIndex=0;this.nextSave=0;this.adPhase=null;
       for(const seat of seats){
@@ -256,20 +257,25 @@ export class SquadRoom extends DurableObject {
     const {code,mode,socket}=link;
     if(m.type!=='enter'||mode!==m.mode)return this.drop(link,'Invalid room request.');
     if(mode==='join'&&!this.game)return this.drop(link,'Room not found. Refresh the list and try again.');
-    // Older tabs may still be recovering an unlisted room. Never publish
-    // their names automatically. The current client only opens public games.
-    if(mode==='host'&&m.compact===true&&m.listed!==true)return this.drop(link,'Choose Open public lobby.');
+    // Require an explicit choice from modern hosts. Preserve older unlisted
+    // rooms, but never let any protocol version bypass an invitation.
+    const friends=mode==='host'&&m.inviteOnly===true;
+    if(friends&&m.listed!==false)return this.drop(link,'Choose Invite friends to host privately.');
+    if(mode==='host'&&m.compact===true&&m.listed!==true&&!friends)return this.drop(link,'Choose Open public lobby or Invite friends.');
     const resume=Object.hasOwn(m,'resume');
     const old=resume&&mode==='join'&&this.reclaim(m.resume);
     if(resume&&!old)return this.drop(link,'Reconnect expired. Search for the squad to rejoin.');
-    if(!resume&&mode==='join'&&(m.publicOnly===true||m.compact===true)&&(!this.listed||this.absent.size===this.game.humans||
+    const invited=!!this.invite&&mode==='join'&&m.invite===this.invite&&m.publicOnly!==true;
+    if(!resume&&(this.invite||m.invite)&&!invited)return this.drop(link,'This invitation is missing or expired.');
+    if(!resume&&mode==='join'&&(invited||m.publicOnly===true||m.compact===true)&&((!this.listed&&!invited)||this.absent.size===this.game.humans||
       (!active(this.game)&&this.game.phase!=='lobby')))return this.drop(link,'Lobby closed. Refresh to see open squads.');
     if(mode==='host'&&this.game)return this.drop(link,'Room code in use. Please create another room.');
     if(!this.game){
-      const map=maps.includes(m.map)?m.map:'ashfield';
+      const map=roomMaps.includes(m.map)?m.map:'ashfield';
       this.game=new Match(code,false,map,m.hunt===true,mode==='host'&&m.capacity===5?5:4);
       this.game.configure(m);
       this.game.dedicated=true;
+      this.invite=friends?key(24):undefined;
       this.listed=mode==='shared'||(mode==='host'&&m.listed===true);
       this.created=Date.now();this.lastAd=null;this.nextIndex=0;
     }
@@ -290,7 +296,7 @@ export class SquadRoom extends DurableObject {
     }
     try{
       reply(socket,{type:'welcome',wire:link.wire,id:p.id,code,solo:false,shared:code===shared,
-        listed:this.listed,resume:link.token,resumed:resume,seq:p.ack});
+        listed:this.listed,invite:this.invite,resume:link.token,resumed:resume,seq:p.ack});
     }catch{return this.interrupt(link,'welcome')}
     if(active(this.game)&&this.tick==null){
       this.startClock();
@@ -539,6 +545,8 @@ export class SquadRoom extends DurableObject {
     this.saveRoom(true);
   }
   hold(p,{token,prior,priorUntil,until=Date.now()+graceMs}){
+    // A reserved seat must not keep a dropped ember away from the squad.
+    this.game.returnEmbers(p.id);
     releaseControls(p);
     const held={recovery:true,p,token,prior,priorUntil,until};
     this.absent.set(p.id,held);
@@ -566,7 +574,7 @@ export class SquadRoom extends DurableObject {
   }
   shutdown(){
     this.forgetRoom();this.retryAfter=0;
-    this.listRoom(true);this.listed=false;this.adCount=0;
+    this.listRoom(true);this.listed=false;this.invite=undefined;this.adCount=0;
     for(const q of this.absent.values())clearTimeout(q.timer);
     this.absent.clear();
     clearTimeout(this.tick);

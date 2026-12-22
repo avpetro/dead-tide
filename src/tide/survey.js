@@ -6,6 +6,18 @@ import {starts} from 'tide/shared.js';
 import {keepSites} from 'tide/keep-sites.js';
 
 const advice={
+  aquarium:{
+    '1F':['Ocean tunnel','Use the feeding bell to draw a pack. Run from pump to pump or station a friend at the far end. A return wave opens the west passage.'],
+    '2F':['West gallery','Cross above the west approach from Seal Rescue to The Shell Café. You can drop down by the tunnel entrance.']
+  },
+  mesa:{
+    '1F':['Array yard','Link any pair of pylons with E. Link the third in time to extend the fence and open the service lane by Receiver No. 1.'],
+    '2F':['Overwatch','Watch the open yard from Calibration or cover the western alleys from the Radio Lab. The wires strike at ground level.']
+  },
+  abbey:{
+    '1F':['Bell Nave','Take an ember from each lit brazier with E. Bring both to the bell, together or one at a time. A fallen carrier’s ember returns to its brazier.'],
+    '2F':['Cloister watch','Cover an ember carrier from the Infirmary or Scriptorium. Ring the bell once to open two passages into the nave.']
+  },
   evergreen:{
     '1F':['Base station','Use E by the chairs at the two ends of the run. You can shoot from the lift, even during a snow squall.'],
     '2F':['Patrol lookout','Check the prints in fresh snow to find the horde. Overlook the piste from Ski Patrol or Summit Lodge.']

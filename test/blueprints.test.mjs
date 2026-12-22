@@ -108,12 +108,12 @@ for(const a of Object.values(arenas)){
 }
 test('each encounter has its own plan, insertion, exit and horde routes',()=>{
   const maps=Object.values(arenas);
-  assert.equal(maps.length,7);
+  assert.equal(maps.length,10);
   for(const prop of ['starts','mission','pads','breaches','strips']){
     assert.equal(new Set(maps.map(a=>JSON.stringify(a[prop]))).size,maps.length,prop);
   }
   assert.deepEqual(Object.fromEntries(maps.map(a=>[a.id,a.ramps.length])),
-    {evergreen:0,eden:0,ashfield:0,pier:0,vesper:2,town:3,blackwater:4});
+    {aquarium:0,mesa:0,abbey:0,evergreen:0,eden:0,ashfield:0,pier:0,vesper:2,town:3,blackwater:4});
   for(const a of maps){
     assert.equal(a.under.finds.length+a.streetFinds.length,3);
     assert.equal(!!a.under.rooms.length,!!a.ramps.length);

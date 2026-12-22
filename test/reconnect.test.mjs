@@ -433,3 +433,29 @@ test('a whole squad on silent half-open sockets stops taking damage while offlin
   advance(100);
   assert.ok(room.game.age>age);
 });
+
+test('a recovered invite room keeps its privacy, frees carried embers and retains deposits',t=>{
+  const ctx=checkpointStore(),{room,connect,reset,logs}=setup(t,ctx);
+  const a=connect({...host,map:'abbey',inviteOnly:true,listed:false,compact:true});
+  const {invite}=a.welcome;
+  const b=connect({...join,invite});
+  a.post({type:'start'});
+  const g=room.game;g.startWave(2);
+  function press(socket,i){
+    const {x,z}=g.arena.mission.nodes[i],p=g.players.get(socket.welcome.id);
+    Object.assign(p,{x,z});g.use(p);
+  }
+  press(a,0);press(a,2);press(b,1);
+  assert.equal(g.op.site.mask,1);assert.ok(g.op.site.carry[1]);
+  room.saveRoom(true);
+  const next=reset();
+  const alpha=connect({...join,resume:a.welcome.resume,publicOnly:true});
+  assert.equal(alpha.welcome.id,a.welcome.id);assert.equal(alpha.welcome.invite,invite);
+  assert.ok(!next.listed);
+  assert.equal(next.game.op.site.mask,1);assert.equal(next.game.op.site.carry[1],'');
+  assert.equal(connect(join).welcome,undefined);
+  const beta=connect({...join,resume:b.welcome.resume});
+  assert.equal(beta.welcome.id,b.welcome.id);
+  assert.ok(!JSON.stringify(logs).includes(invite));
+  assert.ok(!JSON.stringify(next.game.state()).includes(invite));
+});

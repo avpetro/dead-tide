@@ -95,7 +95,9 @@ test('distinct facade silhouettes fit their solid bays and leave the climb path 
     const details=pieces(arena,h).filter(({g})=>/^kit-(bay|gable)-/.test(g.userData.sculpt));
     const windows=details.filter(({g})=>g.userData.sculpt.startsWith('kit-bay-'));
     assert.ok(windows.length>=2,h.name);
-    const identity=windows[0].g.userData.sculpt;
+    const motifs=new Set(windows.map(q=>q.g.userData.sculpt));
+    assert.equal(motifs.size,['aquarium','mesa','abbey'].includes(arena.id)?2:1,h.name);
+    const identity=[...motifs].sort().join('/');
     assert.ok(!identities.has(identity),h.name+' repeats '+identity);
     identities.add(identity);
     const gables=details.filter(({g})=>g.userData.sculpt.startsWith('kit-gable-'));
@@ -114,5 +116,5 @@ test('distinct facade silhouettes fit their solid bays and leave the climb path 
       }
     }
   }
-  assert.equal(identities.size,31);
+  assert.equal(identities.size,43);
 });

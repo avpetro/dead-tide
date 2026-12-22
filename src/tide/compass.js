@@ -5,6 +5,7 @@ import {Vector3} from 'three';
 import {missions,powers,availableObjectives} from 'tide/operations.js';
 import {colors,dist,clamp} from 'tide/shared.js';
 import {fieldKits} from 'tide/field-kits.js';
+import {siteGuide,siteColor} from 'tide/site-ui.js';
 const $=id=>document.getElementById(id);
 const node=document.createElement('div'),hints=document.createElement('div');
 node.id='dt-waypoints';hints.id='dt-training';
@@ -23,6 +24,14 @@ function coach(s,p,arena){
   const o=s.operation;
   if(o?.status==='offer')return (o.lastHold?o.lastHold+'   ·   ':'')+'J '+(o.votes.includes(p.id)?'cancel vote':'vote for early pickup')+'   ·   '+o.votes.length+'/'+s.players.filter(q=>q.hp>0&&!q.bot).length+'   ·   No full win';
   if(o?.status==='evac')return 'Stay inside the pickup zone   ·   Faster with the whole squad';
+  if(o?.site){
+    if(s.phase==='break'&&(!s.wave||s.timer<10)){
+      if(s.map==='aquarium')return 'Line up at opposite pumps. The water only hits infected.';
+      if(s.map==='mesa')return 'Split up between pylons. Anyone can cross a live wire safely.';
+      return 'Split up or carry both embers yourself. The second delivery rings the bell.';
+    }
+    return '';
+  }
   if(s.map==='fortress'&&s.keep){
     if(s.phase==='break'){
       const clue=nextTape(s.tapes);
@@ -61,10 +70,10 @@ function coach(s,p,arena){
 export function overlay(s,p,view,arena,cam,hidden){
   node.hidden=hidden;hints.hidden=true;$('help').hidden=hidden;
   const o=s.operation,mode=o?.status;
-  const list=availableObjectives(arena.mission,s.map,o);
+  const list=availableObjectives(arena.mission,s.map,o,view.id);
   const keep=s.map==='fortress'&&s.keep;
   const hold=mode==='defend'?o.defense:null;
-  goals.hidden=!list.length&&!keep&&!hold;
+  goals.hidden=!list.length&&!keep&&!hold&&!o?.site;
   bar.style.background='';
   let guide;
   if(keep){
@@ -75,6 +84,11 @@ export function overlay(s,p,view,arena,cam,hidden){
     set(goal,info);
     bar.style.width=(hp??active/8*100)+'%';
     bar.style.background=urgent?'#ff795d':hp!==null&&hp<70?'#ffcc4e':'#7df6cc';
+  }else if(o?.site){
+    const status=siteGuide(s,view);
+    set(target,status.title);set(goal,status.line);
+    bar.style.background=status.color;
+    bar.style.width=(status.percent*100)+'%';
   }else if(hold){
     const prep=s.phase==='break';
     set(target,(hold.hp?(prep?'Next · ':'Hold · '):'Lost · ')+hold.name+(hold.hp?' · +$'+hold.prize:''));
@@ -91,7 +105,7 @@ export function overlay(s,p,view,arena,cam,hidden){
     set(goal,info);bar.style.width=(o.progress*100)+'%';
   }
   if(hidden)return;
-  const hint=keep&&$('prompt').textContent?'':coach(s,p,arena);
+  const hint=(keep||o?.site)&&$('prompt').textContent?'':coach(s,p,arena);
   hints.hidden=!hint;$('help').hidden=!!hint;set(hints,hint);
   let n=0;
   const used=[],w=innerWidth,h=innerHeight;
@@ -129,6 +143,11 @@ export function overlay(s,p,view,arena,cam,hidden){
   if(hold?.hp){
     if(dist(hold,view)>3.2||floor(hold)!==floor(view))
       marker(hold,dist(hold,view)<9?'Ammo':hold.name,hold.inside?'#ffda85':'#ffaf78');
+  }else if(o?.site){
+    // Show a single useful bearing. All alternatives remain on M and the radar.
+    const returning=o.site.carry?.includes(view.id);
+    const q=returning?arena.mission.nodes[2]:list.reduce((a,b)=>!a||dist(view,b)<dist(view,a)?b:a,null);
+    if(q&&(dist(q,view)>2.45||floor(q)!==floor(view)))marker(q,q.name,siteColor[s.map]);
   }else for(const q of list)marker(q,q.name||'Case',mode==='evac'?'#74ffdb':'#ffda85');
   if(mode==='offer'&&o.defense?.hp)marker(o.defense,'Next · '+o.defense.name,'#ffda85');
   while(n<slots.length)slots[n++].hidden=true;
