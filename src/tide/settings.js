@@ -92,7 +92,7 @@ export function openPreferences(dialog,type,prefs,{save,changed,hosted}){
     };
     $('feedback').oninput=e=>set('hitVolume','feedback',+e.target.value);
     const describeMouse=()=>$('mouseInfo').textContent=prefs.lookMode==='cursor'?
-      'Move to look. Stay near an edge to keep turning.':'Move to look without holding a button. If pointer lock is unavailable, move to an edge to keep turning.';
+      'Move to look. Stay near an edge to keep turning.':'Move the mouse to turn freely. No buttons needed. Esc releases the mouse.';
     $('mouseMode').value=prefs.lookMode;describeMouse();
     $('mouseMode').onchange=e=>{set('lookMode','mouse-mode',e.target.value);describeMouse()};
     $('sens').oninput=e=>set('sensitivity','sens',mouseSensitivity(e.target.value));

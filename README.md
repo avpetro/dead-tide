@@ -1,4 +1,4 @@
-# Dead Tide v2.11
+# Dead Tide v2.11.1
 
 A first-person survival game for up to five players. Defend Blackpine Station, survive ten districts, or hunt a boss.
 
@@ -333,7 +333,9 @@ Open **Controls** from the main or pause menu. Choose an action and press a key.
 
 WASD and the arrow keys both move your survivor. Move the mouse to look without holding a button. Left click or F fires and right click or O aims.
 
-**Settings → Mouse look → Automatic 360°** keeps the pointer centered so you can turn continuously. Start or resume a match and move the mouse in either direction. If the browser blocks pointer lock or you select **Free cursor**, move to the edge of the window to keep turning and move back to stop.
+**Automatic 360°** is the default. Start or resume a match and move the mouse or trackpad to look. You can turn repeatedly in either direction with all buttons up. Stop moving to stop turning. **Esc** releases the mouse.
+
+Mouse look works immediately, even for a guest who joins late. Without capture, a sweep across the window covers a full turn at default sensitivity. Open the game in a desktop browser to turn past the window edges. The game retries capture as you start walking. **Enter** can also retry it. **Settings → Mouse look → Free cursor** is optional and keeps turning while the cursor is at an edge.
 
 | Keys | Action |
 | --- | --- |

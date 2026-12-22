@@ -67,7 +67,7 @@ function coach(s,p,arena){
   }
   return '';
 }
-export function overlay(s,p,view,arena,cam,hidden){
+export function overlay(s,p,view,arena,cam,hidden,mouseTip=''){
   node.hidden=hidden;hints.hidden=true;$('help').hidden=hidden;
   const o=s.operation,mode=o?.status;
   const list=availableObjectives(arena.mission,s.map,o,view.id);
@@ -105,7 +105,7 @@ export function overlay(s,p,view,arena,cam,hidden){
     set(goal,info);bar.style.width=(o.progress*100)+'%';
   }
   if(hidden)return;
-  const hint=(keep||o?.site)&&$('prompt').textContent?'':coach(s,p,arena);
+  const hint=mouseTip||((keep||o?.site)&&$('prompt').textContent?'':coach(s,p,arena));
   hints.hidden=!hint;$('help').hidden=!!hint;set(hints,hint);
   let n=0;
   const used=[],w=innerWidth,h=innerHeight;

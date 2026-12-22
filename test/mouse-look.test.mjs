@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {gameLook,mouseLook,captureMouse,cursorLook,mouseMode,mouseSensitivity} from '../src/tide/mouse-look.js';
+import {gameLook,lookRate,mouseLook,mouseCapture,cursorLook,mouseMode,mouseSensitivity} from '../src/tide/mouse-look.js';
 
-test('button-free look can make repeated full turns while locked and at the edge when capture is unavailable',()=>{
+test('automatic look stops when the mouse stops, even while waiting for capture',()=>{
   const canvas={ownerDocument:{pointerLockElement:null}};
   let yaw=0,pitch=0;
   const look=gameLook(canvas,(dx,dy)=>{yaw-=dx*.0022;pitch-=dy*.0022});
@@ -11,6 +11,9 @@ test('button-free look can make repeated full turns while locked and at the edge
   },1000,700);
   move(500);move(999);
   for(let i=0;i<300;i++)look.advance(1/60);
+  assert.equal(yaw,-499*.0022);
+  // Only an explicit Free cursor selection turns at the edge.
+  for(let i=0;i<300;i++)look.advance(1/60,true);
   assert.ok(yaw<-4*Math.PI);
   move(980);
   const stopped=yaw;
@@ -29,6 +32,47 @@ test('button-free look can make repeated full turns while locked and at the edge
   const paused=yaw;
   look.advance(.1);
   assert.equal(yaw,paused);
+});
+
+test('standard capture turns twice each way with all buttons up and constant screen coordinates',()=>{
+  const canvas={ownerDocument:{}};
+  // Test both normal lock and a host that reports it after motion begins.
+  for(const lock of [canvas,null]){
+    canvas.ownerDocument.pointerLockElement=lock;
+    let yaw=0,pitch=0,t=0;
+    const look=gameLook(canvas,(dx,dy)=>{yaw-=dx*.0022;pitch-=dy*.0022});
+    const move=(movementX,movementY,buttons=0)=>{
+      ++t;
+      for(const type of ['pointerrawupdate','pointermove','mousemove'])
+        look.move({type,buttons,timeStamp:t,clientX:500,clientY:350,movementX,movementY},1000,700);
+    };
+    for(let i=0;i<60;i++)move(100,-1);
+    assert.ok(yaw < -4*Math.PI && Math.abs(yaw+13.2)<1e-10);
+    assert.ok(pitch>0);
+    for(let i=0;i<60;i++)move(-100,1);
+    assert.ok(Math.abs(yaw)<1e-10&&Math.abs(pitch)<1e-10);
+    move(15,0,1);move(-15,0);
+    assert.ok(Math.abs(yaw)<1e-10);
+  }
+});
+
+test('when capture is blocked a narrow preview can still sweep a full circle without dragging or drifting',()=>{
+  for(const width of [640,1024,1440,1920,2560,3440]){
+    const canvas={ownerDocument:{}};
+    let yaw=0;
+    const look=gameLook(canvas,(dx,dy,w)=>{yaw-=dx*lookRate(w)});
+    const at=clientX=>look.move({type:'mousemove',buttons:0,clientX,clientY:350},width,700);
+    at(width*.02);at(width*.98);
+    const end=yaw;
+    assert.ok(yaw<-2*Math.PI);
+    look.advance(1);
+    assert.equal(yaw,end);
+    at(width*.02);assert.equal(yaw,0);
+    canvas.ownerDocument.pointerLockElement=canvas;
+    look.reset();
+    look.move({type:'mousemove',buttons:0,movementX:40},width,700);
+    assert.equal(yaw,-40*.0022,'capture uses the same sensitivity at every window size');
+  }
 });
 
 test('pointer lock remains the default and free cursor is opt-in',()=>{
@@ -105,23 +149,63 @@ test('absolute trackpad positions reset across menus and touch does not steer',(
   assert.deepEqual(turns,[[25,-9]]);
 });
 
-test('capture tries raw input first and retries standard only while active',async()=>{
-  for(const active of [true,false]){
-    const calls=[];
-    const canvas={requestPointerLock(options){
-      calls.push(options);
-      if(options)return Promise.reject(new DOMException('unsupported','NotSupportedError'));
-    }};
-    await captureMouse(canvas,()=>active);
-    assert.deepEqual(calls,active?[{unadjustedMovement:true},undefined]:[{unadjustedMovement:true}]);
-  }
+test('an empty raw sample cannot mask useful mousemove deltas',()=>{
+  const {turns,send}=recorder();
+  send('pointerrawupdate',1,0,0);
+  send('pointermove',1,0,0);
+  send('mousemove',1,100,30);
+  assert.deepEqual(turns,[[100,30]]);
 });
 
-test('denied, legacy and absent capture APIs do not block input or repeat permission requests',async()=>{
-  let calls=0;
-  await captureMouse({requestPointerLock(){calls++;throw new DOMException('blocked','SecurityError')}},()=>true);
-  assert.equal(calls,1);
-  await captureMouse({requestPointerLock(){calls++}},()=>true);
-  await captureMouse({},()=>true);
-  assert.equal(calls,2);
+function device(request){
+  let time=0;
+  const active={isActive:true},calls=[];
+  const doc={defaultView:{navigator:{userActivation:active}},pointerLockElement:null};
+  const canvas={ownerDocument:doc,focus(){},requestPointerLock(...args){
+    calls.push(args);
+    return request?.(calls.length);
+  }};
+  return {active,canvas,doc,calls,advance:ms=>time+=ms,mouse:mouseCapture(canvas,()=>time)};
+}
+
+test('standard lock is requested inside the gesture without raw input, and waits for actual lock',()=>{
+  const {mouse,doc,canvas,calls}=device();
+  mouse.request(true);mouse.request();
+  assert.deepEqual(calls,[[]]);
+  assert.equal(mouse.status(),'pending');
+  doc.pointerLockElement=canvas;
+  mouse.request(true);
+  assert.equal(mouse.status(),'locked');
+  assert.deepEqual(calls,[[]]);
+});
+
+test('a late guest or a temporarily unfocused window can recover on the next movement key',async()=>{
+  const {mouse,active,calls}=device(n=>n===1?Promise.reject(new DOMException('inactive','WrongDocumentError')):undefined);
+  active.isActive=false;mouse.request();
+  assert.equal(mouse.status(),'ready');
+  active.isActive=true;mouse.request();await Promise.resolve();
+  assert.equal(mouse.status(),'retry');
+  mouse.request();
+  assert.equal(mouse.status(),'pending');
+  assert.deepEqual(calls,[[],[]]);
+});
+
+test('browser permission refusals wait for an explicit retry and cannot affect a later match',async()=>{
+  const {mouse,calls}=device(()=>Promise.reject(new DOMException('blocked','SecurityError')));
+  mouse.request();await Promise.resolve();
+  assert.equal(mouse.status(),'blocked');
+  mouse.request();mouse.request();assert.equal(calls.length,1);
+  mouse.request(true);assert.equal(calls.length,2);
+  mouse.reset();await Promise.resolve();
+  assert.equal(mouse.status(),'ready');
+});
+
+test('legacy failure events, silent failures and missing APIs never leave capture pending forever',()=>{
+  const {mouse,canvas,advance}=device();
+  mouse.request();mouse.error();
+  assert.equal(mouse.status(),'retry');
+  mouse.request();advance(2500);
+  assert.equal(mouse.status(),'blocked');
+  canvas.requestPointerLock=undefined;
+  mouse.request(true);assert.equal(mouse.status(),'unsupported');
 });
