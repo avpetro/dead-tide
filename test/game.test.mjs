@@ -49,7 +49,9 @@ test('arena preferences retain sensitivity and ignore retired settings and inval
   assert.equal(preferences(get).resolution,0);
   data.resolution='.85';
   const prefs=preferences(get);
-  assert.equal(prefs.lookMode,'capture');
+  assert.equal(prefs.windowMouse,false);
+  data['mouse-mode']='cursor';
+  assert.equal(preferences(get).windowMouse,false,'the retired cursor setting cannot bypass the new controls');
   assert.equal(prefs.sensitivity,1.7);
   assert.equal(prefs.showFPS,true);assert.equal(prefs.lowData,true);
   assert.equal(prefs.cameraFov,77);assert.equal(prefs.resolution,.85);

@@ -1,5 +1,5 @@
 import {preferences,openPreferences} from 'tide/settings.js';
-import {gameLook,lookRate,mouseCapture} from 'tide/mouse-look.js';
+import {bindMouse} from 'tide/fps-mouse.js';
 import {bindings,keyLabel,moving,strideKeys} from 'tide/bindings.js';
 import {squadRoom,closeSquadRoom} from 'tide/squad-room.js';
 import {posts} from 'tide/holdouts.js';
@@ -49,7 +49,7 @@ let roomURL='';
 const localBuild=document.documentElement.hasAttribute('data-local-coop');
 const online=action=>location.assign((localBuild?'http://127.0.0.1:8787':'https://dead-tide-squad-1257.dead-tide-squad-server.workers.dev')+'/?coop='+action);
 const prefs=preferences(saved);
-let {lowData,volume,quality,sensitivity,lookMode,prioritize,showFPS,autoSprint,toggleCrouch,polite}=prefs;
+let {lowData,volume,quality,sensitivity,windowMouse,prioritize,showFPS,autoSprint,toggleCrouch,polite}=prefs;
 let name=saved('name',''),best=+saved('best',0);
 setFeedbackVolume(prefs.hitVolume);
 let lastForward=-Infinity,runLatch=false,crouchToggle=false;
@@ -60,8 +60,7 @@ function wantsSprint(){
 }
 let arena=arenaFor(saved('map5','aquarium')),hunt=arena.id!=='fortress'&&saved('mode','survival')==='hunt',collisions=solids(arena);
 let screen='home',socket=null,id,solo=false,state,p,engine,loadError,live=false;
-const capture=mouseCapture(world);
-let locked=false,aimButton=false,last=performance.now(),acc=0,seq=0,pending=[],prevLobby='',opening=false;
+let aimButton=false,last=performance.now(),acc=0,seq=0,pending=[],prevLobby='',opening=false;
 const cameraCorrection=new GuestCamera(),spectator=new Spectator();
 const guest=()=>!solo&&(hostedPage||state.host!==id);
 const actions=new GuestActions(e=>{
@@ -104,7 +103,7 @@ function showSelection(options){
   shell.classList.toggle('blackwater',arena.id==='blackwater');
   $('mapname').textContent=arena.name;
   shell.dataset.biome=arena.id;
-  document.title='Dead Tide v2.11.1 • '+arena.name;
+  document.title='Dead Tide v2.12 • '+arena.name;
   $('zone').textContent=arena.id==='evergreen'?'Summit Lodge  /  Dusk':arena.id==='eden'?'Palm Court  /  Afternoon':arena.id==='fortress'?'Generator hall  /  Blackpine':arena.id==='ashfield'?'Maple Avenue  /  Daylight':arena.id==='vesper'?'Grand lobby  /  After hours':arena.id==='town'?'Transit Depot & catacombs':arena.id==='blackwater'?'Intake Works & reactor':'Fish Auction & dry dock';
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===arena.id));
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String((b.dataset.mode==='hunt')===hunt));
@@ -169,8 +168,8 @@ function showDialog(type){
   dialog.classList.toggle('plans',type==='plans');
   if(type==='opts'||type==='keys'){
     Object.assign(prefs,{volume,quality});
-    return openPreferences(dialog,type,prefs,{save,hosted:hostedPage,changed(key){
-      ({volume,quality,sensitivity,lookMode,prioritize,lowData,showFPS,autoSprint,toggleCrouch,polite}=prefs);
+    return openPreferences(dialog,type,prefs,{save,mouseStats:mouseStats(),hosted:hostedPage,changed(key){
+      ({volume,quality,sensitivity,windowMouse,prioritize,lowData,showFPS,autoSprint,toggleCrouch,polite}=prefs);
       if(['adsSpeed','cameraFov','cameraMotion','bodyLens','steady'].includes(key))ctrl[key]=prefs[key];
       if(key==='toggleCrouch')crouchToggle=false;
       if(key==='hitVolume')setFeedbackVolume(prefs.hitVolume);
@@ -197,8 +196,7 @@ dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();
 function release(){
   closeKeep();
   emotes.cancel();drawAtlas(false);
-  aimButton=locked=false;capture.reset();resetMouse();
-  if(document.pointerLockElement)document.exitPointerLock();
+  mouse.stop();aimButton=false;
   lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();Object.assign(ctrl,{item:'',slot:0,fire:false,aim:false,sprint:false,jump:false,deploy:false,load:false,loadAfterTap:false,buy:false,switch:false,tap:false,board:false})
 }
 function send(m){
@@ -208,9 +206,7 @@ function send(m){
 const shop=startShop(item=>send({type:'buy',item}),closeShop);
 function resumeCapture(){
   if(!live||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||document.hidden)return;
-  // A number key can arrive before the browser finishes releasing the pointer.
-  if(document.pointerLockElement===world)document.addEventListener('pointerlockchange',resumeCapture,{once:true});
-  else lock();
+  mouse.play(!windowMouse);
 }
 bindKeep({
   open(){release();sound('click',.55);hudTime=.033},
@@ -224,20 +220,6 @@ function closeShop(){
   shop.close();
   if(live&&screen==='play'){resumeCapture();notice('',0)}
 }
-let captureTipUntil=0;
-function lock(explicit=false){
-  if(lookMode!=='capture')return;
-  if(explicit)captureTipUntil=performance.now()+7500;
-  capture.request(explicit);
-}
-function mouseTip(now){
-  if(locked||lookMode!=='capture'||now>captureTipUntil||!canLook())return '';
-  switch(capture.status()){
-    case 'ready':case 'retry':return 'Move the mouse to look · No buttons needed';
-    case 'blocked':case 'unsupported':return 'Move the mouse to look · Open in a desktop browser to turn past the window edges';
-    default:return '';
-  }
-}
 function show(next,html=''){
   if(screen==='lobby'&&next!=='lobby')closeSquadRoom();
   if(next==='home')front.navigate('title');
@@ -249,7 +231,6 @@ function show(next,html=''){
   panel.classList.toggle('dt-recap',next==='over');
   screen=next;error();shell.hidden=next==='play';$('home').hidden=next!=='home';panel.hidden=next==='home'||next==='play';
   shell.classList.toggle('inplay',next==='pause'||next==='over');$('hud').hidden=next!=='play';
-  if(next==='play'){world.focus({preventScroll:true});resetMouse();captureTipUntil=performance.now()+7500}
   if(!panel.hidden)panel.innerHTML=html;
 }
 function waiting(on){
@@ -350,7 +331,7 @@ function pause(){
   release();toggleAudio();if(solo)send({type:'pause',on:true});
 }
 function resume(){
-  show('play');lock(true);toggleAudio();if(solo)send({type:'pause',on:false});acc=0;last=performance.now()
+  show('play');mouse.play(!windowMouse);toggleAudio();if(solo)send({type:'pause',on:false});acc=0;last=performance.now()
 }
 let overKey='';
 function over(){
@@ -418,7 +399,6 @@ async function connect(mode,c,capacity,admission){
   const turn=++attempt;
   waiting(true);error();
   if(!ready)status('Loading arena');
-  if(mode==='solo')lock(true);
   await loadArena();
   if(turn!==attempt)return;
   if(loadError){waiting(false);error(loadError);release();return}
@@ -529,7 +509,9 @@ function update(s,restored=false){
   if(restored){
     // Synchronize to the seat we already own. Keep logs, wave warnings and
     // score history, and never replay a tap made while the link was down.
-    resetLifeControls(ctrl,mine);resetMouse();actions.reset();cameraCorrection.reset();
+    resetLifeControls(ctrl,mine);mouse.resetPosition();
+    if(screen==='play')mouse.play(!windowMouse);
+    actions.reset();cameraCorrection.reset();
     spectator.reset();engine.reset();inputDelay=frames=fpsTime=0;hudTime=.033;
     last=performance.now();toggleAudio();
     notice('Back online',2200);
@@ -538,9 +520,7 @@ function update(s,restored=false){
     crouchToggle=false;resetView();spectator.reset();startLog(s,rematch);cameraCorrection.reset();actions.reset();
     live=true;pending=[];inputDelay=0;frames=fpsTime=0;acc=0;engine.reset();Object.assign(ctrl,{lookScale:1,slot:0,yaw:mine.yaw,pitch:mine.pitch,fire:false,aim:false,tap:false,load:false,loadAfterTap:false});
     show('play');toggleAudio();last=performance.now();
-    // Includes guests, late joins and rematches. A request already accepted
-    // or in flight from Start will not be sent twice.
-    if(capture.status()==='ready')lock();
+    mouse.play(!windowMouse,true);
   }
   if(!hunt&&s.wave>best){best=s.wave;save(bestKey(s.options),best);$('best').textContent=String(best).padStart(2,'0')}
   logStep(s);
@@ -561,7 +541,7 @@ function update(s,restored=false){
     // Never carry a held trigger, queued item, camera correction or spectator
     // button into a new life. Restore our own authoritative look on revival.
     pending=[];earlyMotion=null;keys.clear();shortTaps.clear();emotes.cancel();actions.reset();
-    resetMouse();lastForward=-Infinity;crouchToggle=runLatch=false;
+    mouse.resetPosition();lastForward=-Infinity;crouchToggle=runLatch=false;
     resetLifeControls(ctrl,mine);spectator.reset();hudTime=.033;
   }
   if(!mine.hp)pending=[];
@@ -626,60 +606,56 @@ $('shell').addEventListener('click',async e=>{
   }
   else if(act==='standby')send({type:'standby',ready:!state.ready?.includes(id)});
   else if(act==='solo'&&pickName(nickname))connect('solo');
-  else if(act==='start'){lock(true);send({type:'start'})}
+  else if(act==='start')send({type:'start'});
   else if(act==='resume')resume();
   else if(act==='settings')showDialog('opts');
   else if(act==='keys')showDialog('keys')
 });
-document.addEventListener('pointerlockchange',()=>{
-  const had=locked;locked=document.pointerLockElement===world;
-  // A permission reply can arrive after leaving a match. Keep capture on
-  // the lobby or recap only while a start/rematch request is outstanding.
-  const starting=capture.requested&&(opening||screen==='lobby'||screen==='over');
-  if(locked&&(lookMode==='cursor'||document.hidden||dialog.open||keepOpen()||shop.active||
-      (screen!=='play'&&!starting))){locked=false;document.exitPointerLock();return}
-  resetMouse();
-  if(locked)capture.reset();
-  if(had&&!locked&&live&&screen==='play'&&!shop.active&&!keepOpen())pause();
-});
-document.addEventListener('pointerlockerror',capture.error);
-world.addEventListener('contextmenu',e=>e.preventDefault());
 function cycleCamera(direction){
   if(!direction||!p||p.hp>0)return;
   const prior=spectator.id;
   spectator.select(state,p,direction);
   if(spectator.id!==prior){hudTime=.033;sound('click',.4)}
 }
-world.addEventListener('mousedown',e=>{
-  if(!live||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||emotes.active)return;
-  if(!p?.hp){
-    e.preventDefault();
-    if(e.button===1)send({type:'mark'});
-    else if(e.button===0||e.button===2)cycleCamera(e.button===0?1:-1);
-    return;
+const wheel={last:-Infinity};
+const mouse=bindMouse(world,{
+  enabled:()=>live&&screen==='play'&&!socket?.reconnecting&&!engine?.lost&&
+    !shop.active&&!keepOpen()&&!emotes.active&&!dialog.open,
+  alive:()=>p?.hp>0,
+  speed:()=>sensitivity*(ctrl.lookScale||1),
+  turn(yaw,pitch,dx,dy){
+    ctrl.yaw+=yaw;
+    ctrl.pitch=clamp(ctrl.pitch+pitch,-1.42,1.42);
+    ctrl.swayX+=dx;ctrl.swayY+=dy;
+  },
+  pause,
+  press(button){
+    if(button===1){send({type:'mark'});return}
+    if(!p?.hp){
+      if(button===0||button===2)cycleCamera(button===0?1:-1);
+      return;
+    }
+    if(button===0){ctrl.fire=ctrl.tap=true;networkClock.press()}
+    if(button===2)aimButton=ctrl.aim=true;
+    if(button===3){ctrl.item='melee';networkClock.press()}
+  },
+  releaseButton(button){
+    if(button===0)ctrl.fire=false;
+    if(button===2){aimButton=false;ctrl.aim=keys.has('KeyO')}
+  },
+  releaseButtons(){ctrl.fire=aimButton=false;ctrl.aim=keys.has('KeyO')},
+  wheel(delta,units){
+    const dir=Math.sign(delta);
+    if(wheelSlot(wheel,performance.now(),dir,units===1||Math.abs(delta)>=90))swap(dir);
   }
-  if(e.button===1){e.preventDefault();send({type:'mark'});return}
-  if(e.button===3){e.preventDefault();ctrl.item='melee';networkClock.press();return}
-  if(e.button===0){ctrl.fire=true;ctrl.tap=true;networkClock.press()}
-  if(e.button===2)aimButton=ctrl.aim=true;
 });
-addEventListener('mouseup',e=>{if(e.button===0)ctrl.fire=false;if(e.button===2){aimButton=false;ctrl.aim=keys.has('KeyO')}});
-function turnView(dx,dy,windowWidth){
-  const s=lookRate(lookMode==='cursor'?0:windowWidth)*sensitivity*(ctrl.lookScale||1);
-  ctrl.yaw-=dx*s;ctrl.pitch=clamp(ctrl.pitch-dy*s,-1.42,1.42);
-  ctrl.swayX+=dx;ctrl.swayY+=dy;
+// Optional on-screen readout for troubleshooting with the player's real
+// mouse. Counts are local to this match and never go over the network.
+const mouseCheck=new URLSearchParams(location.search).has('mouse-check');
+function mouseStats(){
+  const m=mouse.report();
+  return m.mode+'  ·  Buttons up   ← '+m.left+'°   → '+m.right+'°   ('+m.freeMoves+' moves)';
 }
-const {move:moveMouse,advance:advanceMouse,reset:resetMouse}=gameLook(world,turnView);
-function canLook(){
-  return live&&screen==='play'&&!socket?.reconnecting&&!shop.active&&!keepOpen()&&!emotes.active&&!dialog.open&&!document.hidden&&p?.hp>0;
-}
-function look(e){
-  if(!canLook()){resetMouse();return}
-  moveMouse(e,innerWidth,innerHeight);
-}
-for(const type of ['pointerrawupdate','pointermove','mousemove'])
-  window.addEventListener(type,look,{capture:true,passive:true});
-world.addEventListener('mouseleave',()=>{if(!locked){resetMouse();aimButton=ctrl.fire=false;ctrl.aim=keys.has('KeyO')}});
 addEventListener('keydown',e=>{
   const action=bindings.resolve(e.code);
   if(dialog.open||studio.open||document.querySelector('dialog[open]'))return;
@@ -689,14 +665,7 @@ addEventListener('keydown',e=>{
     if((['Escape','KeyB'].includes(action)||state.keep&&action==='KeyE')&&!e.repeat){e.preventDefault();closeShop()}
     return
   }
-  // A match can begin long after a guest readied up. Capture on a fresh
-  // gameplay gesture. Enter can retry without firing or moving.
-  if(!locked&&!e.repeat&&canLook()){
-    if(e.code==='Enter'||e.code==='NumpadEnter'){
-      e.preventDefault();lock(true);
-      if(!action)return;
-    }else if(strideKeys.has(action)||action==='KeyN')lock();
-  }
+  if(!e.repeat&&(strideKeys.has(action)||action==='KeyN'))mouse.gesture();
   if(live&&screen==='play'&&(e.repeat?keepOpen():keepKey(action,state,p,collisions,send))){
     e.preventDefault();return
   }
@@ -789,20 +758,12 @@ addEventListener('keyup',e=>{
 });
 addEventListener('blur',()=>{
   closeKeep();
-  aimButton=false;capture.reset();resetMouse();emotes.cancel();lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();ctrl.item='';ctrl.slot=0;ctrl.fire=ctrl.aim=ctrl.tap=ctrl.deploy=ctrl.jump=ctrl.buy=ctrl.load=ctrl.loadAfterTap=ctrl.switch=false;
+  aimButton=false;emotes.cancel();lastForward=-Infinity;runLatch=false;keys.clear();shortTaps.clear();ctrl.item='';ctrl.slot=0;ctrl.fire=ctrl.aim=ctrl.tap=ctrl.deploy=ctrl.jump=ctrl.buy=ctrl.load=ctrl.loadAfterTap=ctrl.switch=false;
   if(live&&screen==='play'&&solo)pause()
 });
 function swap(direction=0){
   if(p?.hp)ctrl.slot=nextSlot(p,ctrl.slot,direction);
 }
-const wheel={last:-Infinity};
-// With pointer lock, wheel events can land on the document or HUD.
-// Listen once above them all and leave menu scrolling and pinch zoom alone.
-addEventListener('wheel',e=>{
-  if(!live||!p?.hp||screen!=='play'||socket?.reconnecting||shop.active||keepOpen()||emotes.active||dialog.open||e.ctrlKey||e.metaKey||!e.deltaY)return;
-  e.preventDefault();
-  if(wheelSlot(wheel,performance.now(),Math.sign(e.deltaY),e.deltaMode===1||Math.abs(e.deltaY)>=90))swap(Math.sign(e.deltaY));
-},{capture:true,passive:false});
 const key=k=>+moving(keys,k,shortTaps);
 let earlyMotion=null;
 function step(early=false){
@@ -837,8 +798,7 @@ function frame(now){
   requestAnimationFrame(frame);
   const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.15,elapsed);last=now;
   if(!live||!p||socket?.reconnecting||engine.lost||(screen==='pause'&&solo))return;
-  if(canLook())advanceMouse(dt,lookMode==='cursor');
-  else resetMouse();
+  mouse.tick();
   if(hostedPage&&!solo)acc=networkClock.pump();
   else {acc+=dt;while(acc>=DT&&live){acc-=DT;step()}}
   if(screen==='play'){
@@ -867,7 +827,7 @@ function frame(now){
     if(!shop.active)engine.draw(dt,state,watch?spectated:guest()?cameraCorrection.view(view,dt,clear,collisions):view,look,collisions);
     drawAtlas(!shop.active&&keys.has('KeyM')&&!keys.has('Tab'),state,spectated,look.yaw);
     hudTime+=dt;
-    if(hudTime>=.033){hud(hudTime,state,spectated,look,solo,collisions);overlay(state,view,spectated,arena,engine.camera,shop.active||keys.has('KeyM')||keys.has('Tab'),mouseTip(now));hudTime=0}
+    if(hudTime>=.033){hud(hudTime,state,spectated,look,solo,collisions);overlay(state,view,spectated,arena,engine.camera,shop.active||keys.has('KeyM')||keys.has('Tab'),mouseCheck?mouseStats():'');hudTime=0}
     if(showFPS&&!shop.active){
       frames++;fpsTime+=elapsed;
       if(fpsTime>=.65){

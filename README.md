@@ -1,4 +1,4 @@
-# Dead Tide v2.11.1
+# Dead Tide v2.12
 
 A first-person survival game for up to five players. Defend Blackpine Station, survive ten districts, or hunt a boss.
 
@@ -333,9 +333,11 @@ Open **Controls** from the main or pause menu. Choose an action and press a key.
 
 WASD and the arrow keys both move your survivor. Move the mouse to look without holding a button. Left click or F fires and right click or O aims.
 
-**Automatic 360°** is the default. Start or resume a match and move the mouse or trackpad to look. You can turn repeatedly in either direction with all buttons up. Stop moving to stop turning. **Esc** releases the mouse.
+Mouse movement turns the camera as soon as you enter play. The first movement in the game starts pointer lock for unlimited turns. **Esc** pauses and releases the pointer. If the browser locks but sends no movement with the buttons released, the game automatically releases the lock and follows the cursor. While windowed, a sweep across the window covers a full turn at default sensitivity. If a late co-op join needs a fresh browser gesture, starting to walk allows the game to capture the pointer.
 
-Mouse look works immediately, even for a guest who joins late. Without capture, a sweep across the window covers a full turn at default sensitivity. Open the game in a desktop browser to turn past the window edges. The game retries capture as you start walking. **Enter** can also retry it. **Settings → Mouse look → Free cursor** is optional and keeps turning while the cursor is at an edge.
+**Settings → Use windowed mouse input** skips the capture attempt. Both modes stop when the mouse stops. The old Free cursor setting is ignored. Sensitivity, aiming speed and key bindings are retained.
+
+To check your device, open **Controls** from the pause menu or start the [local mouse check in a match](http://127.0.0.1:8787/?mouse-check). The readout shows the degrees turned left and right with all mouse buttons released. It resets each match and stays on the device.
 
 | Keys | Action |
 | --- | --- |
