@@ -1,6 +1,6 @@
 // The station river shares one surface and one clock across all four
-// reaches. Reflect the skyline, keep and lamps analytically so large
-// hordes never have to be drawn a second time for a reflection camera.
+// reaches. The analytic skyline remains visible beyond the planar capture.
+import {causticGLSL,focusMap} from 'tide/caustics.js';
 import * as T from 'three';
 import {seed,TAU} from 'tide/scenery.js';
 
@@ -30,11 +30,11 @@ function rippleTile(){
   return slopes;
 }
 
-export function riverSurface(mats,crossing){
+export function riverSurface(mats,crossing,level){
   const mat=mats.all.moat=new T.ShaderMaterial({
     fog:true,uniforms:{
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
-      clock:{value:0},slope:{value:rippleTile()},gravel:{value:mats.all.shingle.map},
+      clock:{value:0},caustics:{value:focusMap()},slope:{value:rippleTile()},gravel:{value:mats.all.shingle.map},
       deck:{value:new T.Vector3(crossing.w/2,crossing.z,crossing.d/2-.3)}
     },
     vertexShader:`
@@ -50,6 +50,7 @@ export function riverSurface(mats,crossing){
       }`,
     fragmentShader:`
       #include <fog_pars_fragment>
+      ${causticGLSL}
       varying vec3 point;
       varying float depth;
       uniform float clock;
@@ -107,8 +108,14 @@ export function riverSurface(mats,crossing){
         vec2 lamp=deck.xy-q;
         float lights=post(r,lamp)+post(r,lamp+vec2(.0,deck.z))+post(r,lamp-vec2(.0,deck.z));
         reflected+=lights*amber;
+        #ifdef TIDE_MIRROR
+          reflected=mirrorAt(point,tilt*.26,reflected,.64);
+        #endif
 
-        vec3 bed=texture2D(gravel,(p+.19*a+.12*b)/2.48).rgb;
+        vec3 transmitted=refract(-view,normal,.75);
+        vec2 bottom=p+transmitted.xz*min(shore*3.,.64)/max(.3,-transmitted.y);
+        vec3 bed=texture2D(gravel,bottom/2.48).rgb;
+        bed*=.82+1.46*focusLight(bottom,clock);
         float deep=smoothstep(.0,.18,shore+.031*b.y);
         vec3 water=mix(bed*vec3(.21,.29,.34),vec3(.004,.022,.027),deep);
         water+=reflected*(.24+.71*fresnel)*(.63+.37*deep);
@@ -121,5 +128,6 @@ export function riverSurface(mats,crossing){
         #include <fog_fragment>
       }`
   });
+  mat.userData.waterLevel=level;
   return mat.uniforms.clock;
 }

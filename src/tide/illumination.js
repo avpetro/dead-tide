@@ -2,6 +2,8 @@
 // The GPU cost is a texture read per shaded pixel, independent of the number
 // of sconces. Actors still see real moving light from the player's torch.
 import * as T from 'three';
+import {fountainMaterials} from 'tide/caustics.js';
+import {waterMirror} from 'tide/reflections.js';
 import {surfaceLight} from 'tide/surface-light.js';
 import {climate} from 'tide/sky-weather.js';
 import {aggregate,surfaceProfile,relief} from 'tide/relief.js';
@@ -76,7 +78,8 @@ uniform highp sampler3D litRooms;
 uniform sampler2D stainMap,weatherMap,aggregateMap;
 uniform float sceneDetail;
 uniform vec4 finishGrain;
-uniform vec3 skyKey;
+uniform vec3 skyKey,keyRadiance;
+uniform mat4 sunProjection;
 uniform float weatherStrength;
 uniform float late,interference;
 varying vec3 posSite;
@@ -115,7 +118,7 @@ flood*=mix(1.,.56*coat/(1.+.33*max(spill.r,spill.b)),late);
   // shaft and metalwork in the brightest part of the fixture.
   flood*=mix(.59/(1.+.82*max(spill.b,spill.r)),1.,late);
 #endif
-reflectedLight.indirectDiffuse*=coat*mix(.08,1.,lightsHere.a);
+reflectedLight.indirectDiffuse*=poreAO*coat*mix(.08,1.,lightsHere.a);
 reflectedLight.directDiffuse*=coat*mix(.59,1.,lightsHere.a);
 reflectedLight.indirectDiffuse+=diffuseColor.rgb*flood*(1.+.28*wall);
 // The low quality setting skips the GPU shadow render. Use the baked
@@ -132,6 +135,14 @@ if(abs(posSite.y)<.49&&max(abs(posSite.x),abs(posSite.z))<60.){
 }
 vec3 toEye=normalize(cameraPosition-posSite);
 float sheen=pow(max(0.,1.-abs(dot(wN,toEye))),3.);
+if(sceneDetail>.5){
+  // Schlick grazing term. Bias the silhouette towards the actual light
+  // rather than outlining the unlit edges of every object.
+  float edge=pow(1.-clamp(dot(wN,toEye),0.,1.),5.);
+  float facing=smoothstep(-.24,.62,dot(wN,skyKey));
+  vec3 rimLight=keyRadiance*lightsHere.a*facing*.048+flood*.063;
+  reflectedLight.indirectSpecular+=edge*rimLight*(1.-.62*roughnessFactor);
+}
 // Gloss belongs to the finish. In particular a fabric runner should
 // never reflect the chandeliers like the trim along its edges.
 float gloss=1.-smoothstep(.3,.88,roughnessFactor)*mix(.46,.96,late);
@@ -140,7 +151,7 @@ reflectedLight.indirectSpecular+=mix(vec3(.025,.03,.042),vec3(.009,.012,.02),lat
 reflectedLight.indirectSpecular+=flood*(.001+.026*sheen)*(.37+.63*roomWet)*gloss;
 // Broad, angle-dependent reflections of nearby practical lights on
 // brass and painted metal. The matte hotel floors receive none.
-if(sceneDetail>2.5&&metalnessFactor>.08&&roughnessFactor<.64){
+if(sceneDetail>1.5&&metalnessFactor>.08&&roughnessFactor<.64){
   vec3 bounceSite=scanSite+reflect(-toEye,wN)*1.54;
   vec3 source=texture(litRooms,vec3(bounceSite.xz/128.+.5,(bounceSite.y+.5)/13.)).rgb;
   float lobe=(1.-smoothstep(.24,.64,roughnessFactor))*(.12+.58*sheen);
@@ -179,22 +190,48 @@ reflectedLight.indirectSpecular+=skyline*(.131+.417*sheen)*lightsHere.a*coat;
 // clears when a building falls. Preserve authored storm visibility.
 const airLight=`
 #if defined(USE_FOG) && defined(FOG_EXP2)
-if(sceneDetail>2.5){
+if(sceneDetail>.5){
   float opticalDepth=fogDensity*vFogDepth;
   float veil=1.-exp(-opticalDepth*opticalDepth);
   vec3 airColor=fogColor;
-  if(veil>.003){
-    vec3 path=mix(cameraPosition,posSite,.68);
-    vec4 room=texture(litRooms,vec3(path.xz/128.+.5,(path.y+.5)/13.));
-    float above=smoothstep(-.2,1.,path.y);
-    float openAir=room.a*above*(1.-late);
-    float toward=max(0.,dot(skyKey,-toEye));
-    float elevation=smoothstep(1.4,11.,path.y);
-    float shaft=openAir*pow(toward,6.)*(1.-smoothstep(.02,.041,fogDensity));
-    airColor*=1.+.34*shaft-.12*openAir*elevation;
-    vec3 warm=room.rgb*room.rgb*(1.-interference);
-    airColor+=min(warm*(.07+.23*late),vec3(.086))*above;
-    veil*=mix(.85,1.,max(late,openAir));
+  if(veil>.0015){
+    // Integrate extinction and in-scattering from the eye to this pixel.
+    // Jitter the strata in screen space so thin beams never form bands.
+    int steps=sceneDetail>2.5?10:sceneDetail>1.5?6:3;
+    float stepSize=1./float(steps);
+    float seed=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+    float phase=.12+.88*pow(max(0.,dot(skyKey,-toEye)),5.);
+    float mass=0.,litAir=0.;
+    vec3 lampAir=vec3(0.);
+    for(int i=0;i<10;i++){
+      if(i>=steps)break;
+      float t=(float(i)+.13+.74*seed)*stepSize;
+      vec3 path=mix(cameraPosition,posSite,t);
+      vec4 room=texture(litRooms,vec3(path.xz/128.+.5,(path.y+.5)/13.));
+      float above=smoothstep(-.21,.86,path.y);
+      float openAir=above*room.a;
+      float density=mix(.75,1.08,openAir)-.27*smoothstep(1.4,11.,path.y);
+      float light=openAir;
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        if(sceneDetail>1.5){
+          vec3 beam=(sunProjection*vec4(path,1.)).xyz;
+          if(max(abs(beam.x-.5),abs(beam.y-.5))<.5){
+            light*=texture2DCompare(directionalShadowMap[0],beam.xy,beam.z-.0003);
+          }
+        }
+      #endif
+      float inscatter=density*stepSize*(1.-veil*t*.65);
+      litAir+=light*inscatter;
+      lampAir+=room.rgb*room.rgb*above*inscatter;
+      mass+=density*stepSize;
+    }
+    float shafts=litAir*phase*(1.-smoothstep(.018,.042,fogDensity));
+    airColor*=.91+.09*litAir;
+    // Keep the visibility limit imposed by a Whiteout. Lamp shafts are
+    // most apparent in the first few metres, before distant fog takes over.
+    veil=mix(veil,1.-exp(-opticalDepth*opticalDepth*mass),1.-smoothstep(.02,.04,fogDensity));
+    vec3 scatter=keyRadiance*shafts*.098+lampAir*(1.-interference)*(.67+1.26*late);
+    gl_FragColor.rgb+=scatter*min(.72,opticalDepth*.77);
   }
   gl_FragColor.rgb=mix(gl_FragColor.rgb,airColor,veil);
 }else
@@ -234,14 +271,16 @@ function illuminate(material,field,late,dim,polished,moving,weather,strength,sce
 // Sample the light field at the animated surface. A normal offset lets a
 // face turning toward a sconce pick up more of its warm spill. Keep a
 // single shared skinned material per level and leave the base rig alone.
-function litRig(base,field,dim){
+function litRig(base,field,dim,sceneParams){
   const m=base.clone();
   m.customProgramCacheKey=()=>base.customProgramCacheKey()+'-litRig';
   m.onBeforeCompile=function(s,r){
     base.onBeforeCompile.call(this,s,r);
     s.uniforms.hallLight={value:field};
     s.uniforms.lampFade=dim;
-    s.fragmentShader='uniform highp sampler3D hallLight;uniform float lampFade;\n'+
+    s.uniforms.rigKey=sceneParams.skyKey;
+    s.uniforms.rigSun=sceneParams.keyRadiance;
+    s.fragmentShader='uniform highp sampler3D hallLight;uniform float lampFade;uniform vec3 rigKey,rigSun;\n'+
       s.fragmentShader.replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         vec3 pRig=cameraPosition+(.53*normal-vViewPosition)*mat3(viewMatrix);
@@ -250,7 +289,9 @@ function litRig(base,field,dim){
         float occl=mix(1.,pool.a,floorMix);
         vec3 bounce=pool.rgb*pool.rgb*9.37*(1.-lampFade)*floorMix;
         bounce=bounce/(1.+.31*max(bounce.r,bounce.b));
-        float rim=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.);
+        float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+        float edgeSun=smoothstep(-.31,.64,dot(normal,mat3(viewMatrix)*rigKey));
+        reflectedLight.indirectSpecular+=rigSun*(.084*rim*edgeSun*occl);
         reflectedLight.indirectDiffuse*=.47+.53*occl;
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*bounce*(.62+.47*occl);
         reflectedLight.indirectSpecular+=bounce*(.006+.068*rim)+vec3(.005,.007,.009)*rim;
@@ -282,26 +323,44 @@ function torch(scene){
 }
 // Wind bends the tips while leaving the bases in place. The light
 // transmitted through a leaf intensifies when looking towards the sun.
-function foliage(material,sceneParams,wind,station){
-  material.customProgramCacheKey=()=>'canopyLight';
+function foliage(material,sceneParams,wind){
+  const cloth=material.userData.pennant;
+  material.customProgramCacheKey=()=>cloth?'liftFabric':'canopyLight';
   material.onBeforeCompile=s=>{
     s.uniforms.breeze=wind;
-    s.uniforms.leafLight={value:station?new T.Vector3(.12,.21,.31):new T.Vector3(.61,.52,.18)};
-    s.uniforms.sceneDetail=sceneParams.sceneDetail;
-    s.uniforms.skyKey=sceneParams.skyKey;
+    for(const key of ['sceneDetail','skyKey','keyRadiance'])s.uniforms[key]=sceneParams[key];
+    const motion=cloth?`
+      float u=uv.x;
+      transformed.z+=u*(.127*sin(u*9.-breeze.x*4.5)+.049*sin(u*14.-breeze.x*7.+uv.y));
+      transformed.y+=.083*u*u*sin(u*6.-breeze.x*3.7);
+    `:`
+      float phase=dot(position.xz,vec2(.47,-.26))+breeze.x*1.64;
+      float strength=(.028+.049*smoothstep(.45,4.,position.y))*smoothstep(.02,.34,position.y);
+      transformed.xz+=vec2(.9,-.44)*(sin(phase)+.39*sin(2.51*phase+position.y))*strength;
+    `;
     s.vertexShader='uniform vec2 breeze;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      if(breeze.y>0.){
-        float phase=dot(position.xz,vec2(.47,-.26))+breeze.x*1.64;
-        float strength=(.028+.049*smoothstep(.45,4.,position.y))*smoothstep(.02,.34,position.y);
-        transformed.xz+=vec2(.9,-.44)*(sin(phase)+.39*sin(2.51*phase+position.y))*strength;
-      }`);
-    s.fragmentShader='uniform vec3 skyKey,leafLight;uniform float sceneDetail;\n'+s.fragmentShader
+      if(breeze.y>0.){${motion}}`);
+    // Thin-sheet subsurface approximation. Diffuse transmission is strongest
+    // at thin margins and when looking towards the light through the sheet.
+    s.fragmentShader='uniform vec3 skyKey,keyRadiance;uniform float sceneDetail;\n'+s.fragmentShader
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
-        if(sceneDetail>2.5){
-          float backlit=max(0.,dot(mat3(viewMatrix)*skyKey,-normalize(vViewPosition)));
-          reflectedLight.indirectDiffuse+=diffuseColor.rgb*leafLight*pow(backlit,4.);
+        if(sceneDetail>.5){
+          vec3 key=mat3(viewMatrix)*skyKey;
+          float behind=clamp(.22-.78*dot(normal,key),0.,1.);
+          float through=pow(clamp(dot(key,-normalize(vViewPosition)),0.,1.),4.);
+          float thickness=${cloth?'1.08-.45*diffuseColor.g':'.25+.52*diffuseColor.a'};
+          float transmittance=exp(-thickness/(.39+behind));
+          float visibility=1.;
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+            vec3 loc=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
+            if(max(abs(loc.x-.5),abs(loc.y-.5))<.5)
+              visibility=texture2DCompare(directionalShadowMap[0],loc.xy,loc.z-.0011);
+          #endif
+          vec3 scatterTint=${cloth?'vec3(1.,.61,.36)':'vec3(.76,.95,.36)'};
+          reflectedLight.indirectDiffuse+=sqrt(max(diffuseColor.rgb,vec3(0.)))*scatterTint*
+            keyRadiance*(behind*transmittance*visibility*(.097+.46*through));
         }`);
   };
 }
@@ -321,7 +380,8 @@ export function sheltered(arena,p,ruins){
 }
 
 export function worldLight(scene,arena,k,materials){
-  const night=arena.id==='vesper',bulbs=[];
+  const night=arena.id==='vesper',bulbs=[],clock={value:0};
+  if(arena.props?.some(b=>b.detail==='fountain'))fountainMaterials(materials,clock,arena.id==='eden'?.561:.616);
   // Retain outdoor moon shadows at Blackpine while rolling off bright
   // lamps like the hotel. Keep the two lighting rigs independent.
   const station=arena.id==='fortress',late=station?.68:+night;
@@ -340,7 +400,8 @@ export function worldLight(scene,arena,k,materials){
   const dim={value:0},light=torch(scene);
   const {sky,advance}=climate(scene,arena,sun,hemi);
   const vector=new T.Vector3(),side=new T.Vector3();
-  const sceneParams={sceneDetail:{value:-1},aggregateMap:{value:null},skyKey:{value:sun.position.clone().normalize()}};
+  const sceneParams={sceneDetail:{value:-1},aggregateMap:{value:null},skyKey:{value:sun.position.clone().normalize()},
+    keyRadiance:{value:new T.Color()},sunProjection:{value:sun.shadow.matrix}};
   const packMaps=new Set();
   const moving=night?null:movingShade(scene,sun);
   let field,rig,weather,ruinMask=0,intact=null;
@@ -380,14 +441,14 @@ export function worldLight(scene,arena,k,materials){
   }
   function dress(root){
     if(root.isInstancedMesh){
-      rig??=litRig(root.material,field,dim);
+      rig??=litRig(root.material,field,dim,sceneParams);
       root.material=rig;
       moving?.include(root);
       return;
     }
     const actor=root.children[0];
     if(!actor?.isSkinnedMesh)return;
-    rig??=litRig(actor.material,field,dim);
+    rig??=litRig(actor.material,field,dim,sceneParams);
     actor.material=rig;
     actor.castShadow=night;
     moving?.include(actor);
@@ -395,9 +456,9 @@ export function worldLight(scene,arena,k,materials){
   // Drawbridges and repairable boards are assembled after the bake. Their
   // level-local materials can sample the same field as they move through it.
   function dressProp(m,name){
-    if(!m.isMeshStandardMaterial||m.transparent)return;
+    if(!m.isMeshStandardMaterial||(m.transparent&&m!==materials.all.pond))return;
     for(const t of [m.map,m.normalMap])if(t?.name.startsWith('pack/'))packMaps.add(t);
-    const strength=m===materials.all.water?0:(night?.47:1)*(m.map ? .64 : 1.12);
+    const strength=m===materials.all.water||m===materials.all.pond?0:(night?.47:1)*(m.map ? .64 : 1.12);
     illuminate(m,field,late,dim,!night&&!station&&m===materials.all.lacquer,moving,weather,strength,sceneParams,name,station);
   }
   function finish(){
@@ -409,17 +470,21 @@ export function worldLight(scene,arena,k,materials){
     const finishes=new Set(names.keys());
     scene.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial)finishes.add(o.material)});
     for(const m of finishes)dressProp(m,names.get(m));
+    if(!night)for(const m of finishes)if(m.isMeshLambertMaterial){
+      mats.push(m);foliage(m,sceneParams,wind);
+    }
+    return waterMirror(scene,arena,materials,clock,sky,sceneParams.sceneDetail);
   }
-  const mats=Object.values(materials.all).filter(m=>m.isMeshLambertMaterial);
+  const mats=[];
   const wind={value:new T.Vector2()};
-  if(!night)for(const m of mats)foliage(m,sceneParams,wind,station);
   let loaded=false;
   const storm={flash:0,next:8,dim:0};
   function update(t,dt,mode,cam,p,state,ctrl,renderer){
+    clock.value=ctrl.steady?0:t;
     settleLights(state.ruins);
     if(mode!==sceneParams.sceneDetail.value){
       sceneParams.sceneDetail.value=mode;
-      sceneParams.aggregateMap.value=mode>=3?aggregate():null;
+      sceneParams.aggregateMap.value=mode>=1?aggregate():null;
       for(const map of packMaps){
         map.anisotropy=mode>=3?16:mode>=2?8:mode?2:1;
         if(map.image)map.needsUpdate=true;
@@ -435,8 +500,8 @@ export function worldLight(scene,arena,k,materials){
     }
     if(sky){
       sky.position.copy(cam.position);
-      wind.value.set(t,mode>=3&&!ctrl.steady?1:0);
-      if(!loaded&&mats.every(m=>m.alphaMap?m.alphaMap.image:m.map.image)){
+      wind.value.set(t,mode>=2&&!ctrl.steady?1:0);
+      if(!loaded&&mats.every(m=>m.alphaMap?m.alphaMap.image:!m.map||m.map.image)){
         loaded=true;
         if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
       }
@@ -453,6 +518,7 @@ export function worldLight(scene,arena,k,materials){
     }
     const inside=night||sheltered(arena,p,state.ruins);
     advance(t,dt,mode,inside,ctrl,cam,state,renderer);
+    sceneParams.keyRadiance.value.copy(sun.color).multiplyScalar(sun.intensity);
     const target=ctrl.torch!==false&&p.hp>0?(inside?39:station?55:2.1):0;
     light.intensity+=(target-light.intensity)*(1-Math.exp(-dt*13.6));
     // The indoor level has no sun shadow pass. On High, reserve its

@@ -103,8 +103,8 @@ export function openPreferences(dialog,type,prefs,{save,changed,hosted}){
       $('qualityInfo').textContent=[
         'For older hardware. Lower resolution with the lightest effects.',
         prefs.resolution?'Fixed resolution with adaptive graphics.':'Adjusts resolution during busy waves.',
-        'Sharper surfaces, contact shading and detailed shadows.',
-        'Up to 4K with finer shadows and richer shading.'
+        'Live water reflections, light shafts and contact shadows.',
+        'Up to 4K with sharper reflections, denser fog sampling and softer shadows.'
       ][prefs.quality];
     };
     for(const key of ['quality','resolution']){

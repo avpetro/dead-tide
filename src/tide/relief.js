@@ -47,7 +47,7 @@ const grain={
   leather:[1.7,1.7,.43,.4],carpet:[1.32,2.23,.71,.75],wall:[1.73,1.73,.42,.43],
   marble:[1.66,1.66,.17,.23],lacquer:[1.9,1.9,.12,.16]
 };
-const exempt=new Set(['water','trace','print','painting']);
+const exempt=new Set(['water','pond','trace','print','painting']);
 export function surfaceProfile(name){
   return new T.Vector4(...(exempt.has(name)?[1,1,0,0]:grain[name]||[1.21,1.21,.4,.39]));
 }
@@ -56,17 +56,35 @@ export function surfaceProfile(name){
 // prop instances and newly exposed edges. Use the geometric normal to
 // select the face, never the bump-mapped normal or the camera heading.
 export const relief=`
-if(sceneDetail>2.5&&finishGrain.z>0.){
+float poreAO=1.;
+if(sceneDetail>.5&&finishGrain.z>0.){
   vec3 axes=abs(nonPerturbedNormal*mat3(viewMatrix));
   bool horizontal=axes.y>=max(axes.x,axes.z);
   vec3 u=(!horizontal&&axes.x>axes.z)?vec3(0.,0.,1.):vec3(1.,0.,0.);
   vec3 v=horizontal?vec3(0.,0.,1.):vec3(0.,1.,0.);
   vec2 st=vec2(dot(posSite,u),dot(posSite,v))*finishGrain.xy;
   vec4 pore=texture2D(aggregateMap,st)-.5;
-  float nearby=1.-smoothstep(4.,24.,length(vViewPosition));
+  float nearby=1.-smoothstep(4.,sceneDetail>1.5?27.:14.,length(vViewPosition));
+  // Break up repeated patches at a second scale. Shadows in the pits
+  // follow the same height field as the pigment and the micro-normals.
+  if(sceneDetail>1.5){
+    vec4 chips=texture2D(aggregateMap,st*.267+vec2(.23,.46))-.5;
+    pore+=chips*vec4(.38,.38,.52,.62);
+  }
   vec3 slope=mat3(viewMatrix)*(u*pore.x+v*pore.y);
   normal=normalize(normal+slope*(nearby*finishGrain.z));
-  diffuseColor.rgb*=1.+pore.b*nearby*finishGrain.w;
-  roughnessFactor=clamp(roughnessFactor+nearby*(pore.a*.19+(.5-grit.r)*.21),.21,1.);
+  float depth=nearby*finishGrain.w;
+  poreAO=1.-depth*.36*smoothstep(.05,.5,-pore.b);
+  diffuseColor.rgb*=1.+pore.b*depth;
+  roughnessFactor=clamp(roughnessFactor+nearby*(pore.a*.27+(.5-grit.r)*.24),.17,1.);
+  // Oxide fills the recesses of exposed metal. The exposed ridges retain
+  // their stronger, narrower specular lobe.
+  if(metalnessFactor>.08){
+    float rust=smoothstep(.08,.45,.5-grit.r+.23*pore.a+.13*skirt)*weatherStrength;
+    rust*=smoothstep(.08,.32,metalnessFactor);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.064,.027),.49*rust);
+    metalnessFactor*=1.-.86*rust;
+    roughnessFactor=mix(roughnessFactor,.92,rust);
+  }
 }
 `;

@@ -172,13 +172,23 @@ export function createCameraPass(T,renderer){
   const down=material({frame:{value:frame.texture},dx:{value:new T.Vector2()}},`
     uniform sampler2D frame;
     uniform vec2 dx;
+    // Extract before averaging. A narrow filament or flame must survive
+    // downsampling even if the other three samples are in shadow.
+    vec3 bright(vec3 rgb){
+      vec3 c=clamp(rgb,vec3(0.),vec3(9.));
+      float peak=max(c.r,max(c.g,c.b));
+      float excess=max(0.,peak-.65);
+      return c*(excess*excess/(.29+excess*excess));
+    }
     void main(){
       vec2 a=dx*vec2(1.,-1.);
-      vec3 c=(texture2D(frame,st+dx).rgb+texture2D(frame,st-dx).rgb+
-              texture2D(frame,st+a).rgb+texture2D(frame,st-a).rgb)*.25;
+      vec3 nw=texture2D(frame,st+dx).rgb,se=texture2D(frame,st-dx).rgb;
+      vec3 ne=texture2D(frame,st+a).rgb,sw=texture2D(frame,st-a).rgb;
+      vec3 c=(nw+se+ne+sw)*.25;
+      vec3 bloom=(bright(nw)+bright(se)+bright(ne)+bright(sw))*.25;
       float y=dot(max(c,vec3(0.)),vec3(.2126,.7152,.0722));
       // Log luminance keeps a glint or single lamp from blacking out a room.
-      gl_FragColor=vec4(min(c,vec3(6.))*smoothstep(.42,1.6,y),log2(clamp(y,.008,4.)));
+      gl_FragColor=vec4(bloom,log2(clamp(y,.008,4.)));
     }`);
   const meterMat=material({midnight:{value:false},shine:{value:light.texture},last:{value:null},delta:{value:0},start:{value:true},steady:{value:false}},`
     uniform sampler2D shine,last;
@@ -275,7 +285,8 @@ export function createCameraPass(T,renderer){
       // Lift shadows around a doorway without flattening true blacks.
       vec4 lit=textureLod(shine,uv,1.35);
       vec4 broad=textureLod(shine,uv,3.75);
-      vec3 glow=lit.rgb*.045+broad.rgb*.051;
+      vec3 core=textureLod(shine,uv,.32).rgb;
+      vec3 glow=core*.033+lit.rgb*.054+broad.rgb*.043;
       float gain=texture2D(exposure,vec2(.5)).r;
       float neighborhood=mix(lit.a,broad.a,.72);
       float local=clamp((-3.55-neighborhood)*.105,-.20,.30);
@@ -284,7 +295,7 @@ export function createCameraPass(T,renderer){
         // Keep backlit detail visible as the view moves through a doorway.
         float relative=log2(.014+max(luma(c),0.))-max(-6.16,neighborhood);
         local+=clamp(relative*.073,-.095,.108);
-        glow=(lit.rgb*.038+broad.rgb*.033)/(1.+.43*broad.rgb);
+        glow=(core*.041+lit.rgb*.061+broad.rgb*.051)/(1.+.34*broad.rgb);
       #endif
       c=(max(c,vec3(0.))*exp2(local)+glow)*gain;
       float lum=luma(c);
@@ -294,7 +305,9 @@ export function createCameraPass(T,renderer){
       c=mix(vec3(lum),c,chroma);
       c*=mix(vec3(1.),mix(vec3(.88,1.017,1.105),vec3(1.025,1.,.957),smoothstep(.021,.47,lum)),look);
       c*=1.-look*(.116*r+.092*r*r);
-      gl_FragColor=vec4(c,1.);
+      // WebGLRenderer applies its ACES filmic curve only on the final
+      // canvas target. The scene, meter, bloom and mirrors stay linear.
+      gl_FragColor=vec4(max(c,vec3(0.)),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       vec3 mapped=gl_FragColor.rgb;

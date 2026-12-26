@@ -102,10 +102,10 @@ export function buildCrossroads(scene,a){
       for(const y of [2.92,6.74])light.lamp(h.x,y,h.z,7.85,0xffcd86,2.9);
     }
   }
-  light.finish();
+  const mirrors=light.finish();
   const air=suspended(scene,hotel,light,materials);
   const signal=signalLights(scene,a);
-  return {hall,dress:light.dress,update(t,dt,mode,cam,p,state,ctrl,renderer){
+  return {hall,...mirrors,dress:light.dress,update(t,dt,mode,cam,p,state,ctrl,renderer){
     k.detail(cam,mode);
     light.update(t,dt,mode,cam,p,state,ctrl,renderer);
     air(t,dt,mode,cam,p,state,ctrl,renderer);

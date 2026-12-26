@@ -100,9 +100,10 @@ function woodline(scene,mats,k,random,arena,light){
   }
 }
 
+const riverLevel=.006;
 function banks(k,wall,crossing){
   const {z0:inner,z1:outer}=crossing,steps=bankSteps;
-  const level=.006;
+  const level=riverLevel;
   for(let side=0;side<4;side++)k.at(0,0,0,side*H,()=>{
     // Rows are [distance, elevation, inner/outer contour weight, colour].
     // Each strip shares its edge vertices with the next. World-space UVs
@@ -262,7 +263,7 @@ export function forest(scene,arena,mats,k,light){
   mountains(scene,random);
   const crossing=arena.strips.find(s=>s.detail==='boardwalk'&&s.z>0);
   bankMaterials(mats);
-  const water=riverSurface(mats,crossing);
+  const water=riverSurface(mats,crossing,riverLevel);
   mats.all.canopy.emissive.set(0x0a1218);
   // Grazing lights should catch the blades as well as the soil. The
   // downward forest light otherwise leaves dark cutouts over bright grass.

@@ -1,6 +1,7 @@
 // All walkable surfaces, gate voids and cover follow authored collision
 // geometry. The renderer never assumes evenly spaced rows of buildings.
 import * as T from 'three';
+import {causticGLSL,focusMap} from 'tide/caustics.js';
 import {floorPatch,seed,PI,H,TAU,scan} from 'tide/scenery.js';
 import {grove} from 'tide/vegetation.js';
 import {skybridge,chandelier,clock} from 'tide/vesper.js';
@@ -13,22 +14,23 @@ const dark=0x182632,black=0x151b1a,rust=0xa45132,blue=0x207087,steel=0x76837e,oa
   gold=0xc89656,white=0xe3ddc6,amber=0xffbf65,teal=0x48decb,red=0xbe392a,pair=[-1,1];
 
 // The wave texture is sampled at two scales, drifting on crossing bearings.
-// Fine silver ripples and a dark waterline read all the way down a pier
-// without a second camera or costly planar reflections.
+// Outside the reflection footprint use the sky and the same wave normals.
+const waterLevel=-.065;
 function tide(materials,marsh,sky){
   const m=materials.plain('water',.39,.14);
   m.color.set(marsh?0x345750:0x26536e);
   m.normalMap=scan('NormalGL',true);m.normalScale.set(marsh?.45:.68,marsh?.31:.55);
-  m.userData.unit=13;
+  m.userData.unit=13;m.userData.waterLevel=waterLevel;
   const time={value:0};
   m.customProgramCacheKey=()=>'tide-ripples';
   m.onBeforeCompile=s=>{
     // Reflect the same sky as the camera. Borrow the live weather and
     // district uniforms, so a Whiteout also dulls the sun on the water.
-    Object.assign(s.uniforms,{seaClock:time,seaSky:sky.day,seaSun:sky.sun,
+    Object.assign(s.uniforms,{seaClock:time,caustics:{value:focusMap()},seaLevel:{value:m.userData.waterLevel},seaSky:sky.day,seaSun:sky.sun,
       seaLight:sky.glint,seaHaze:sky.haze,seaTop:sky.zenith,seaCold:sky.cold,seaFront:sky.front,seaDetail:sky.detail});
     s.fragmentShader=`
-      uniform float seaClock,seaCold,seaFront,seaDetail;
+      ${causticGLSL}
+      uniform float seaLevel,seaClock,seaCold,seaFront,seaDetail;
       uniform sampler2D seaSky;
       uniform vec3 seaSun,seaLight,seaHaze,seaTop;
     `+s.fragmentShader.replace('#include <normal_fragment_maps>',`
@@ -57,7 +59,18 @@ function tide(materials,marsh,sky){
       vec3 light=horizon*mix(.69,.52+1.26*clouds,smoothstep(.02,.3,heightSky));
       float sunward=max(0.,dot(env,seaSun));
       light+=seaLight*(.21*pow(sunward,9.)+2.35*pow(sunward,144.));
-      float fresnel=.045+.66*pow(1.-clamp(dot(normal,waterEye),0.,1.),4.);
+      if(abs(posSite.y-seaLevel)<.04){
+        #ifdef TIDE_MIRROR
+          light=mirrorAt(posSite,ripple.xy*.066,light,.61);
+        #endif
+        // Refract the eye ray through the surface to the shallow silt.
+        vec3 into=refract(-inverseTransformDirection(waterEye,viewMatrix),
+                          inverseTransformDirection(normal,viewMatrix),.75);
+        vec2 bed=posSite.xz+into.xz*(.48/max(.28,-into.y));
+        float shafts=focusLight(bed,seaClock)*smoothstep(.08,.73,dot(normal,waterEye));
+        diffuseColor.rgb*=.93+shafts*.82;
+      }
+      float fresnel=.13+.71*pow(1.-clamp(dot(normal,waterEye),0.,1.),4.);
       diffuseColor.rgb*=(.92+1.3*ripple.x)*(1.-fresnel);
       totalEmissiveRadiance+=mix(light,vec3(.43,.54,.62),seaCold*.8)*fresnel;
       if(seaDetail>2.5&&max(abs(posSite.x),abs(posSite.z))<53.){
@@ -105,7 +118,7 @@ function terrain({a,k,light,materials}){
     const {w,d}=b,len=Math.max(w,d),wide=Math.min(w,d);
     const [tint,m]=table[detail]||table[base];
     const holes=[...a.ramps,...strips.slice(i+1)];
-    const y=m==='water'?-.065:m==='turf'?-.028:0;
+    const y=m==='water'?waterLevel:m==='turf'?-.028:0;
     floorPatch(k,holes,x0,x1,z0,z1,y,tint,m);
     if(!i)continue;
     // Floor material continues under buildings, street paint stops at their walls.

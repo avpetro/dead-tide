@@ -111,8 +111,9 @@ function fountain(k,x,z){
   const {cyl,ring,bulb,rod,shade}=k;
   shade(x,.013,z,6,6);
   cyl(x,.16,z,2,.32,0xae957b,'cement',24);
-  cyl(x,.41,z,1.91,.22,ivory,'marble',24);
-  cyl(x,.54,z,1.77,.042,0x449c9d,'lacquer',24);
+  cyl(x,.37,z,1.91,.10,ivory,'marble',24);
+  cyl(x,.43,z,1.78,.025,0x85d6c4,'poolTile',24);
+  cyl(x,.54,z,1.77,.042,0x449c9d,'pond',24);
   ring(x,.576,z,1.88,.122,ivory,'marble',0,H,0,32);
   cyl(x,.94,z,.41,.98,ivory,'marble',16,.62);
   cyl(x,1.28,z,.24,.36,ivory,'marble',16,3.1);
@@ -123,9 +124,9 @@ function fountain(k,x,z){
     let last=[x,1.64,z];
     for(let i=1;i<=9;i++){
       const u=i/9,q=[x+dx*u*1.37,1.64+u*2.16-u*u*3.24,z+dz*u*1.37];
-      rod(last,q,.025,0xb8e6ff,'glow',1,4);last=q;
+      rod(last,q,.022,0xb8e6ff,'spray',1,6);last=q;
     }
-    ring(last[0],.577,last[2],.19,.018,0xc5faff,'trim',0,H,0,10);
+    ring(last[0],.577,last[2],.16,.011,0xc5faff,'spray',0,H,0,18);
   }
 }
 

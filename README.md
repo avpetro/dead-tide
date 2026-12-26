@@ -1,4 +1,4 @@
-# Dead Tide v2.10
+# Dead Tide v2.11
 
 A first-person survival game for up to five players. Defend Blackpine Station, survive seven districts, or hunt a boss.
 
@@ -255,9 +255,13 @@ Leaving deliberately releases your place. A reload or a new tab can end recovery
 
 ## Graphics and responsiveness
 
-Blackpine uses [Poly Haven surfaces](CREDITS.md), a moonlit sky, local lamps and low mist. Its [water shader](src/tide/keep-river.js) estimates reflections of the moon, building and lamps in one pass to avoid rendering every enemy a second time. [Swimming](src/tide/moat.js) uses a shared shoreline model so clients need no extra position messages. All wakes, ripples and spray share one bounded draw call. During a crowd the renderer simplifies distant models and updates their poses less often, with detail restored as you aim in.
+Blackpine uses [Poly Haven surfaces](CREDITS.md), a moonlit sky, local lamps and low mist. Its [water shader](src/tide/keep-river.js) uses the same ripple field for the moonlit skyline and reflected station lights. [Swimming](src/tide/moat.js) uses a shared shoreline model so clients need no extra position messages. All wakes, ripples and spray share one bounded draw call. During a crowd the renderer simplifies distant models and updates their poses less often, with detail restored as you aim in.
 
-Under **Settings → Graphics**, choose **Ultra · cinematic** for fine surface relief, higher resolution shadows, depth-aware contact shading and highlight bloom. The extra detail runs on each player's graphics hardware. The game caps the render buffer at about 8.3 million pixels. Enable **Adjust resolution to keep gameplay smooth** on High or Ultra for a steadier frame rate during a rush. Adaptive remains the default.
+Under **Settings → Graphics**, **Adaptive** adds procedural grain, normal and roughness detail, ambient occlusion in crevices, soft directional shadows, backlighting through foliage and cloth, Fresnel highlights and volumetric haze. The renderer uses ACES filmic tone mapping and, on devices with floating-point colour buffers, HDR bloom around bright lights. **Performance** uses baked shadows and lighter surface and fog shaders.
+
+**High** and **Ultra · cinematic** add screen-space contact shading, shadowed shafts of light and [planar reflections](src/tide/reflections.js) on devices with floating-point colour buffers. Look for reflected lamps on Blackpine's river, windows on Evergreen's ice, and buildings in Ashfield's puddles. The pier and marsh basins and the three districts with fountains also reflect their surroundings. Ripples focus light on the submerged stone and gravel. **Reduce camera motion** freezes the ripples and flag movement. Ultra increases reflection resolution, shadow detail and fog samples. Each map shares one reflection target and releases it when you leave the map or lower the preset.
+
+The extra detail runs on each player's graphics hardware. The game caps the render buffer at about 8.3 million pixels. Enable **Adjust resolution to keep gameplay smooth** on High or Ultra for a steadier frame rate during a rush. Adaptive remains the default.
 
 Enable **Show FPS and ping** to check a match. FPS and resolution describe your own screen. Ping measures a round trip to your room. Confirmed measures the interval from sending a control to receiving the server's updated state. Pending shows how long an outstanding control has waited. A sustained queue in the simulation adds a separate time labeled “in room.” Try Adaptive if FPS drops while ping stays stable. If one person's ping spikes while FPS stays steady, check that person's network and try a fresh room.
 

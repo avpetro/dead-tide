@@ -105,7 +105,7 @@ export async function graphics(onGraphicsChange){
   const renderer=new T.WebGLRenderer({canvas:$('world'),antialias:false,powerPreference:'high-performance',alpha:false});
   renderer.autoClear=false;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-  renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.shadowMap.autoUpdate=false;
   const lens=createLens(),pass=createCameraPass(T,renderer);
   const lost=watchGraphics(renderer.domElement,()=>{
@@ -115,7 +115,7 @@ export async function graphics(onGraphicsChange){
   },suspended=>{
     if(suspended){
       // Retire these targets on the old context, before Three rebuilds it.
-      pass.reset(true);
+      pass.reset(true);yard?.releaseMirror?.();
       releaseShadows(scene);
     }
     onGraphicsChange?.(suspended);
@@ -158,7 +158,7 @@ export async function graphics(onGraphicsChange){
   }
   function select(map){
     if(arena&&arena.id===map)return;
-    if(scene){reset();releaseShadows(scene)}
+    if(scene){reset();yard.releaseMirror?.();releaseShadows(scene)}
     arena=arenaFor(map);
     if(!levels.has(arena.id)){
       const area=new T.Scene();
@@ -188,7 +188,10 @@ export async function graphics(onGraphicsChange){
     scene.traverse(o=>{
       if(!o.isDirectionalLight||!o.castShadow||o.shadow.mapSize.x===target)return;
       o.shadow.map?.dispose();o.shadow.map=null;
-      o.shadow.mapSize.setScalar(target);o.shadow.needsUpdate=true;
+      o.shadow.mapSize.setScalar(target);
+      // Keep a soft penumbra in metres as the shadow resolution increases.
+      o.shadow.radius=Math.max(1.15,target*.00071);
+      o.shadow.needsUpdate=true;
     });
     renderer.shadowMap.needsUpdate=true;
   }
@@ -220,7 +223,7 @@ export async function graphics(onGraphicsChange){
     prioritize=adaptive;
     fixed=resolution;scale=fixed||1;fast=frames=windowTime=0;renderer.shadowMap.enabled=mode>0;
     if(previous!==mode){
-      pass.reset(mode===0);
+      pass.reset(mode===0);yard?.releaseMirror?.();
       releaseShadows(scene);
       bakeShadows();
     }
@@ -569,7 +572,7 @@ export async function graphics(onGraphicsChange){
     }
     trails.update(dt,cam,mode,fxMotion,renderer.domElement.height);
     hall?.(t,renderer,cam,mode,p);
-    yard.reflect?.(renderer,cam,mode===1&&scale<.89?0:mode);
+    yard.reflect?.(renderer,cam,mode);
     if(hdr)pass.begin(mode>=2,scale>=.9,mode===3);
     renderer.clear();renderer.render(scene,cam);
     if(hdr&&mode>=2)pass.shadeWorld(cam);

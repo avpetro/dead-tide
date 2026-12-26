@@ -7,15 +7,20 @@ import {gardens} from 'tide/gardens.js';
 
 const snow=0xe6f2ff,iron=0x1a3b37,wine=0x9b3523,bronze=0xd6af57;
 const finishes={
-  piste:[0xd4e3f5,'plaster'],planks:[0x90664a,'clapboard'],ice:[0x9eddee,'marble'],
+  piste:[0xd4e3f5,'plaster'],planks:[0x90664a,'clapboard'],ice:[0x9eddee,'ice'],
   limestone:[0xf3dfbc,'cement'],mosaic:[0xcee1cb,'pavers']
 };
-function paths({k,a},ski){
+function paths({k,a,materials},ski){
+  if(ski){
+    const ice=materials.all.ice=materials.all.marble.clone();
+    ice.roughness=.21;
+  }
   const {plane,box,shade}=k;
   plane(0,-.024,0,240,240,ski?snow:0xb2ce83,ski?'plaster':'turf',0,-H);
   for(const [i,b] of a.strips.entries()){
     const [color,m]=finishes[b.detail],{x,z,w,d}=b;
     const y=-.016+i*.002;
+    if(m==='ice')materials.all.ice.userData.waterLevel=y;
     plane(x,y,z,w,d,color,m,0,-H);
     if(b.detail==='piste'){
       for(let j=-4;j<=4;j++)for(const j2 of [-.093,.093]){

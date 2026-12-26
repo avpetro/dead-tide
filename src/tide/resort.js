@@ -38,6 +38,33 @@ function peaks(scene,rand){
   mountain.name='North range';scene.add(mountain);
 }
 
+// Tapered safety pennants are pinned to the lift roofs. Sculpt the folds
+// into the mesh so the backlit side has a changing thickness and silhouette.
+function pennants({scene,k,materials}){
+  const cloth=materials.all.pennant=new T.MeshLambertMaterial({
+    side:T.DoubleSide,shadowSide:T.DoubleSide,vertexColors:true
+  });
+  cloth.userData.pennant=true;
+  const shape=new T.PlaneGeometry(1,1,32,8),{position,uv}=shape.attributes;
+  const color=[],dye=new T.Color();
+  for(let i=0;i<uv.count;i++){
+    const u=uv.getX(i),v=uv.getY(i)-.5;
+    position.setXYZ(i,u*1.9,v*(.95-.51*u)-.24*u*u,.168*Math.sin(8.5*u+v*.51)*u);
+    const band=u-.21*(.5-Math.abs(v));
+    dye.setHex(band>.19&&band<.32||band>.43&&band<.53?0xffeec2:0xe73912);
+    color.push(dye.r,dye.g,dye.b);
+  }
+  shape.setAttribute('color',new T.Float32BufferAttribute(color,3));shape.computeVertexNormals();
+  for(const s of sides){
+    const x=-2.99,z=s*liftSpan;
+    k.cyl(x,5.44,z,.048,2.02,steel,'trim');
+    k.bulb(x,6.46,z,.084,.084,.084,orange,'trim');
+    const flag=new T.Mesh(shape,cloth);
+    flag.name='Lift pennant';flag.position.set(x,5.87,z);flag.rotation.y=-.29;
+    flag.castShadow=flag.receiveShadow=true;scene.add(flag);
+  }
+}
+
 function tram({k,scene,light}){
   const {at,box,cyl,rod,sign,ring}=k;
   for(const s of sides){
@@ -193,6 +220,7 @@ export function resort(ctx,plants,rand){
       box(x+.005,2.02,v,.082,.24,.181,c,'lacquer',0,0,-.34);
     }
   }
+  pennants(ctx);
   const move=tram(ctx),print=tracks(ctx);
   return (t,dt,mode,cam,p,state)=>{move(state,p);print(state)};
 }

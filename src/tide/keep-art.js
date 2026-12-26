@@ -356,8 +356,8 @@ export function buildKeep(scene,a){
   stationInterior(k,h,light);generator(k,light);
   stationRooms(k,h,light,a.blocks.find(b=>b.kind==='radio'));
   k.flush('Blackpine Station');
-  light.finish();
-  return {dress:light.dress,dressProp:light.dressProp,update(t,dt,mode,cam,p,state,ctrl,renderer){
+  const mirrors=light.finish();
+  return {...mirrors,dress:light.dress,dressProp:light.dressProp,update(t,dt,mode,cam,p,state,ctrl,renderer){
     k.detail(cam,mode);water.value=ctrl.steady?0:t;
     mats.all.beacon.color.setScalar(.06+.91*Math.pow(.5+.5*Math.cos(water.value*3),6));
     mats.all.watchfire.color.setScalar(1+.12*Math.sin(water.value*7)+.12*Math.sin(water.value*13));

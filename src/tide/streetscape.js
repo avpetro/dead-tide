@@ -250,14 +250,15 @@ function coach(k,w,d,h){
 function fountain(k,light,w,d,h,hotel){
   const {box,cyl,ring,bulb,rod,at,shade}=k,r=Math.min(w,d)*.48;
   const stone=hotel?0xc1ab83:0xc6ba9a;
-  cyl(0,.274,0,r,.55,stone,'marble',24);
-  cyl(0,.571,0,r*.94,.09,0x41646a,'lacquer',24);
+  cyl(0,.237,0,r,.475,stone,'marble',24);
+  cyl(0,.48,0,r*.945,.03,0x63b3aa,'poolTile',24);
+  cyl(0,.571,0,r*.94,.09,0x41646a,'pond',24);
   ring(0,.59,0,r*.962,.095,stone,'marble',0,H,0,28);
   for(let i=0;i<12;i++){
     const a=i*TAU/12;
     for(let j=0;j<4;j++){
       const p=u=>[Math.sin(a)*r*.76*u,.605+(1-u)*(h-.68)+.28*Math.sin(u*PI),Math.cos(a)*r*.76*u];
-      rod(p(j/4),p((j+1)/4),.023,0x9bd3dc,'glass',1,5);
+      rod(p(j/4),p((j+1)/4),.023,0x9bd3dc,'spray',1,6);
     }
   }
   cyl(0,h*.5,0,r*.231,h,bronze,'brass',12,.67);
